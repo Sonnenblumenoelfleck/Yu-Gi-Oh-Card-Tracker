@@ -430,8 +430,8 @@ class PricingService:
     ) -> Dict[str, Any]:
         """
         Non-403 Cardmarket Price Guide JSON / CSV sync (harmonized with #495).
-        Supports official Cardmarket price_guide_6.json exports (optionally joined with
-        products_singles_6.json) as well as flat JSON or CSV price guide exports.
+        Supports official Cardmarket price_guide_3.json exports (optionally joined with
+        products_singles_3.json) as well as flat JSON or CSV price guide exports.
         """
         resolver = self._get_resolver(ygo_service)
         try:

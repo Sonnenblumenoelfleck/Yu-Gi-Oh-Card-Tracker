@@ -919,7 +919,7 @@ class DbEditorPage:
                     with ui.card().classes('w-full p-4 bg-gray-950 border border-gray-700 flex flex-col gap-3'):
                         ui.label('Cardmarket Price Guide JSON / CSV').classes('text-sm font-bold text-white')
                         ui.label(
-                            'Upload official price_guide_6.json or CSV export, plus optional products_singles_6.json catalog for idProduct resolution.'
+                            'Upload official price_guide_3.json or CSV export, plus optional products_singles_3.json catalog for idProduct resolution.'
                         ).classes('text-xs text-gray-400')
 
                         async def on_pg_upload(e):
@@ -944,7 +944,7 @@ class DbEditorPage:
                         ui.upload(
                             on_upload=on_cat_upload,
                             auto_upload=True,
-                            label=f"Optional Products Catalog ({dialog_state['catalog_file']['name'] if dialog_state['catalog_file'] else 'products_singles_6.json'})",
+                            label=f"Optional Products Catalog ({dialog_state['catalog_file']['name'] if dialog_state['catalog_file'] else 'products_singles_3.json'})",
                         ).props('accept=".json" dark').classes('w-full')
 
                 elif dialog_state['source'] == SOURCE_LOCAL_FILE:
@@ -1292,6 +1292,76 @@ class DbEditorPage:
 
 
     async def auto_update_prices(self):
+        """Update prices from the official Cardmarket bulk downloads (no product URLs needed)."""
+        from src.services.data_services import update_manager
+        from src.services.data_update_manager import UpdateBusyError
+
+        dialog = ui.dialog().classes('w-full max-w-2xl bg-gray-900 border border-gray-700')
+        with dialog, ui.card().classes('w-full'):
+            ui.label("Updating Prices (Cardmarket price guide)").classes('text-h6 text-white mb-2')
+            ui.label(
+                'Downloads the official Cardmarket product catalog and price guide, maps products to exact '
+                'printings and revalues your collections. Prices are reference market prices per product '
+                '(not per language, condition or edition).'
+            ).classes('text-xs text-gray-400')
+            status_label = ui.label('Starting...').classes('text-gray-300 mt-2')
+            progress_bar = ui.linear_progress(value=0, show_value=False).props('color=purple')
+            summary_box = ui.column().classes('w-full gap-1 mt-3')
+            with ui.row().classes('w-full justify-end gap-2 mt-4'):
+                legacy_btn = ui.button(
+                    'Also scrape saved Cardmarket URLs (legacy)',
+                    on_click=lambda: (dialog.close(), self.scrape_saved_cardmarket_urls()),
+                ).props('flat color=grey')
+                close_btn = ui.button('Close', on_click=dialog.close).props('color=secondary')
+            legacy_btn.set_visibility(False)
+            close_btn.set_visibility(False)
+        dialog.open()
+
+        def on_progress(value, message):
+            progress_bar.set_value(value)
+            status_label.set_text(message)
+
+        try:
+            result = await update_manager.update_prices(on_progress)
+            summary = result.get('summary') or {}
+            valuation = result.get('valuation') or {}
+            total = summary.get('printing_slots_total') or 0
+            mapped = summary.get('printing_slots_mapped') or 0
+            lines = [
+                f"Price guide: {summary.get('price_guide_created_at') or 'unknown date'} "
+                f"({summary.get('price_entries', 0):,} products)",
+                f"Mapped printings: {mapped:,} of {total:,}" + (f" ({mapped / total * 100:.1f}%)" if total else ''),
+                f"Priced printings: {summary.get('printing_slots_priced', 0):,}",
+                f"Ambiguous printings: {summary.get('printing_slots_ambiguous', 0):,} · "
+                f"contested reprint expansions: {summary.get('expansions_contested', 0):,}",
+            ]
+            for name, detail in (valuation.get('collections_detail') or {}).items():
+                lines.append(
+                    f"{name}: €{detail.get('total_value', 0):,.2f} · {detail.get('coverage_pct', 0):.1f}% priced · "
+                    f"{detail.get('unpriced_qty', 0):,} unpriced"
+                )
+            with summary_box:
+                for line in lines:
+                    ui.label(line).classes('text-sm text-gray-200')
+                if not result.get('ok'):
+                    ui.label('Some downloads failed; last-known-good data was used. See Settings → Data sources.') \
+                        .classes('text-sm text-amber-300')
+            status_label.set_text('Finished')
+            progress_bar.set_value(1.0)
+        except UpdateBusyError as busy:
+            status_label.set_text(str(busy))
+        except Exception as error:
+            logger.exception('Price update failed')
+            status_label.set_text(f'Price update failed: {error}')
+        finally:
+            cards = ygo_service._cards_cache.get('en') or []
+            has_urls = any(v.cardmarket_url for c in cards for v in c.card_sets)
+            legacy_btn.set_visibility(has_urls)
+            close_btn.set_visibility(True)
+        await self.load_data()
+
+    async def scrape_saved_cardmarket_urls(self):
+        """Legacy: fetch prices from manually saved Cardmarket product URLs (often blocked by Cloudflare)."""
         from src.services.pricing_service import pricing_service
         from src.services.ygo_api import ygo_service
         from src.core.utils import generate_variant_id

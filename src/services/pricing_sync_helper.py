@@ -28,7 +28,7 @@ SOURCE_CARDMARKET_URL = "cardmarket_url"
 
 CARDMARKET_403_FALLBACK_ACTIONS: List[str] = [
     "Switch to YGOPRODeck Price Sync (reliable, non-403)",
-    "Import Cardmarket Price Guide JSON (price_guide_6.json + optional products_singles_6.json)",
+    "Import Cardmarket Price Guide JSON (price_guide_3.json + optional products_singles_3.json)",
     "Upload a locally saved Cardmarket HTML, JSON, or CSV price file",
 ]
 

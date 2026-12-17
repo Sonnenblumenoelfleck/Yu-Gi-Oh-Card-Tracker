@@ -105,6 +105,15 @@ class ConfigManager:
             self.config["bulk_add_page_size"] = bulk_add_page_size
             self.save_config()
 
+    def get_value(self, key: str, default: Any = None) -> Any:
+        return self.config.get(key, default)
+
+    def set_values(self, values: Dict[str, Any]) -> None:
+        """Atomically update several plain settings (data sources, pricing, scheduler)."""
+        with self._lock:
+            self.config.update(values)
+            self.save_config()
+
     def get_language(self) -> str:
         return self.config.get("language", "en")
 

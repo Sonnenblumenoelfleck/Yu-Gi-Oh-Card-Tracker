@@ -5,7 +5,9 @@ from nicegui import app, run, ui
 from src.core.config import config_manager
 from src.services.auth_service import AUTH_REVISION_KEY, auth_service
 from src.services.sample_generator import generate_sample_collection
+from src.services.data_services import update_manager
 from src.services.ygo_api import ygo_service
+from src.ui.components.data_sources_panel import data_sources_section
 from src.ui.theme import page_header
 
 
@@ -147,35 +149,41 @@ def settings_page() -> None:
             finally:
                 progress_dialog.close()
 
-        async def update_db():
-            async def update(progress_callback):
-                progress_callback(0.0)
-                count = await ygo_service.fetch_card_database(config_manager.get_language())
-                progress_callback(1.0)
-                return count
+        def _db_message(result):
+            report = result.get('report') or {}
+            message = f"Database updated. {result.get('cards', 0):,} cards loaded."
+            if report:
+                message += (
+                    f" YAML Yugi: +{report.get('cards_added', 0):,} cards, "
+                    f"+{report.get('printings_added', 0):,} localized printings."
+                )
+            return message
 
+        async def update_db():
+            # YGOPRODeck + YAML Yugi supplement + Cardmarket mapping refresh.
             await run_progress_action(
                 'Updating Card Database',
-                'Fetching the latest card metadata...',
-                update,
-                lambda count: f'Database updated. {count} cards loaded.',
+                'Fetching card metadata (YGOPRODeck) and localized printings (YAML Yugi)...',
+                lambda progress_callback: update_manager.update_card_database(
+                    config_manager.get_language(), lambda value, _message: progress_callback(value)
+                ),
+                _db_message,
             )
 
         async def update_all_dbs():
-            async def update(progress_callback):
-                total = 0
-                languages = ['en', 'de', 'fr', 'it', 'pt']
-                progress_callback(0.0)
-                for index, language_code in enumerate(languages, start=1):
-                    total += await ygo_service.fetch_card_database(language_code)
-                    progress_callback(index / len(languages))
-                return total
+            def summary(result):
+                message = f"All databases updated ({result.get('cards', 0):,} cards)."
+                if result.get('errors'):
+                    message += f" Failed: {', '.join(result['errors'])}."
+                return message
 
             await run_progress_action(
                 'Updating All Language Databases',
-                'Fetching card metadata for every supported language...',
-                update,
-                lambda count: f'All databases updated ({count} cards).',
+                'Fetching card metadata and localized printings for every supported language...',
+                lambda progress_callback: update_manager.update_all_languages(
+                    lambda value, _message: progress_callback(value)
+                ),
+                summary,
             )
 
         async def download_set_info():
@@ -237,3 +245,5 @@ def settings_page() -> None:
             ui.button('Generate sample collection', icon='playlist_add', on_click=generate_sample).props(
                 'color=positive'
             ).classes('w-full')
+
+    data_sources_section()

@@ -144,6 +144,10 @@ if __name__ == "__main__":
         title='OpenYuGi',
         favicon='🃏',
         reload=False,
+        # Optional deployment overrides (defaults match upstream: 0.0.0.0:8080, open browser).
+        host=os.environ.get('OPENYUGI_HOST', '0.0.0.0'),
+        port=int(os.environ.get('OPENYUGI_PORT', '8080')),
+        show=os.environ.get('OPENYUGI_SHOW_BROWSER', 'true').lower() not in {'0', 'false', 'no'},
         storage_secret=get_storage_secret(),
         session_middleware_kwargs={
             'same_site': 'lax',
