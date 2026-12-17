@@ -142,6 +142,10 @@ class ApiCard(BaseModel):
     alt_ids: List[int] = []
     # Origin of the card entry itself: "ygoprodeck", "yaml_yugi", "custom" (None = legacy/unknown).
     source: Optional[str] = None
+    # Card-level Cardmarket link from YGOPRODeck (urls=yes). It points at ONE product of
+    # the card, not necessarily the right printing; used only as evidence of Cardmarket's
+    # official expansion names, never as a price mapping.
+    cardmarket_ref_url: Optional[str] = None
     card_images: List[ApiCardImage] = []
     card_sets: List[ApiCardSet] = []
     card_prices: List[ApiCardPrice] = []

@@ -22,7 +22,15 @@ from src.services.cardmarket.catalog import (
     validate_price_guide_file,
     validate_products_file,
 )
-from src.services.cardmarket.mapping import CardmarketMapper, CardmarketMapping, card_identity, slot_key
+from src.services.cardmarket.catalog import CatalogProduct
+from src.services.cardmarket.mapping import (
+    CardmarketMapper,
+    CardmarketMapping,
+    card_identity,
+    normalize_override,
+    normalize_product_name,
+    slot_key,
+)
 from src.services.sources.downloader import DownloadError, SourceDownloader, atomic_write_json
 from src.services.sources.state import SOURCE_CM_CATALOG, SOURCE_CM_PRICE_GUIDE, SourceStateStore
 
@@ -35,6 +43,17 @@ STATUS_AMBIGUOUS = "ambiguous"
 STATUS_UNMAPPED = "unmapped"
 
 FALLBACK_ORDER = ("trend", "avg7", "avg30", "avg", "avg1", "low")
+
+
+def cardmarket_product_url(product_id: int) -> str:
+    """Cardmarket resolves product pages by id (redirects to the product slug)."""
+    return f"https://www.cardmarket.com/en/YuGiOh/Products?idProduct={int(product_id)}"
+
+
+def cardmarket_search_url(name: str) -> str:
+    from urllib.parse import quote_plus
+
+    return f"https://www.cardmarket.com/en/YuGiOh/Products/Search?searchString={quote_plus(name or '')}"
 
 
 @dataclass(frozen=True)
@@ -82,7 +101,10 @@ class CardmarketPricing:
         self.prices: Dict[int, Tuple[Optional[float], ...]] = {}
         self.price_created_at: Optional[str] = None
         self.generation = 0
-        self._loaded_signature: Optional[Tuple] = None
+        self._mapping_signature: Optional[Tuple] = None
+        self._price_signature: Optional[Tuple] = None
+        self._catalog_cache: Dict[int, CatalogProduct] = {}
+        self._catalog_sig: Optional[Tuple] = None
         self._identity_by_id: Dict[int, str] = {}
 
     # ------------------------------------------------------------- paths
@@ -121,7 +143,12 @@ class CardmarketPricing:
         return value if value in ("skip", "earliest") else "skip"
 
     # ---------------------------------------------------------- overrides
-    def load_overrides(self) -> Dict[str, int]:
+    def load_overrides(self) -> Dict[str, Dict[str, Any]]:
+        """Manual mappings: ``{slot_key: {product_id|None, card_id, set_code, rarity, ...}}``.
+
+        ``product_id: None`` is a manual *block*: the slot stays unpriced even if
+        the automatic mapping finds a product. Legacy ``{key: int}`` entries load too.
+        """
         try:
             with open(self.overrides_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
@@ -129,70 +156,164 @@ class CardmarketPricing:
             return {}
         if not isinstance(data, dict):
             return {}
-        out: Dict[str, int] = {}
+        out: Dict[str, Dict[str, Any]] = {}
         for key, value in data.items():
-            try:
-                out[str(key)] = int(value)
-            except (TypeError, ValueError):
-                continue
+            entry = normalize_override(value)
+            if entry is not None:
+                out[str(key)] = entry
         return out
 
-    def set_override(self, card: ApiCard, set_code: str, rarity: str, product_id: Optional[int]) -> str:
-        """Pin (or with ``None`` unpin) a Cardmarket product for one printing slot."""
+    def set_override(
+        self,
+        card: ApiCard,
+        set_code: str,
+        rarity: str,
+        product_id: Optional[int],
+        *,
+        block: bool = False,
+        note: Optional[str] = None,
+        variant_id: Optional[str] = None,
+    ) -> str:
+        """Manually verify a product for a printing slot.
+
+        ``product_id`` set: pin that product. ``block=True``: mark the automatic
+        mapping as wrong (slot stays unpriced). Neither: remove the manual entry so
+        the automatic mapping applies again.
+        """
         key = slot_key(card_identity(card), set_code, rarity)
         if not key:
             raise ValueError(f"'{set_code}' / '{rarity}' is not a confirmed printing")
         with self._lock:
             overrides = self.load_overrides()
-            if product_id is None:
+            if product_id is None and not block:
                 overrides.pop(key, None)
             else:
-                overrides[key] = int(product_id)
+                expansion = None
+                if product_id is not None:
+                    product = self.catalog_product(int(product_id))
+                    expansion = product.id_expansion if product else None
+                overrides[key] = {
+                    "product_id": int(product_id) if product_id is not None else None,
+                    "expansion_id": expansion,
+                    "card_id": card.id,
+                    "set_code": set_code,
+                    "rarity": rarity,
+                    "variant_id": variant_id,
+                    "note": note,
+                    "source": "user",
+                    "verified_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+                }
             atomic_write_json(self.overrides_path, overrides, indent=2)
-            if product_id is None:
-                if self.mapping.slots.get(key, {}).get("m") == "manual":
-                    self.mapping.slots.pop(key, None)
-            else:
-                self.mapping.slots[key] = {"p": int(product_id), "e": None, "m": "manual"}
-                self.mapping.ambiguous.pop(key, None)
-            self.generation += 1
+            self._mapping_signature = None  # force re-application on next load
+        self.ensure_loaded()
         return key
 
     # ------------------------------------------------------------ loading
-    def _file_signature(self) -> Tuple:
-        sig = []
-        for path in (self.mapping_path, self.price_guide_path, self.overrides_path):
-            try:
-                st = os.stat(path)
-                sig.append((path, st.st_mtime_ns, st.st_size))
-            except OSError:
-                sig.append((path, None, None))
-        return tuple(sig)
+    @staticmethod
+    def _stat(path: str):
+        try:
+            st = os.stat(path)
+            return (st.st_mtime_ns, st.st_size)
+        except OSError:
+            return None
 
     def ensure_loaded(self) -> None:
-        """(Re)load mapping and prices from disk when the files changed."""
-        sig = self._file_signature()
-        if sig == self._loaded_signature:
+        """(Re)load mapping/overrides and prices from disk when the files changed."""
+        map_sig = (self._stat(self.mapping_path), self._stat(self.overrides_path))
+        price_sig = self._stat(self.price_guide_path)
+        if map_sig == getattr(self, "_mapping_signature", None) and price_sig == getattr(self, "_price_signature", None):
             return
         with self._lock:
-            if sig == self._loaded_signature:
-                return
-            if os.path.exists(self.mapping_path):
+            changed = False
+            if map_sig != getattr(self, "_mapping_signature", None):
+                mapping = CardmarketMapping()
+                if os.path.exists(self.mapping_path):
+                    try:
+                        with open(self.mapping_path, "r", encoding="utf-8") as f:
+                            mapping = CardmarketMapping.from_dict(json.load(f))
+                    except (OSError, ValueError) as exc:
+                        logger.error("Cardmarket mapping unreadable: %s", exc)
+                mapping.apply_overrides(self.load_overrides())
+                self.mapping = mapping
+                self._mapping_signature = map_sig
+                changed = True
+            if price_sig != getattr(self, "_price_signature", None):
+                if os.path.exists(self.price_guide_path):
+                    try:
+                        self.prices, self.price_created_at = load_price_guide(self.price_guide_path)
+                    except Exception as exc:
+                        logger.error("Cardmarket price guide unreadable: %s", exc)
+                self._price_signature = price_sig
+                changed = True
+            if changed:
+                self.generation += 1
+
+    # ----------------------------------------------------------- catalog
+    def _catalog(self) -> Dict[int, CatalogProduct]:
+        """Product catalog by id (loaded lazily, for the manual mapping UI)."""
+        sig = self._stat(self.catalog_path)
+        if getattr(self, "_catalog_sig", None) != sig:
+            products: Dict[int, CatalogProduct] = {}
+            if sig is not None:
                 try:
-                    with open(self.mapping_path, "r", encoding="utf-8") as f:
-                        self.mapping = CardmarketMapping.from_dict(json.load(f))
-                except (OSError, ValueError) as exc:
-                    logger.error("Cardmarket mapping unreadable: %s", exc)
-            if os.path.exists(self.price_guide_path):
-                try:
-                    self.prices, self.price_created_at = load_price_guide(self.price_guide_path)
+                    items, _created = load_products(self.catalog_path)
+                    products = {p.id_product: p for p in items}
                 except Exception as exc:
-                    logger.error("Cardmarket price guide unreadable: %s", exc)
-            for key, pid in self.load_overrides().items():
-                self.mapping.slots[key] = {"p": pid, "e": None, "m": "manual"}
-                self.mapping.ambiguous.pop(key, None)
-            self._loaded_signature = sig
-            self.generation += 1
+                    logger.error("Cardmarket catalog unreadable: %s", exc)
+            self._catalog_cache = products
+            self._catalog_sig = sig
+        return self._catalog_cache
+
+    def release_catalog(self) -> None:
+        self._catalog_cache = {}
+        self._catalog_sig = None
+
+    def catalog_product(self, product_id: int) -> Optional[CatalogProduct]:
+        return self._catalog().get(int(product_id))
+
+    def candidates(self, card: ApiCard, set_code: str, rarity: str) -> Dict[str, Any]:
+        """Products that could belong to a printing, for manual verification.
+
+        Returns every product of the card (all expansions), each with its
+        expansion's mapping status and current prices, plus the current mapping.
+        """
+        self.ensure_loaded()
+        identity = card_identity(card)
+        names = {normalize_product_name(n)[0] for n in (card.name, card.name_en) if n}
+        catalog = self._catalog()
+        rows = []
+        for product in catalog.values():
+            key, _skill = normalize_product_name(product.name)
+            if key not in names:
+                continue
+            exp = self.mapping.expansions.get(str(product.id_expansion), {})
+            price = self.prices.get(product.id_product) or ()
+            rows.append({
+                "product_id": product.id_product,
+                "name": product.name,
+                "expansion_id": product.id_expansion,
+                "expansion_set": exp.get("mapped_set") or exp.get("best_set"),
+                "expansion_status": exp.get("status", "unknown"),
+                "official_slug": exp.get("official_slug"),
+                "metacard": product.id_metacard,
+                "date_added": product.date_added,
+                "prices": dict(zip(PRICE_METRICS, price, strict=True)) if price else {},
+                "url": cardmarket_product_url(product.id_product),
+            })
+        key = slot_key(identity, set_code, rarity)
+        set_name = next((cs.set_name for cs in card.card_sets if cs.set_code.upper() == set_code.upper()), None)
+        rows.sort(key=lambda r: (r["expansion_set"] != set_name, r["expansion_set"] or "", r["product_id"]))
+        product_id, status = self.mapping.lookup(key)
+        return {
+            "slot": key,
+            "status": status,
+            "reason": self.mapping.ambiguous.get(key) or self.mapping.unresolved.get(key) if key else None,
+            "current": self.mapping.slots.get(key) if key else None,
+            "blocked": self.mapping.blocked.get(key) if key else None,
+            "product_id": product_id,
+            "candidates": rows,
+            "search_url": cardmarket_search_url(card.name_en or card.name),
+        }
 
     def set_card_reference(self, cards: Iterable[ApiCard]) -> None:
         """Register card id -> identity (incl. alt-art image IDs) for quotes."""
@@ -245,16 +366,18 @@ class CardmarketPricing:
         """Rebuild and persist the product mapping from the English database. Blocking."""
         started = time.monotonic()
         products, created = load_products(self.catalog_path)
-        overrides = self.load_overrides()
-        pins = {}
+        pins: Dict[str, Any] = {}
         for card in [*en_cards, *extra_cards]:
             identity = card_identity(card)
             for cs in card.card_sets:
                 if cs.cardmarket_product_id:
                     key = slot_key(identity, cs.set_code, cs.set_rarity)
                     if key:
-                        pins[key] = int(cs.cardmarket_product_id)
-        pins.update(overrides)  # explicit overrides win over pinned DB fields
+                        pins[key] = {
+                            "product_id": int(cs.cardmarket_product_id), "card_id": card.id, "set_code": cs.set_code,
+                            "rarity": cs.set_rarity, "variant_id": cs.variant_id, "source": "database_field",
+                        }
+        pins.update(self.load_overrides())  # explicit manual mappings win over pinned DB fields
         mapping = CardmarketMapper(contested_policy=self.contested_policy()).build(products, en_cards, pins)
         mapping.meta = {
             "built_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
@@ -266,8 +389,7 @@ class CardmarketPricing:
         }
         atomic_write_json(self.mapping_path, mapping.to_dict())
         with self._lock:
-            self.mapping = mapping
-            self._loaded_signature = None
+            self._mapping_signature = None
         self.set_card_reference(en_cards)
         self.set_card_reference(extra_cards)
         self.ensure_loaded()
@@ -317,6 +439,8 @@ class CardmarketPricing:
             product, status = self.mapping.lookup(slot_key(self.identity_for(card_id, card), set_code, rarity))
         if status == "ambiguous":
             return PriceQuote(STATUS_AMBIGUOUS)
+        if status == "blocked":
+            return PriceQuote(STATUS_UNMAPPED, source="manual_block")
         if product is None:
             return PriceQuote(STATUS_UNMAPPED)
         price, used = self.price_for_product(product, metric)
@@ -330,11 +454,20 @@ class CardmarketPricing:
         self.ensure_loaded()
         stats = dict(self.mapping.stats)
         priced = sum(1 for slot in self.mapping.slots.values() if self.price_for_product(slot["p"])[0] is not None)
+        total = stats.get("printing_slots_total") or 0
+        age = self._age_days()
         stats.update(
+            printing_slots_mapped=len(self.mapping.slots),
             printing_slots_priced=priced,
+            mapped_without_price=len(self.mapping.slots) - priced,
+            pricing_coverage_pct=round(priced / total * 100, 2) if total else 0.0,
+            mapping_coverage_pct=round(len(self.mapping.slots) / total * 100, 2) if total else 0.0,
+            manual_mappings=sum(1 for s in self.mapping.slots.values() if s.get("m") == "manual"),
+            manual_blocks=len(self.mapping.blocked),
             price_entries=len(self.prices),
             price_guide_created_at=self.price_created_at,
-            price_guide_age_days=round(self._age_days(), 2) if self._age_days() is not None else None,
+            price_guide_age_days=round(age, 2) if age is not None else None,
+            price_guide_stale=bool(age is not None and age > self.stale_after_days()),
             metric=self.metric(),
             metric_label=METRIC_LABELS.get(self.metric(), self.metric()),
             mapping_built_at=self.mapping.meta.get("built_at"),

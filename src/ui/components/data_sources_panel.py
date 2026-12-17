@@ -71,21 +71,28 @@ def _source_rows(status: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         total = cat_stats["printing_slots_total"]
         mapped = cat_stats.get("printing_slots_mapped", 0)
         mapping_lines = [
-            f"Mapped products: {cat_stats.get('products_mapped', 0):,} of {cat_stats.get('products_total', 0):,}",
-            f"Printings mapped: {mapped:,} of {total:,} ({mapped / total * 100:.1f}%)",
-            f"Unresolved: {cat_stats.get('printing_slots_ambiguous', 0):,} ambiguous printings, "
-            f"{cat_stats.get('expansions_contested', 0):,} contested reprint expansions, "
-            f"{cat_stats.get('products_unresolved_name', 0):,} products without a card match",
-            f"Manual overrides: {cat_stats.get('manual_overrides', 0):,}",
+            f"Mapping coverage: {mapped:,} of {total:,} printings ({mapped / total * 100:.1f}%)",
+            f"Mapped products: {cat_stats.get('products_mapped', 0):,} of {cat_stats.get('products_total', 0):,} · "
+            f"expansions mapped {cat_stats.get('expansions_mapped', 0):,} "
+            f"({cat_stats.get('expansions_name_confirmed', 0):,} confirmed by official name)",
+            f"Manual mappings: {_num(cat_stats.get('manual_mappings', cat_stats.get('manual_overrides')))} · "
+            f"blocked: {_num(cat_stats.get('manual_blocks', 0))}",
         ]
+        for reason, count in list((cat_stats.get("unresolved_by_reason") or {}).items())[:8]:
+            mapping_lines.append(f"Unresolved – {reason.replace('_', ' ')}: {count:,}")
+        if cat_stats.get("mapping_built_at"):
+            mapping_lines.append(f"Mapping built: {_fmt_time(cat_stats['mapping_built_at'])}")
     g_stats = guide.get("stats", {})
     price_lines = []
     if g_stats.get("price_entries"):
         price_lines = [
-            f"Price entries: {g_stats['price_entries']:,}",
-            f"Priced printings: {_num(g_stats.get('printing_slots_priced'))}",
-            f"Guide created: {g_stats.get('price_guide_created_at') or '–'}",
+            f"Price guide created: {g_stats.get('price_guide_created_at') or '–'} · {g_stats['price_entries']:,} products",
+            f"Pricing coverage: {_num(g_stats.get('printing_slots_priced'))} printings with a "
+            f"{(g_stats.get('metric_label') or 'trend price').lower()} ({g_stats.get('pricing_coverage_pct', 0)}%)",
+            f"Mapped but without price data: {_num(g_stats.get('mapped_without_price'))}",
         ]
+        if g_stats.get("price_guide_stale"):
+            price_lines.append("WARNING: price guide is stale – prices are marked as outdated")
     val_lines = []
     for name, detail in (val.get("stats", {}).get("collections_detail") or {}).items():
         val_lines.append(
@@ -94,7 +101,11 @@ def _source_rows(status: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         )
     return {
         SOURCE_YGOPRODECK: {**ygo, "lines": db_lines},
-        SOURCE_YAML_YUGI: {**yy, "lines": [f"Source cards: {_num(yy.get('stats', {}).get('source_cards'))}", *yy_lines]},
+        SOURCE_YAML_YUGI: {**yy, "lines": [
+            f"Source cards: {_num(yy.get('stats', {}).get('source_cards'))} · file from "
+            f"{_fmt_time(yy.get('stats', {}).get('downloaded_at'))}",
+            *yy_lines,
+        ]},
         SOURCE_CM_CATALOG: {**cat, "lines": mapping_lines},
         SOURCE_CM_PRICE_GUIDE: {**guide, "lines": price_lines},
         SOURCE_VALUATION: {**val, "lines": val_lines},

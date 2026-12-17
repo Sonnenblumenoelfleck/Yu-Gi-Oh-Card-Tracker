@@ -114,9 +114,10 @@ def parse_products(data: Dict[str, Any]) -> Tuple[List[CatalogProduct], Optional
     return products, data.get("createdAt")
 
 
-def load_products(path: str) -> Tuple[List[CatalogProduct], Optional[str]]:
+def load_products(path: str, min_products: int = 1) -> Tuple[List[CatalogProduct], Optional[str]]:
+    """Load an already downloaded (and size-validated) catalog; schema is re-checked."""
     data = _load(path)
-    validate_products_payload(data)
+    validate_products_payload(data, min_products=min_products)
     return parse_products(data)
 
 
@@ -145,7 +146,8 @@ def parse_price_guide(data: Dict[str, Any]) -> Tuple[Dict[int, Tuple[Optional[fl
     return prices, data.get("createdAt")
 
 
-def load_price_guide(path: str) -> Tuple[Dict[int, Tuple[Optional[float], ...]], Optional[str]]:
+def load_price_guide(path: str, min_entries: int = 1) -> Tuple[Dict[int, Tuple[Optional[float], ...]], Optional[str]]:
+    """Load an already downloaded (and size-validated) price guide; schema is re-checked."""
     data = _load(path)
-    validate_price_guide_payload(data)
+    validate_price_guide_payload(data, min_entries=min_entries)
     return parse_price_guide(data)

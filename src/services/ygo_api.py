@@ -51,6 +51,10 @@ def _extract_misc_identifiers(raw_cards: List[dict]) -> None:
     for raw in raw_cards:
         if not isinstance(raw, dict):
             continue
+        ref_url = raw.pop("cardmarket_url", None)
+        if isinstance(ref_url, str) and ref_url and not raw.get("cardmarket_ref_url"):
+            raw["cardmarket_ref_url"] = ref_url
+        raw.pop("tcgplayer_url", None)
         misc = raw.pop("misc_info", None)
         if not misc or not isinstance(misc, list) or not isinstance(misc[0], dict):
             continue
@@ -285,8 +289,10 @@ class YugiohService:
         if language != "en":
             params["language"] = language
         else:
-            # misc=yes adds the official Konami database ID used to bridge sources.
+            # misc=yes adds the official Konami database ID used to bridge sources;
+            # urls=yes adds a card-level Cardmarket link (official expansion names).
             params["misc"] = "yes"
+            params["urls"] = "yes"
         last_error: Optional[Exception] = None
         for attempt in range(YGOPRODECK_RETRIES + 1):
             try:
@@ -438,6 +444,8 @@ class YugiohService:
                     merged_card.konami_id = local_card.konami_id
                 if not merged_card.name_en and local_card.name_en:
                     merged_card.name_en = local_card.name_en
+                if not merged_card.cardmarket_ref_url and local_card.cardmarket_ref_url:
+                    merged_card.cardmarket_ref_url = local_card.cardmarket_ref_url
                 if local_card.alt_ids:
                     merged_card.alt_ids = sorted({*merged_card.alt_ids, *local_card.alt_ids})
 
