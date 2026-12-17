@@ -41,6 +41,36 @@ def parse_cards_data(data: List[dict]) -> List[ApiCard]:
     return [ApiCard(**c) for c in data]
 
 
+def _extract_misc_identifiers(raw_cards: List[dict]) -> None:
+    """Move verified identifiers from YGOPRODeck ``misc_info`` onto the card dict.
+
+    ``misc_info`` (requested with ``misc=yes``) carries the official Konami
+    database ID and, for prerelease cards, the beta password. Everything else
+    in ``misc_info`` (views, votes, ...) is dropped to keep the database small.
+    """
+    for raw in raw_cards:
+        if not isinstance(raw, dict):
+            continue
+        misc = raw.pop("misc_info", None)
+        if not misc or not isinstance(misc, list) or not isinstance(misc[0], dict):
+            continue
+        info = misc[0]
+        konami = info.get("konami_id")
+        if isinstance(konami, int) and raw.get("konami_id") is None:
+            raw["konami_id"] = konami
+        beta = info.get("beta_id")
+        if isinstance(beta, int) and beta != raw.get("id"):
+            raw["alt_ids"] = sorted({*(raw.get("alt_ids") or []), beta})
+
+
+# Reject a downloaded database that is drastically smaller than the local one
+# (truncated responses, API outages returning partial data, ...).
+MIN_RETAINED_FRACTION = 0.8
+YGOPRODECK_TIMEOUT = (15, 300)
+YGOPRODECK_RETRIES = 2
+BACKUPS_TO_KEEP = 3
+
+
 def _parse_json_bytes(raw: bytes) -> Any:
     if HAS_ORJSON:
         return orjson.loads(raw)
@@ -66,7 +96,25 @@ class YugiohService:
         self._set_card_counts: Dict[str, Dict[str, int]] = {}
         self._filter_metadata: Dict[str, Dict[str, List[str]]] = {}
         self._sets_cache: Dict[str, Dict[str, Any]] = {} # set_code_prefix -> {name, code, image, date, count}
+        # Optional post-merge hook (language, cards) -> cards, installed at app
+        # startup by the multi-source updater to supplement localized data.
+        self._post_merge_hook: Optional[Callable[[str, List[ApiCard]], List[ApiCard]]] = None
+        # Incremented whenever a language database is replaced, so dependent
+        # caches (search, pricing map, valuation) can invalidate themselves.
+        self.generation: Dict[str, int] = {}
         self._migrate_old_db_files()
+
+    def unload_language(self, language: str) -> None:
+        """Drop a language database from memory (reloaded from disk on demand)."""
+        for cache in (
+            self._cards_cache, self._cards_by_id, self._cards_by_name, self._cards_by_normalized_name,
+            self._cards_by_passcode, self._variants_by_exact_set_code, self._variants_by_format_safe_set_code,
+            self._set_card_counts, self._filter_metadata,
+        ):
+            cache.pop(language, None)
+
+    def set_post_merge_hook(self, hook: Optional[Callable[[str, List[ApiCard]], List[ApiCard]]]) -> None:
+        self._post_merge_hook = hook
 
     def _rebuild_card_lookups(self, language: str, cards: List[ApiCard]) -> None:
         """Build O(1) lookup indexes referencing the cached card objects."""
@@ -213,46 +261,143 @@ class YugiohService:
             pass
         return await asyncio.to_thread(func, *args, **kwargs)
 
-    async def fetch_card_database(self, language: str = "en") -> int:
-        """Downloads the full database from the API and merges it with local data."""
-        logger.info(f"Fetching card database for language: {language}")
+    def _download_api_cards(self, language: str) -> List[dict]:
+        """Download the raw YGOPRODeck card list with timeout and retries (blocking)."""
         params = {}
         if language != "en":
             params["language"] = language
-
-        response = await self._run_off_loop(requests.get, API_URL, params=params)
-
-        if response.status_code == 200:
-            data = response.json()
-            cards_data = data.get("data", [])
-            logger.info(f"Fetched {len(cards_data)} cards from API.")
-
-            # Parse new API data
-            api_cards = await self._run_off_loop(parse_cards_data, cards_data)
-
-            # Filter out cards without sets (unreleased/leaked cards)
-            api_cards = [c for c in api_cards if c.card_sets]
-
-            # Load existing local data to merge
-            local_cards = []
-            try:
-                # Attempt to read file directly to avoid recursive fetch
-                local_raw = await self._read_db_file_async(language)
-                if local_raw:
-                    local_cards = await self._run_off_loop(parse_cards_data, local_raw)
-            except (FileNotFoundError, json.JSONDecodeError):
-                logger.info("No valid local database found, starting fresh.")
-
-            # Merge
-            merged_cards = await self._run_off_loop(self._merge_database_data, local_cards, api_cards)
-
-            # Save merged data
-            await self.save_card_database(merged_cards, language)
-
-            return len(self._cards_cache[language])
         else:
-            logger.error(f"API Error: {response.status_code}")
-            raise Exception(f"API Error: {response.status_code}")
+            # misc=yes adds the official Konami database ID used to bridge sources.
+            params["misc"] = "yes"
+        last_error: Optional[Exception] = None
+        for attempt in range(YGOPRODECK_RETRIES + 1):
+            try:
+                response = requests.get(API_URL, params=params, timeout=YGOPRODECK_TIMEOUT)
+            except requests.RequestException as exc:
+                last_error = exc
+                logger.warning(f"YGOPRODeck request failed (attempt {attempt + 1}): {exc}")
+            else:
+                if response.status_code == 200:
+                    data = response.json()
+                    if not isinstance(data, dict) or not isinstance(data.get("data"), list):
+                        raise Exception("YGOPRODeck API returned an unexpected payload")
+                    return data["data"]
+                last_error = Exception(f"API Error: {response.status_code}")
+                logger.error(f"API Error: {response.status_code}")
+                if response.status_code not in (429, 500, 502, 503, 504):
+                    break
+            if attempt < YGOPRODECK_RETRIES:
+                import time
+                time.sleep(2 * (2 ** attempt))
+        raise last_error or Exception("YGOPRODeck download failed")
+
+    async def fetch_card_database(self, language: str = "en") -> int:
+        """Downloads the full database from the API and merges it with local data.
+
+        The update is all-or-nothing: the previous database file is only
+        replaced after the download, merge and post-merge supplements (YAML
+        Yugi localized printings) succeeded and passed validation. A backup of
+        the previous file is kept in ``data/backups/card_db``.
+        """
+        logger.info(f"Fetching card database for language: {language}")
+        cards_data = await self._run_off_loop(self._download_api_cards, language)
+        logger.info(f"Fetched {len(cards_data)} cards from API.")
+        _extract_misc_identifiers(cards_data)
+
+        # Parse new API data
+        api_cards = await self._run_off_loop(parse_cards_data, cards_data)
+
+        # Filter out cards without sets (unreleased/leaked cards)
+        api_cards = [c for c in api_cards if c.card_sets]
+        for card in api_cards:
+            card.source = "ygoprodeck"
+
+        # Load existing local data to merge
+        local_cards = []
+        try:
+            # Attempt to read file directly to avoid recursive fetch
+            local_raw = await self._read_db_file_async(language)
+            if local_raw:
+                local_cards = await self._run_off_loop(parse_cards_data, local_raw)
+        except (FileNotFoundError, json.JSONDecodeError):
+            logger.info("No valid local database found, starting fresh.")
+
+        if local_cards and len(api_cards) < len(local_cards) * MIN_RETAINED_FRACTION:
+            local_api_cards = sum(1 for c in local_cards if c.source in (None, "ygoprodeck"))
+            if len(api_cards) < local_api_cards * MIN_RETAINED_FRACTION:
+                raise Exception(
+                    f"YGOPRODeck returned only {len(api_cards)} cards for '{language}' "
+                    f"(local database has {len(local_cards)}); keeping the existing database."
+                )
+
+        # Merge
+        merged_cards = await self._run_off_loop(self._merge_database_data, local_cards, api_cards)
+
+        if self._post_merge_hook is not None:
+            try:
+                merged_cards = await self._run_off_loop(self._post_merge_hook, language, merged_cards)
+            except Exception as exc:  # supplements must never block the primary update
+                logger.error(f"Post-merge supplement for '{language}' failed: {exc}", exc_info=True)
+
+        if local_cards and len(merged_cards) < len(local_cards):
+            raise Exception(
+                f"Merged '{language}' database would shrink from {len(local_cards)} to "
+                f"{len(merged_cards)} cards; keeping the existing database."
+            )
+
+        await self._run_off_loop(self.backup_database_file, language)
+
+        # Save merged data
+        await self.save_card_database(merged_cards, language)
+
+        return len(self._cards_cache[language])
+
+    def _backup_dir(self) -> str:
+        return os.path.join(DATA_DIR, "backups", "card_db")
+
+    def backup_database_file(self, language: str = "en") -> Optional[str]:
+        """Copy the current database file to data/backups/card_db (keeps the newest few)."""
+        import shutil
+        from datetime import datetime
+        src = self._get_db_file(language)
+        if not os.path.exists(src):
+            return None
+        backup_dir = self._backup_dir()
+        os.makedirs(backup_dir, exist_ok=True)
+        stem = os.path.splitext(os.path.basename(src))[0]
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        dst = os.path.join(backup_dir, f"{stem}.{stamp}.json")
+        shutil.copy2(src, dst)
+        backups = sorted(f for f in os.listdir(backup_dir) if f.startswith(stem + ".") and f.endswith(".json"))
+        for old in backups[:-BACKUPS_TO_KEEP]:
+            try:
+                os.remove(os.path.join(backup_dir, old))
+            except OSError:
+                pass
+        return dst
+
+    def list_database_backups(self, language: str = "en") -> List[str]:
+        backup_dir = self._backup_dir()
+        if not os.path.isdir(backup_dir):
+            return []
+        stem = os.path.splitext(os.path.basename(self._get_db_file(language)))[0]
+        return sorted(
+            (os.path.join(backup_dir, f) for f in os.listdir(backup_dir) if f.startswith(stem + ".") and f.endswith(".json")),
+            reverse=True,
+        )
+
+    async def restore_database_backup(self, language: str = "en", backup_path: Optional[str] = None) -> int:
+        """Restore the newest (or given) backup of a language database."""
+        backups = self.list_database_backups(language)
+        path = backup_path or (backups[0] if backups else None)
+        if not path or not os.path.exists(path):
+            raise FileNotFoundError(f"No backup available for '{language}'")
+        data = await self._read_json_file_async(path)
+        cards = await self._run_off_loop(parse_cards_data, data)
+        if not cards:
+            raise ValueError(f"Backup {path} contains no cards")
+        await self.save_card_database(cards, language)
+        return len(cards)
 
     def _merge_database_data(self, local_cards: List[ApiCard], api_cards: List[ApiCard]) -> List[ApiCard]:
         """Merges API data into local data, preserving custom variants and IDs."""
@@ -270,6 +415,13 @@ class YugiohService:
             if local_card:
                 # Use API card as base for stats/text, but merge sets
                 merged_card = api_card.model_copy() if hasattr(api_card, 'model_copy') else api_card.copy()
+                # Keep verified identifiers that only the local entry knows about.
+                if merged_card.konami_id is None and local_card.konami_id is not None:
+                    merged_card.konami_id = local_card.konami_id
+                if not merged_card.name_en and local_card.name_en:
+                    merged_card.name_en = local_card.name_en
+                if local_card.alt_ids:
+                    merged_card.alt_ids = sorted({*merged_card.alt_ids, *local_card.alt_ids})
 
                 # Normalize local sets in a single pass while grouping by (code, rarity).
                 # Grouping uses lists because multiple alt-art variants can share code+rarity.
@@ -314,6 +466,8 @@ class YugiohService:
                         api_set.variant_id = generate_variant_id(
                             api_card.id, api_set.set_code, api_set.set_rarity, api_set.image_id
                         )
+                        if api_set.source is None and api_card.source:
+                            api_set.source = api_card.source
                         merged_sets.append(api_set)
 
                 # Add remaining local sets (custom or those not returned by API currently)
@@ -334,6 +488,8 @@ class YugiohService:
                     s.variant_id = generate_variant_id(
                         api_card.id, s.set_code, s.set_rarity, s.image_id
                     )
+                    if s.source is None and api_card.source:
+                        s.source = api_card.source
                 merged_list.append(api_card)
 
         # Preserve any local cards that were NOT in the API (e.g. custom cards)
@@ -356,6 +512,7 @@ class YugiohService:
         self._cards_cache[language] = cards
         self._rebuild_card_lookups(language, cards)
         self._rebuild_card_metadata(language, cards)
+        self.generation[language] = self.generation.get(language, 0) + 1
 
         if not cards:
             return
