@@ -807,7 +807,19 @@ class SingleCardView:
                                 matched_variant_id = generate_variant_id(card.id, final_code, input_state['rarity'], input_state['image_id'])
 
                             has_cm_daily = False
-                            if matched_variant_id and c_id_str in pricing_service.daily_pricing:
+                            try:
+                                from src.services.data_services import valuation_service
+                                from src.services.valuation_service import describe_quote
+                                quote = valuation_service.quote_variant(card.id, final_code, input_state['rarity'], matched_variant_id, card)
+                                if quote.has_price:
+                                    lbl_cm.text = describe_quote(quote)
+                                    has_cm_daily = True
+                                elif quote.status == 'ambiguous':
+                                    lbl_cm.text = 'Ambiguous Cardmarket product'
+                                    has_cm_daily = True
+                            except Exception:
+                                logger.debug('Price quote failed', exc_info=True)
+                            if not has_cm_daily and matched_variant_id and c_id_str in pricing_service.daily_pricing:
                                 var_prices = pricing_service.daily_pricing[c_id_str].get(matched_variant_id, {})
                                 cm_prices = var_prices.get('cardmarket', {})
                                 if cm_prices:
@@ -818,10 +830,11 @@ class SingleCardView:
                                     has_cm_daily = True
 
                             if not has_cm_daily:
-                                # Fallback to default cardmarket price
-                                default_cm = '-'
+                                # No exact-printing price: show the card-level YGOPRODeck figure,
+                                # clearly labelled as not belonging to this printing.
+                                default_cm = 'Unknown'
                                 if card.card_prices and card.card_prices[0].cardmarket_price:
-                                    default_cm = f"€{card.card_prices[0].cardmarket_price}"
+                                    default_cm = f"Unknown (card avg. €{card.card_prices[0].cardmarket_price})"
                                 lbl_cm.text = default_cm
 
                             cur_owned, locations_text = get_ownership_text(

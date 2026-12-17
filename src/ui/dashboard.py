@@ -2,13 +2,19 @@ from nicegui import ui, run
 from src.core.persistence import persistence
 from src.services.ygo_api import ygo_service
 from src.core.config import config_manager
-from src.services.pricing_service import PricingService
+from src.services.pricing_service import pricing_service
+from src.services.data_services import cardmarket_pricing, valuation_service
+from src.services.cardmarket.catalog import METRIC_LABELS
 from src.ui.theme import CHART_COLORS, METRIC_VALUE_CLASSES, page_header
 import logging
 import math
 
 logger = logging.getLogger(__name__)
-pricing_service = PricingService()
+
+
+def pricing_generation():
+    """Changes whenever price data or mappings change (used for live refresh)."""
+    return (getattr(cardmarket_pricing, 'generation', 0), getattr(pricing_service, 'generation', 0))
 
 async def load_dashboard_data(filename=None):
     """
@@ -65,33 +71,16 @@ async def load_dashboard_data(filename=None):
             stats['unique_owned'] = len(collection.cards)
             stats['total_qty'] = collection.total_cards
 
-            # Count Unique Variants Owned and calculate Total Value
-            unique_vars = 0
-            total_value = 0.0
-            for card in collection.cards:
-                for var in card.variants:
-                    if var.total_quantity > 0:
-                        unique_vars += 1
+            # Count unique variants owned
+            unique_vars = sum(1 for card in collection.cards for var in card.variants if var.total_quantity > 0)
 
-                        # Calculate value based on newest daily price
-                        card_id_str = str(card.card_id)
-                        var_id_str = str(var.variant_id)
-
-                        price = 0.02 # Fallback
-                        try:
-                            if card_id_str in pricing_service.daily_pricing:
-                                if var_id_str in pricing_service.daily_pricing[card_id_str]:
-                                    cm_data = pricing_service.daily_pricing[card_id_str][var_id_str].get('cardmarket', {})
-                                    if cm_data:
-                                        latest_date = max(cm_data.keys())
-                                        price = float(cm_data[latest_date])
-                        except Exception as e:
-                            logger.error(f"Error resolving price for {card_id_str} / {var_id_str}: {e}")
-
-                        total_value += price * var.total_quantity
+            # Value only exact-printing market prices; missing prices are
+            # reported, never counted as a fake default value.
+            valuation = await run.io_bound(valuation_service.value_collection, collection)
+            stats['valuation'] = valuation.to_dict()
+            stats['total_value'] = valuation.total_value
 
             stats['unique_variants_owned'] = unique_vars
-            stats['total_value'] = total_value
 
             if total_db_unique > 0:
                 stats['completion_unique_pct'] = (len(collection.cards) / total_db_unique) * 100
@@ -171,13 +160,39 @@ def render_metrics(stats):
         metric_card('Unique Cards (Owned)', f"{stats['unique_owned']:,}", 'style', 'primary')
         metric_card('Total DB Cards', f"{stats['total_db_unique']:,}", 'dns', 'primary')
         metric_card('Completion (Unique)', f"{stats['completion_unique_pct']:.1f}%", 'pie_chart', 'info')
-        metric_card('Total Value', f"€{stats['total_value']:,.2f}", 'euro', 'secondary')
+        val = stats.get('valuation') or {}
+        metric_label = METRIC_LABELS.get(val.get('metric') or 'trend', 'Trend price')
+        as_of = (val.get('as_of') or '')[:10]
+        if val.get('total_qty'):
+            value_sub = f"Cardmarket {metric_label.lower()} · {val.get('coverage_pct', 0):.0f}% of cards priced"
+            if as_of:
+                value_sub += f" · {as_of}"
+            value_text = f"€{val.get('total_value', 0):,.2f}" if val.get('priced_qty') else 'Unknown'
+        else:
+            value_sub, value_text = 'No cards in collection', '€0.00'
+        metric_card('Known Market Value', value_text, 'euro', 'secondary', value_sub)
 
         # Row 2: Variant Focus
         metric_card('Unique Variants (Owned)', f"{stats['unique_variants_owned']:,}", 'style', 'primary')
         metric_card('Total DB Variants', f"{stats['total_db_variants']:,}", 'layers', 'primary')
         metric_card('Completion (Variants)', f"{stats['completion_variants_pct']:.1f}%", 'donut_large', 'info')
         metric_card('Total Quantity', f"{stats['total_qty']:,}", 'format_list_numbered', 'primary')
+
+        # Row 3: Pricing transparency
+        if val.get('total_qty'):
+            parts = []
+            if val.get('unmapped_qty'):
+                parts.append(f"{val['unmapped_qty']:,} unknown")
+            if val.get('ambiguous_qty'):
+                parts.append(f"{val['ambiguous_qty']:,} ambiguous product")
+            if val.get('no_price_qty'):
+                parts.append(f"{val['no_price_qty']:,} without market data")
+            metric_card('Unpriced Cards', f"{val.get('unpriced_qty', 0):,}", 'help_outline', 'info',
+                        ' · '.join(parts) or 'Every card has a market price')
+            stale_sub = f"€{val.get('stale_value', 0):,.2f} based on outdated prices" if val.get('stale_qty') else 'All prices are current'
+            metric_card('Stale Prices', f"{val.get('stale_qty', 0):,}", 'schedule', 'info', stale_sub)
+            metric_card('Pricing Coverage', f"{val.get('coverage_pct', 0):.1f}%", 'price_check', 'info',
+                        f"{val.get('priced_qty', 0):,} of {val.get('total_qty', 0):,} cards · reference prices, not per language/condition")
 
 MAX_PIE_SLICES = 8
 
@@ -348,6 +363,21 @@ def dashboard_page():
 
             # --- Metrics ---
             render_metrics(stats)
+
+            # Re-render metrics when prices or mappings change (no restart / reload needed).
+            seen_generation = {'value': pricing_generation()}
+
+            async def refresh_if_prices_changed():
+                await run.io_bound(cardmarket_pricing.ensure_loaded)
+                await run.io_bound(pricing_service.reload_if_changed)
+                current = pricing_generation()
+                if current != seen_generation['value']:
+                    seen_generation['value'] = current
+                    new_stats, _, _ = await load_dashboard_data(persistence.load_ui_state().get('collection_selected_file'))
+                    if new_stats:
+                        render_metrics.refresh(new_stats)
+
+            ui.timer(30.0, refresh_if_prices_changed)
 
             # --- Navigation (Middle) ---
             ui.separator().classes('bg-gray-800 q-my-sm')

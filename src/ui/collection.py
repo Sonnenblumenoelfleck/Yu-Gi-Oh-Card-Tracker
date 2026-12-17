@@ -121,6 +121,16 @@ def build_consolidated_vms(api_cards: List[ApiCard], owned_details: Dict[int, Co
     return vms
 
 
+def _quote_printing(card: ApiCard, set_code: str, rarity: str, variant_id: Optional[str] = None):
+    """Exact-printing market quote, or None when pricing services are unavailable."""
+    try:
+        from src.services.data_services import valuation_service
+        return valuation_service.quote_variant(card.id, set_code, rarity, variant_id, card)
+    except Exception:  # pricing must never break collection rendering
+        logger.debug("Price quote failed for %s %s", card.id, set_code, exc_info=True)
+        return None
+
+
 def get_display_price_for_variant(card: ApiCard, variant_id: Optional[str] = None, set_code: Optional[str] = None, rarity: Optional[str] = None, image_id: Optional[int] = None) -> float:
     """Helper to get the daily cardmarket price for UI display, falling back to set_price, and then general cardmarket_price"""
     price = 0.0
@@ -148,6 +158,12 @@ def get_display_price_for_variant(card: ApiCard, variant_id: Optional[str] = Non
     # If we couldn't find a variant ID but have attributes, generate one deterministically
     if not matched_variant_id and set_code and rarity:
         matched_variant_id = generate_variant_id(card.id, set_code, rarity, effective_image_id)
+
+    # 0. Exact-printing Cardmarket price guide quote (verified product mapping)
+    if set_code and rarity:
+        quote = _quote_printing(card, set_code, rarity, matched_variant_id)
+        if quote is not None and quote.has_price:
+            return float(quote.price)
 
     # 1. Try daily pricing
     if matched_variant_id:
@@ -898,6 +914,9 @@ class CollectionPage:
 
         self.metrics = {
             'total_value': 0.0,
+            'priced_qty': 0,
+            'unpriced_qty': 0,
+            'stale_qty': 0,
             'unique_cards': 0,
             'unique_variants': 0,
             'total_qty': 0,
@@ -950,8 +969,7 @@ class CollectionPage:
 
                                 if var_qty > 0:
                                     unique_variant_ids.add(v.variant_id)
-                                    price = get_display_price_for_variant(vm.api_card, v.variant_id, v.set_code, v.rarity, v.image_id)
-                                    self.metrics['total_value'] += price * var_qty
+                                    self._add_value(vm.api_card, v.set_code, v.rarity, v.variant_id, var_qty)
         else:
             # Collectors view
             for row in self.state['filtered_items']:
@@ -960,8 +978,7 @@ class CollectionPage:
                     if row.variant_id:
                         unique_variant_ids.add(row.variant_id)
 
-                    price = row.price
-                    self.metrics['total_value'] += price * row.owned_count
+                    self._add_value(row.api_card, row.set_code, row.rarity, row.variant_id, row.owned_count)
 
                     # Rarity
                     self.metrics['rarity_dist'][row.rarity] = self.metrics['rarity_dist'].get(row.rarity, 0) + row.owned_count
@@ -973,6 +990,17 @@ class CollectionPage:
 
         self.metrics['unique_cards'] = len(unique_card_ids)
         self.metrics['unique_variants'] = len(unique_variant_ids)
+
+    def _add_value(self, api_card, set_code, rarity, variant_id, qty):
+        """Add exact-printing market value; unknown prices are counted, never valued."""
+        quote = _quote_printing(api_card, set_code, rarity, variant_id)
+        if quote is not None and quote.has_price:
+            self.metrics['total_value'] += quote.price * qty
+            self.metrics['priced_qty'] += qty
+            if quote.status == 'stale':
+                self.metrics['stale_qty'] += qty
+        else:
+            self.metrics['unpriced_qty'] += qty
 
     def update_pagination(self):
         count = len(self.state['filtered_items'])
@@ -1900,16 +1928,26 @@ class CollectionPage:
         if not any(config.values()) or not self.metrics:
             return
 
-        def metric_card(label, value, icon, color='accent'):
+        def metric_card(label, value, icon, color='accent', sub_text=None):
             with ui.card().classes('oy-metric-card flex-1 p-5 gap-2 min-w-[180px] transition-colors'):
                 ui.label(label).classes('oy-label')
                 ui.label(str(value)).classes(f"oy-stat text-3xl {METRIC_VALUE_CLASSES.get(color, 'text-white')}")
+                if sub_text:
+                    ui.label(sub_text).classes('text-xs oy-text-faint')
 
         with ui.element('div').classes('w-full flex flex-col gap-4 q-mb-md'):
 
             with ui.element('div').classes('grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 w-full gap-4'):
                 if config['total_value']:
-                    metric_card('Value', f"€{self.metrics['total_value']:,.2f}", 'euro', 'positive')
+                    priced = self.metrics.get('priced_qty', 0)
+                    unpriced = self.metrics.get('unpriced_qty', 0)
+                    total = priced + unpriced
+                    coverage = (priced / total * 100) if total else 0
+                    sub = f"{coverage:.0f}% priced · {unpriced:,} unpriced" if total else None
+                    if self.metrics.get('stale_qty'):
+                        sub += f" · {self.metrics['stale_qty']:,} stale"
+                    value_text = f"€{self.metrics['total_value']:,.2f}" if priced or not total else 'Unknown'
+                    metric_card('Known Market Value', value_text, 'euro', 'positive', sub)
 
                 if config['unique_cards']:
                     metric_card('Unique Cards', f"{self.metrics['unique_cards']:,}", 'style', 'primary')

@@ -1,0 +1,200 @@
+"""Collection valuation based on exact-printing market prices.
+
+Value is only ever computed from prices that belong to the exact printing
+(card + set number + rarity):
+
+1. A Cardmarket product pinned on the database printing
+   (``ApiCardSet.cardmarket_product_id``) or a manual mapping override.
+2. The automatically verified Cardmarket product mapping.
+3. A legacy price imported for exactly this ``variant_id`` (Cardmarket HTML
+   import / price-guide CSV import of earlier OpenYuGi versions).
+
+Anything else is reported as *unknown*, *ambiguous* or *stale* and is never
+silently counted as €0.00 or a fake default. Cardmarket's public price guide
+is per product: it does not distinguish language, condition or edition, so the
+values are reference market prices, not appraisals of individual copies.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Callable, Dict, List, Optional
+
+from src.core.models import ApiCard, Collection
+from src.services.cardmarket.service import (
+    STATUS_AMBIGUOUS,
+    STATUS_KNOWN,
+    STATUS_NO_PRICE,
+    STATUS_STALE,
+    STATUS_UNMAPPED,
+    CardmarketPricing,
+    PriceQuote,
+)
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class CollectionValuation:
+    total_value: float = 0.0  # known + stale reference value
+    known_value: float = 0.0
+    stale_value: float = 0.0
+    total_qty: int = 0
+    priced_qty: int = 0
+    stale_qty: int = 0
+    ambiguous_qty: int = 0
+    unmapped_qty: int = 0
+    no_price_qty: int = 0
+    total_variants: int = 0
+    priced_variants: int = 0
+    metric: str = "trend"
+    as_of: Optional[str] = None
+    sources: Dict[str, int] = field(default_factory=dict)
+
+    @property
+    def unpriced_qty(self) -> int:
+        return self.total_qty - self.priced_qty
+
+    @property
+    def coverage_pct(self) -> float:
+        return (self.priced_qty / self.total_qty * 100.0) if self.total_qty else 0.0
+
+    def to_dict(self) -> Dict[str, Any]:
+        data = dict(self.__dict__)
+        data.update(unpriced_qty=self.unpriced_qty, coverage_pct=round(self.coverage_pct, 2))
+        return data
+
+
+class ValuationService:
+    def __init__(
+        self,
+        cardmarket: CardmarketPricing,
+        legacy_pricing_getter: Callable[[], Any],
+        card_lookup: Callable[[int], Optional[ApiCard]],
+        legacy_stale_days: float = 14.0,
+    ):
+        self.cardmarket = cardmarket
+        self._legacy = legacy_pricing_getter
+        self._card_lookup = card_lookup
+        self.legacy_stale_days = legacy_stale_days
+
+    # ----------------------------------------------------------- quotes
+    def _pinned_product(self, card: Optional[ApiCard], variant_id: Optional[str], set_code: str, rarity: str) -> Optional[int]:
+        if card is None:
+            return None
+        for cs in card.card_sets:
+            if not cs.cardmarket_product_id:
+                continue
+            if (variant_id and cs.variant_id == variant_id) or (
+                cs.set_code.upper() == (set_code or "").upper() and cs.set_rarity == rarity
+            ):
+                return int(cs.cardmarket_product_id)
+        return None
+
+    def _legacy_quote(self, card_id: int, variant_id: Optional[str]) -> Optional[PriceQuote]:
+        if not variant_id:
+            return None
+        pricing = self._legacy()
+        if pricing is None:
+            return None
+        if hasattr(pricing, "reload_if_changed"):
+            pricing.reload_if_changed()
+        daily = getattr(pricing, "daily_pricing", {}) or {}
+        series = ((daily.get(str(card_id)) or {}).get(str(variant_id)) or {}).get("cardmarket") or {}
+        if not series:
+            return None
+        latest = max(series)
+        try:
+            price = float(series[latest])
+        except (TypeError, ValueError):
+            return None
+        if price <= 0:
+            return None
+        try:
+            age = (datetime.now() - datetime.strptime(latest[:10], "%Y-%m-%d")).days
+        except ValueError:
+            age = None
+        status = STATUS_STALE if age is None or age > self.legacy_stale_days else STATUS_KNOWN
+        return PriceQuote(status, round(price, 4), "imported", None, latest, "imported")
+
+    def quote_variant(
+        self,
+        card_id: int,
+        set_code: str,
+        rarity: str,
+        variant_id: Optional[str] = None,
+        card: Optional[ApiCard] = None,
+    ) -> PriceQuote:
+        if card is None:
+            card = self._card_lookup(card_id)
+        pinned = self._pinned_product(card, variant_id, set_code, rarity)
+        quote = self.cardmarket.quote(card_id, set_code, rarity, card=card, pinned_product=pinned)
+        if quote.has_price:
+            return quote
+        legacy = self._legacy_quote(card_id, variant_id)
+        if legacy is not None:
+            return legacy
+        return quote
+
+    # ------------------------------------------------------- collections
+    def value_collection(self, collection: Optional[Collection], entry_filter=None) -> CollectionValuation:
+        """Value a collection. ``entry_filter(variant, entry) -> bool`` limits entries."""
+        result = CollectionValuation(metric=self.cardmarket.metric())
+        if collection is None:
+            return result
+        self.cardmarket.ensure_loaded()
+        result.as_of = self.cardmarket.price_created_at
+        for c_card in collection.cards:
+            card = self._card_lookup(c_card.card_id)
+            for variant in c_card.variants:
+                qty = 0
+                for entry in variant.entries:
+                    if entry.quantity > 0 and (entry_filter is None or entry_filter(variant, entry)):
+                        qty += entry.quantity
+                if qty <= 0:
+                    continue
+                result.total_variants += 1
+                result.total_qty += qty
+                quote = self.quote_variant(c_card.card_id, variant.set_code, variant.rarity, variant.variant_id, card)
+                if quote.has_price:
+                    value = quote.price * qty
+                    result.total_value += value
+                    result.priced_qty += qty
+                    result.priced_variants += 1
+                    result.sources[quote.source or "unknown"] = result.sources.get(quote.source or "unknown", 0) + qty
+                    if quote.status == STATUS_STALE:
+                        result.stale_value += value
+                        result.stale_qty += qty
+                    else:
+                        result.known_value += value
+                elif quote.status == STATUS_AMBIGUOUS:
+                    result.ambiguous_qty += qty
+                elif quote.status == STATUS_NO_PRICE:
+                    result.no_price_qty += qty
+                else:
+                    result.unmapped_qty += qty
+        result.total_value = round(result.total_value, 2)
+        result.known_value = round(result.known_value, 2)
+        result.stale_value = round(result.stale_value, 2)
+        return result
+
+
+STATUS_LABELS = {
+    STATUS_KNOWN: "Market price",
+    STATUS_STALE: "Stale price",
+    STATUS_NO_PRICE: "No market data",
+    STATUS_AMBIGUOUS: "Ambiguous Cardmarket product",
+    STATUS_UNMAPPED: "Unknown price",
+}
+
+
+def describe_quote(quote: PriceQuote) -> str:
+    label = STATUS_LABELS.get(quote.status, quote.status)
+    if quote.has_price:
+        return f"€{quote.price:,.2f} ({label}{', ' + quote.metric if quote.metric else ''})"
+    return label
+
+
+__all__: List[str] = ["CollectionValuation", "ValuationService", "describe_quote", "STATUS_LABELS"]
