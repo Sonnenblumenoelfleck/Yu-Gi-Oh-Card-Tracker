@@ -25,3 +25,4 @@ build/
 /dashboard_mobile_error.png
 /failed_test.png
 /verification/*.png
+.venv/
