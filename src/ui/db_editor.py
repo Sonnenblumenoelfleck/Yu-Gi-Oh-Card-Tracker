@@ -1,4 +1,5 @@
 from nicegui import ui, run
+from src.services.card_text_match import card_text_matches
 from src.core.persistence import persistence
 from src.core.models import ApiCard
 from src.services.ygo_api import ygo_service
@@ -231,9 +232,8 @@ class DbEditorPage:
         txt = self.state['search_text'].lower()
         if txt:
             def matches(item):
-                if (txt in item.api_card.name.lower() or
+                if (card_text_matches(item.api_card, txt) or
                     txt in item.api_card.type.lower() or
-                    txt in item.api_card.desc.lower() or
                     txt in item.set_code.lower()):
                     return True
                 return False

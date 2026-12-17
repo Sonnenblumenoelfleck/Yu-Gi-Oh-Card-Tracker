@@ -91,6 +91,7 @@ class YugiohService:
         self._cards_by_name: Dict[str, Dict[str, ApiCard]] = {}
         self._cards_by_normalized_name: Dict[str, Dict[str, ApiCard]] = {}
         self._cards_by_passcode: Dict[str, Dict[str, ApiCard]] = {}
+        self._cards_by_konami: Dict[str, Dict[int, ApiCard]] = {}
         self._variants_by_exact_set_code: Dict[str, Dict[str, List[Tuple[ApiCard, ApiCardSet]]]] = {}
         self._variants_by_format_safe_set_code: Dict[str, Dict[str, List[Tuple[ApiCard, ApiCardSet]]]] = {}
         self._set_card_counts: Dict[str, Dict[str, int]] = {}
@@ -108,7 +109,8 @@ class YugiohService:
         """Drop a language database from memory (reloaded from disk on demand)."""
         for cache in (
             self._cards_cache, self._cards_by_id, self._cards_by_name, self._cards_by_normalized_name,
-            self._cards_by_passcode, self._variants_by_exact_set_code, self._variants_by_format_safe_set_code,
+            self._cards_by_passcode, self._cards_by_konami, self._variants_by_exact_set_code,
+            self._variants_by_format_safe_set_code,
             self._set_card_counts, self._filter_metadata,
         ):
             cache.pop(language, None)
@@ -124,6 +126,7 @@ class YugiohService:
         cards_by_name: Dict[str, ApiCard] = {}
         cards_by_normalized_name: Dict[str, ApiCard] = {}
         cards_by_passcode: Dict[str, ApiCard] = {}
+        cards_by_konami: Dict[int, ApiCard] = {}
         variants_by_exact_set_code: Dict[str, List[Tuple[ApiCard, ApiCardSet]]] = {}
         variants_by_format_safe_set_code: Dict[str, List[Tuple[ApiCard, ApiCardSet]]] = {}
 
@@ -164,8 +167,22 @@ class YugiohService:
                 for card_set in card.card_sets:
                     if card_set.image_id is not None:
                         cards_by_id.setdefault(card_set.image_id, card)
+            # Verified alternative identifiers (beta/fake passwords)
+            for alt in card.alt_ids:
+                cards_by_id.setdefault(alt, card)
+                if alt >= 0:
+                    cards_by_passcode.setdefault(f"{alt:08d}", card)
+            # English names of localized entries (lower precedence than localized names)
+            if card.name_en:
+                cards_by_name.setdefault(card.name_en.lower(), card)
+                norm_en = normalize_card_name(card.name_en)
+                if norm_en:
+                    cards_by_normalized_name.setdefault(norm_en, card)
+            if card.konami_id is not None:
+                cards_by_konami.setdefault(card.konami_id, card)
 
         self._cards_by_id[language] = cards_by_id
+        self._cards_by_konami[language] = cards_by_konami
         self._cards_by_name[language] = cards_by_name
         self._cards_by_normalized_name[language] = cards_by_normalized_name
         self._cards_by_passcode[language] = cards_by_passcode
@@ -179,6 +196,7 @@ class YugiohService:
             or language not in self._variants_by_format_safe_set_code
             or language not in self._cards_by_passcode
             or language not in self._cards_by_normalized_name
+            or language not in self._cards_by_konami
         ):
             self._rebuild_card_lookups(language, self._cards_cache[language])
 
@@ -942,6 +960,24 @@ class YugiohService:
         for lang in self._iter_lookup_languages(language, fallback_languages):
             self._ensure_lookups(lang)
             card = self._cards_by_passcode.get(lang, {}).get(key)
+            if card is not None:
+                return card
+        return None
+
+    def lookup_by_konami_id(
+        self,
+        konami_id: Union[str, int],
+        language: str = "en",
+        fallback_languages: bool = True,
+    ) -> Optional[ApiCard]:
+        """O(1) lookup by official Konami database ID."""
+        try:
+            key = int(str(konami_id).strip())
+        except (TypeError, ValueError):
+            return None
+        for lang in self._iter_lookup_languages(language, fallback_languages):
+            self._ensure_lookups(lang)
+            card = self._cards_by_konami.get(lang, {}).get(key)
             if card is not None:
                 return card
         return None

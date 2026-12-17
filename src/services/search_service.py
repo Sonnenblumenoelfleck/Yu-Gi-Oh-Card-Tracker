@@ -105,6 +105,7 @@ class SearchService:
         self._name_meta: List[Tuple[int, str, str]] = []  # (card_id, lang, original_name)
         self._exact_folded_name: Dict[str, List[Tuple[int, str, str]]] = {}
         self._passcode_map: Dict[str, int] = {}
+        self._konami_map: Dict[int, int] = {}
         self._exact_set_code_map: Dict[str, List[Tuple[int, str]]] = {}
         self._set_code_keys: List[str] = []
         self._format_safe_set_code_map: Dict[str, List[Tuple[int, str]]] = {}
@@ -143,6 +144,7 @@ class SearchService:
         name_meta: List[Tuple[int, str, str]] = []
         exact_folded_name: Dict[str, List[Tuple[int, str, str]]] = {}
         passcode_map: Dict[str, int] = {}
+        konami_map: Dict[int, int] = {}
         exact_set_code_map: Dict[str, List[Tuple[int, str]]] = {}
         format_safe_set_code_map: Dict[str, List[Tuple[int, str]]] = {}
         norm_set_code_map: Dict[str, List[Tuple[int, str]]] = {}
@@ -187,11 +189,20 @@ class SearchService:
                         for img in card.card_images:
                             if img.id is not None and img.id >= 0:
                                 passcode_map.setdefault(f"{img.id:08d}", card.id)
+                    for alt in getattr(card, "alt_ids", None) or ():
+                        if alt is not None and alt >= 0:
+                            passcode_map.setdefault(f"{alt:08d}", card.id)
+                    konami = getattr(card, "konami_id", None)
+                    if konami is not None:
+                        konami_map.setdefault(konami, card.id)
                     type_and_desc.append(
                         (card.id, fold_search_text(card.type or ""), fold_search_text(card.desc or ""))
                     )
 
                 _register_name(card.id, lang, card.name)
+                name_en = getattr(card, "name_en", None)
+                if name_en:
+                    _register_name(card.id, "en", name_en)
 
                 if card.archetype:
                     arch_folded = fold_search_text(card.archetype)
@@ -237,6 +248,7 @@ class SearchService:
         self._name_meta = name_meta
         self._exact_folded_name = exact_folded_name
         self._passcode_map = passcode_map
+        self._konami_map = konami_map
         self._exact_set_code_map = exact_set_code_map
         self._set_code_keys = list(exact_set_code_map.keys())
         self._format_safe_set_code_map = format_safe_set_code_map
@@ -411,6 +423,11 @@ class SearchService:
             cid = self._passcode_map.get(padded)
             if cid is not None:
                 _record(cid, 1000.0, "passcode", padded)
+                is_exact_identifier = True
+        if raw_query.isdigit() and len(raw_query) <= 6:
+            cid = self._konami_map.get(int(raw_query))
+            if cid is not None:
+                _record(cid, 990.0, "konami_id", raw_query)
                 is_exact_identifier = True
 
         # 2. Set code lookups (exact -> format-safe -> region-stripped normalized -> prefix)

@@ -8,6 +8,7 @@ from src.ui.theme import page_header, TILE_GRID_COLUMNS
 from src.ui.collection import build_collector_rows, CollectorRow, CardViewModel, CARD_GRID_COLUMNS
 from src.core.persistence import persistence
 from src.core.utils import transform_set_code, normalize_set_code
+from src.services.card_text_match import card_identity_matches
 import asyncio
 import logging
 from datetime import datetime
@@ -508,7 +509,7 @@ class BrowseSetsPage:
         # Filter Logic
         txt = self.state['detail_search'].lower()
         if txt:
-             res = [r for r in res if txt in r.api_card.name.lower()]
+             res = [r for r in res if card_identity_matches(r.api_card, txt) or txt in (getattr(r, 'set_code', '') or '').lower()]
 
         if self.state.get('filter_owned_only'):
              res = [c for c in res if c.is_owned]
