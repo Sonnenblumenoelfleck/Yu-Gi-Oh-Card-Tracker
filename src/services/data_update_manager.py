@@ -65,6 +65,7 @@ class DataUpdateManager:
         config_getter: Optional[Callable[..., Any]] = None,
         legacy_pricing=None,
         persistence=None,
+        history=None,
     ):
         self.ygo_service = ygo_service
         self.card_db_updater = card_db_updater
@@ -75,6 +76,7 @@ class DataUpdateManager:
         self._config = config_getter or (lambda key, default=None: default)
         self.legacy_pricing = legacy_pricing
         self.persistence = persistence
+        self.history = history
         self.current_job: Optional[JobStatus] = None
         self.last_result: Dict[str, Any] = {}
         self._mapping_db_generation: Optional[int] = None
@@ -228,9 +230,13 @@ class DataUpdateManager:
             await self._off_loop(self.cardmarket.ensure_loaded)
             summary = await self._off_loop(self.cardmarket.summary)
             self.state.update_stats(SOURCE_CM_PRICE_GUIDE, {
-                "price_entries": summary.get("price_entries"),
-                "printing_slots_priced": summary.get("printing_slots_priced"),
-                "price_guide_created_at": summary.get("price_guide_created_at"),
+                key: summary.get(key) for key in (
+                    "price_entries", "printing_slots_priced", "printing_slots_total", "pricing_coverage_pct",
+                    "mapped_without_price", "price_guide_created_at", "price_guide_stale", "metric_label",
+                )
+            })
+            self.state.update_stats(SOURCE_CM_CATALOG, {
+                key: summary.get(key) for key in ("mapping_coverage_pct", "manual_mappings", "manual_blocks", "mapping_built_at")
             })
             report(0.8, "Recording price history for owned cards and revaluing collections...")
             valuation = await self._off_loop(self.record_owned_history_and_value)
@@ -278,7 +284,13 @@ class DataUpdateManager:
                             if series.get(snapshot_date) != quote.price:
                                 series[snapshot_date] = quote.price
                                 written += 1
-            per_collection[filename] = self.valuation.value_collection(collection).to_dict()
+            valuation = self.valuation.value_collection(collection)
+            per_collection[filename] = valuation.to_dict()
+            if self.history is not None:
+                try:
+                    self.history.record(filename, valuation)
+                except OSError as exc:
+                    logger.warning("Could not record valuation snapshot for %s: %s", filename, exc)
         if written and legacy is not None:
             legacy._save_json(legacy.daily_pricing_file, legacy.daily_pricing)
         totals = {

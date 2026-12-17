@@ -3,7 +3,7 @@ from src.core.persistence import persistence
 from src.services.ygo_api import ygo_service
 from src.core.config import config_manager
 from src.services.pricing_service import pricing_service
-from src.services.data_services import cardmarket_pricing, valuation_service
+from src.services.data_services import cardmarket_pricing, valuation_history, valuation_service
 from src.services.cardmarket.catalog import METRIC_LABELS
 from src.ui.theme import CHART_COLORS, METRIC_VALUE_CLASSES, page_header
 import logging
@@ -194,6 +194,39 @@ def render_metrics(stats):
             metric_card('Pricing Coverage', f"{val.get('coverage_pct', 0):.1f}%", 'price_check', 'info',
                         f"{val.get('priced_qty', 0):,} of {val.get('total_qty', 0):,} cards · reference prices, not per language/condition")
 
+def value_history_option(series):
+    """Line chart of daily valuation snapshots; coverage is plotted alongside the value
+    so an incomplete valuation is never mistaken for the full market value."""
+    return {
+        'backgroundColor': 'transparent',
+        'textStyle': {'fontFamily': 'Inter, sans-serif'},
+        'title': {'text': 'Known Market Value History', 'left': 'center',
+                  'textStyle': {'color': '#c9c1de', 'fontSize': 15, 'fontWeight': 600}},
+        'tooltip': {'trigger': 'axis', 'confine': True},
+        'legend': {'bottom': 0, 'textStyle': {'color': '#8f89a3', 'fontSize': 11}},
+        'grid': {'left': 50, 'right': 50, 'top': 45, 'bottom': 40},
+        'xAxis': {'type': 'category', 'data': [p['date'] for p in series], 'axisLabel': {'color': '#8f89a3'}},
+        'yAxis': [
+            {'type': 'value', 'name': '€', 'axisLabel': {'color': '#8f89a3'}},
+            {'type': 'value', 'name': 'Coverage %', 'min': 0, 'max': 100, 'axisLabel': {'color': '#8f89a3'}},
+        ],
+        'series': [
+            {'name': 'Known value (€)', 'type': 'line', 'smooth': True, 'data': [p.get('total_value') for p in series]},
+            {'name': 'Pricing coverage (%)', 'type': 'line', 'yAxisIndex': 1, 'lineStyle': {'type': 'dashed'},
+             'data': [p.get('coverage_pct') for p in series]},
+        ],
+    }
+
+
+@ui.refreshable
+def render_value_history(filename):
+    series = valuation_history.series(filename) if filename else []
+    if not series:
+        return
+    with ui.card().classes('w-full bg-dark border border-gray-700 h-80 p-4'):
+        ui.echart(value_history_option(series)).classes('w-full h-full')
+
+
 MAX_PIE_SLICES = 8
 
 
@@ -351,6 +384,7 @@ def dashboard_page():
                                 new_stats, _, _ = await load_dashboard_data(new_file)
                                 render_metrics.refresh(new_stats)
                                 render_charts_area.refresh(new_stats)
+                                render_value_history.refresh(new_file)
                                 n.dismiss()
 
                         ui.select(options=files, value=current_file, label='Selected Collection',
@@ -378,6 +412,8 @@ def dashboard_page():
                         render_metrics.refresh(new_stats)
 
             ui.timer(30.0, refresh_if_prices_changed)
+
+            render_value_history(current_file)
 
             # --- Navigation (Middle) ---
             ui.separator().classes('bg-gray-800 q-my-sm')

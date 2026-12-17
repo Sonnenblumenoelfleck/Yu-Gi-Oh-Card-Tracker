@@ -16,7 +16,9 @@ from src.services.cardmarket.service import CardmarketPricing
 from src.services.data_update_manager import DataUpdateManager
 from src.services.pricing_service import pricing_service
 from src.services.sources.state import SourceStateStore, UpdateLock
-from src.services.valuation_service import ValuationService
+import os
+
+from src.services.valuation_service import ValuationHistory, ValuationService
 from src.services.ygo_api import DATA_DIR, ygo_service
 
 logger = logging.getLogger(__name__)
@@ -39,6 +41,7 @@ update_lock = UpdateLock()
 card_db_updater = CardDatabaseUpdater(ygo_service, state_store, data_dir=DATA_DIR, config_getter=_config_get)
 cardmarket_pricing = CardmarketPricing(state_store, data_dir=DATA_DIR, config_getter=_config_get)
 valuation_service = ValuationService(cardmarket_pricing, lambda: pricing_service, _card_lookup)
+valuation_history = ValuationHistory(os.path.join(DATA_DIR, "prices", "valuation_history.json"))
 update_manager = DataUpdateManager(
     ygo_service,
     card_db_updater,
@@ -49,6 +52,7 @@ update_manager = DataUpdateManager(
     config_getter=_config_get,
     legacy_pricing=pricing_service,
     persistence=persistence,
+    history=valuation_history,
 )
 
 _installed = False

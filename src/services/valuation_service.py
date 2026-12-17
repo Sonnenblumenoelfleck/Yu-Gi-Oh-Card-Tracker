@@ -197,4 +197,58 @@ def describe_quote(quote: PriceQuote) -> str:
     return label
 
 
-__all__: List[str] = ["CollectionValuation", "ValuationService", "describe_quote", "STATUS_LABELS"]
+__all__: List[str] = ["CollectionValuation", "ValuationHistory", "ValuationService", "describe_quote", "STATUS_LABELS"]
+
+
+class ValuationHistory:
+    """Daily valuation snapshots per collection (``data/prices/valuation_history.json``).
+
+    Each snapshot stores the known value *together with* its coverage (priced vs.
+    total quantity), metric and price-guide date, so an incomplete valuation is
+    never presented as the complete market value of a collection.
+    """
+
+    def __init__(self, path: str = "data/prices/valuation_history.json", retention_days: int = 730):
+        self.path = path
+        self.retention_days = retention_days
+
+    def load(self) -> Dict[str, Dict[str, Dict[str, Any]]]:
+        import json
+        import os
+
+        if not os.path.exists(self.path):
+            return {}
+        try:
+            with open(self.path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def record(self, collection_name: str, valuation: CollectionValuation, date: Optional[str] = None) -> None:
+        from datetime import timedelta
+
+        from src.services.sources.downloader import atomic_write_json
+
+        day = (date or datetime.now().strftime("%Y-%m-%d"))[:10]
+        data = self.load()
+        series = data.setdefault(collection_name, {})
+        series[day] = {
+            "total_value": valuation.total_value,
+            "known_value": valuation.known_value,
+            "stale_value": valuation.stale_value,
+            "priced_qty": valuation.priced_qty,
+            "total_qty": valuation.total_qty,
+            "coverage_pct": round(valuation.coverage_pct, 2),
+            "metric": valuation.metric,
+            "price_date": (valuation.as_of or "")[:10] or None,
+            "recorded_at": datetime.now().replace(microsecond=0).isoformat(),
+        }
+        cutoff = (datetime.now() - timedelta(days=self.retention_days)).strftime("%Y-%m-%d")
+        for name in list(data):
+            data[name] = {d: v for d, v in data[name].items() if d >= cutoff}
+        atomic_write_json(self.path, data, indent=1)
+
+    def series(self, collection_name: str) -> List[Dict[str, Any]]:
+        points = self.load().get(collection_name) or {}
+        return [{"date": d, **v} for d, v in sorted(points.items())]
