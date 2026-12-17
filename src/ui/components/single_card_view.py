@@ -15,6 +15,8 @@ from PIL import Image
 import io
 import base64
 
+from src.services.collection_editor import CollectionEditor
+
 logger = logging.getLogger(__name__)
 
 SUPPORTED_LANGUAGES = ['EN', 'DE', 'FR', 'IT', 'ES', 'PT']
