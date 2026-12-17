@@ -811,6 +811,7 @@ class DbEditorPage:
                 ui.button('+ New Card Info', on_click=self.show_yugipedia_import_dialog).props('color=green icon=add')
                 ui.button('Import Pricing Info', on_click=self.show_pricing_import_dialog).props('color=purple icon=euro')
                 ui.button('Update Prices', on_click=self.auto_update_prices).props('color=blue icon=sync')
+                ui.button('Cardmarket Mapping', on_click=self.open_cardmarket_mapping).props('color=teal icon=hub')
                 ui.button(icon='filter_list', on_click=self.filter_dialog.open).props('color=secondary size=lg')
 
             else:
@@ -1290,6 +1291,11 @@ class DbEditorPage:
         dialog.open()
 
 
+
+    def open_cardmarket_mapping(self):
+        """Inspect, verify, correct or remove Cardmarket product associations."""
+        from src.ui.components.cardmarket_mapping_dialog import open_mapping_dialog
+        open_mapping_dialog(self.state.get('cards_rows') or [])
 
     async def auto_update_prices(self):
         """Update prices from the official Cardmarket bulk downloads (no product URLs needed)."""
