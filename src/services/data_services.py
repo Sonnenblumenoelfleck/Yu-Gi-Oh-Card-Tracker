@@ -1,0 +1,72 @@
+"""Application-wide wiring of the multi-source data and pricing services.
+
+Import ``data_services`` and call :func:`install` once at application start
+(``main.py``). Tests construct the individual classes directly instead.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Optional
+
+from src.core.config import config_manager
+from src.core.persistence import persistence
+from src.services.card_database_updater import CardDatabaseUpdater
+from src.services.cardmarket.service import CardmarketPricing
+from src.services.data_update_manager import DataUpdateManager
+from src.services.pricing_service import pricing_service
+from src.services.sources.state import SourceStateStore, UpdateLock
+from src.services.valuation_service import ValuationService
+from src.services.ygo_api import DATA_DIR, ygo_service
+
+logger = logging.getLogger(__name__)
+
+
+def _config_get(key, default=None):
+    return config_manager.config.get(key, default)
+
+
+def _card_lookup(card_id: int):
+    language = config_manager.get_language()
+    card = ygo_service.lookup_card_by_id_or_image(card_id, "en", fallback_languages=False)
+    if card is None:
+        card = ygo_service.lookup_card_by_id_or_image(card_id, language, fallback_languages=True)
+    return card
+
+
+state_store = SourceStateStore()
+update_lock = UpdateLock()
+card_db_updater = CardDatabaseUpdater(ygo_service, state_store, data_dir=DATA_DIR, config_getter=_config_get)
+cardmarket_pricing = CardmarketPricing(state_store, data_dir=DATA_DIR, config_getter=_config_get)
+valuation_service = ValuationService(cardmarket_pricing, lambda: pricing_service, _card_lookup)
+update_manager = DataUpdateManager(
+    ygo_service,
+    card_db_updater,
+    cardmarket_pricing,
+    valuation_service,
+    state_store,
+    lock=update_lock,
+    config_getter=_config_get,
+    legacy_pricing=pricing_service,
+    persistence=persistence,
+)
+
+_installed = False
+
+
+def install(start_scheduler: Optional[bool] = None) -> None:
+    """Install the YAML Yugi supplement hook and (optionally) start the scheduler."""
+    global _installed
+    if not _installed:
+        ygo_service.set_post_merge_hook(card_db_updater.supplement)
+        _installed = True
+    if start_scheduler:
+        update_manager.start_scheduler()
+
+
+def warm_up() -> None:
+    """Load persisted mapping and prices (blocking; run off the event loop)."""
+    try:
+        cardmarket_pricing.ensure_loaded()
+    except Exception as exc:
+        logger.warning("Pricing warm-up skipped: %s", exc)

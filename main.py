@@ -28,6 +28,11 @@ from src.ui.theme import install_global_styles
 from src.api.routes import router as api_router
 from src.services.auth_middleware import AuthenticationMiddleware
 from src.services.auth_service import get_storage_secret
+from src.services import data_services
+
+# Multi-source card data: every card database update (UI, scheduler, first
+# start) supplements YGOPRODeck with YAML Yugi localized printings.
+data_services.install()
 
 app.include_router(api_router)
 app.add_middleware(AuthenticationMiddleware)
@@ -114,6 +119,18 @@ app.add_static_files('/storage', 'data/collections/storage')
 app.add_static_files('/flags', 'data/flags')
 if os.environ.get('OPENYUGI_ENABLE_DEBUG_STATIC', '').lower() in {'1', 'true', 'yes'}:
     app.add_static_files('/debug', 'debug')
+
+@app.on_startup
+async def start_data_services():
+    from nicegui import run as nicegui_run
+    await nicegui_run.io_bound(data_services.warm_up)
+    data_services.install(start_scheduler=True)
+
+
+@app.on_shutdown
+async def stop_data_services():
+    await data_services.update_manager.stop_scheduler()
+
 
 # Handle Chrome DevTools probe to prevent 404 warnings
 @app.get('/.well-known/appspecific/com.chrome.devtools.json')
