@@ -95,6 +95,9 @@ class PricingService:
         # Load existing data (directories are created lazily on save in _save_json)
         self.daily_pricing = self._load_json(self.daily_pricing_file)
         self.offers_pricing = self._load_json(self.offers_pricing_file)
+        self._file_stamps = self._current_stamps()
+        # Bumped on every change so dependent views/caches can refresh.
+        self.generation = 0
 
         # Reusable VariantResolver cache keyed by ygo_service instance id
         self._resolver_cache_id: Optional[int] = None
@@ -106,6 +109,27 @@ class PricingService:
             self._resolver = VariantResolver(ygo_service)
             self._resolver_cache_id = svc_id
         return self._resolver
+
+    def _current_stamps(self) -> Tuple:
+        stamps = []
+        for path in (self.daily_pricing_file, self.offers_pricing_file):
+            try:
+                st = os.stat(path)
+                stamps.append((st.st_mtime_ns, st.st_size))
+            except OSError:
+                stamps.append(None)
+        return tuple(stamps)
+
+    def reload_if_changed(self) -> bool:
+        """Reload pricing files written by another instance/process (no restart needed)."""
+        stamps = self._current_stamps()
+        if stamps == getattr(self, "_file_stamps", None):
+            return False
+        self.daily_pricing = self._load_json(self.daily_pricing_file)
+        self.offers_pricing = self._load_json(self.offers_pricing_file)
+        self._file_stamps = stamps
+        self.generation = getattr(self, "generation", 0) + 1
+        return True
 
     def _load_json(self, path: str) -> Dict:
         if os.path.exists(path):
@@ -129,6 +153,8 @@ class PricingService:
                 os.fsync(f.fileno())
             os.replace(tmp_path, abs_path)
             tmp_path = None
+            self._file_stamps = self._current_stamps()
+            self.generation = getattr(self, "generation", 0) + 1
         except Exception as e:
             logger.error(f"Error saving {path}: {e}")
             if tmp_path and os.path.exists(tmp_path):
