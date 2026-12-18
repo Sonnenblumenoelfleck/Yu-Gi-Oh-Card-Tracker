@@ -101,3 +101,135 @@ def deck_advisor_section() -> None:
         with ui.row().classes("gap-2 q-mt-sm"):
             ui.button("Rebuild index", icon="build", on_click=rebuild).props("no-caps")
             ui.button("Refresh status", icon="refresh", on_click=status.refresh).props("flat no-caps")
+
+
+def index_sync_section() -> None:
+    """Settings → Deck Advisor / Generator data synchronisation."""
+    from src.services.advisor.runtime import index_sync
+    from src.services.advisor.sync import INTERVALS, SYNC_DEFAULTS
+    from src.services.history.service import edition_service
+
+    def g(key):
+        v = config_manager.get_value(key, SYNC_DEFAULTS[key])
+        return SYNC_DEFAULTS[key] if v is None else v
+
+    with ui.card().classes("w-full q-pa-lg q-mt-md oy-settings-sync"):
+        ui.label("Deck Advisor & Generator data").classes("text-h6")
+        ui.label("Collections, the card relationship index and the historical edition index are kept current "
+                 "automatically. Adding or removing cards only refreshes ownership data; the card relationship "
+                 "index is rebuilt only when card data or duel resources change.").classes(
+            "text-caption text-grey-5 q-mb-md")
+        with ui.row().classes("items-center gap-6 flex-wrap"):
+            ui.switch("Check for updates when opening the Advisor or Generator", value=bool(g("advisor_sync_on_open")),
+                      on_change=lambda e: _set("advisor_sync_on_open", bool(e.value)))
+            ui.switch("Update automatically after collection changes", value=bool(g("advisor_sync_on_change")),
+                      on_change=lambda e: _set("advisor_sync_on_change", bool(e.value)))
+            ui.switch("Periodic background checks", value=bool(g("advisor_sync_periodic")),
+                      on_change=lambda e: _set("advisor_sync_periodic", bool(e.value)))
+            ui.select({i: f"every {i} min" for i in INTERVALS}, value=int(g("advisor_sync_interval")),
+                      label="Background check interval",
+                      on_change=lambda e: _set("advisor_sync_interval", int(e.value))).classes("w-48")
+            ui.switch("Incremental updates", value=bool(g("advisor_sync_incremental")),
+                      on_change=lambda e: _set("advisor_sync_incremental", bool(e.value)))
+
+        @ui.refreshable
+        def status() -> None:
+            st = index_sync.status()
+            ed = edition_service.status()
+            rows = [
+                ("Collection revision", st["collection_revision"]),
+                ("Collections indexed", ", ".join(f"{v['name']} ({v['copies']} copies)"
+                                                  for v in st["collections"].values()) or "–"),
+                ("Last background / open check", (st.get("last_check") or "–").replace("T", " ")
+                 + (f" ({st['last_check_ms']} ms)" if st.get("last_check_ms") is not None else "")),
+                ("Last successful update", (st.get("last_update") or "–").replace("T", " ")),
+                ("Last collection refresh", (st.get("last_collection_refresh") or "–").replace("T", " ")
+                 + (f" ({st['last_collection_ms']} ms)" if st.get("last_collection_ms") is not None else "")),
+                ("Card relationship index", f"built {(st['global_index'].get('built') or '–').replace('T', ' ')}"
+                 + (" · update pending" if st["global_index"].get("stale") else "")
+                 + (" · building…" if st["global_index"].get("building") else "")),
+                ("Historical edition index", ("present" if ed["present"] else "not built")
+                 + (f" · {ed['meta'].get('built', '').replace('T', ' ')}" if ed.get("meta") else "")
+                 + (" · building…" if ed["building"] else "")),
+                ("Pending changes", ", ".join(f"{k} since {v}" for k, v in st["pending"].items()) or "none"),
+                ("Errors", st.get("last_error") or ed.get("last_error") or "none"),
+            ]
+            if ed.get("stats"):
+                eu = ed["stats"]["eu"]["cards"]
+                rows.insert(7, ("Release dates (European TCG)", f"{eu['verified']} verified · {eu['inferred']} inferred "
+                                                                 f"· {eu['unknown']} unknown · "
+                                                                 f"{ed['stats']['editions']} editions"))
+            with ui.grid(columns=2).classes("gap-x-6 gap-y-1 q-mt-md oy-sync-status"):
+                for k, v in rows:
+                    ui.label(k).classes("text-grey-5")
+                    ui.label(str(v))
+
+        status()
+
+        async def refresh_collections() -> None:
+            res = await asyncio.to_thread(index_sync.refresh_collections)
+            ui.notify(f"Collection availability refreshed ({res.get('ms')} ms, revision {res.get('revision')}).")
+            status.refresh()
+
+        async def check_all() -> None:
+            ui.notify("Checking all indexes…")
+            res = await index_sync.check_all("manual")
+            ui.notify(f"Checked in {res['ms']} ms.")
+            status.refresh()
+
+        async def rebuild_all() -> None:
+            ui.notify("Rebuilding all indexes in the background…")
+            await asyncio.to_thread(index_sync.refresh_collections, True)
+            await advisor_service.ensure_index(force=True)
+            await edition_service.ensure(force=True)
+            ui.notify("All indexes rebuilt.", type="positive")
+            status.refresh()
+
+        with ui.row().classes("gap-2 q-mt-sm"):
+            ui.button("Refresh collection availability", icon="sync", on_click=refresh_collections).props("no-caps")
+            ui.button("Check all indexes", icon="fact_check", on_click=check_all).props("no-caps outline")
+            ui.button("Rebuild all indexes", icon="build", on_click=rebuild_all).props("no-caps flat color=red-4")
+            ui.button("Refresh status", icon="refresh", on_click=status.refresh).props("flat no-caps")
+
+
+def deck_generator_settings_section() -> None:
+    from src.services.generator.optimizer import GOALS
+    from src.services.generator.service import GEN_DEFAULTS
+    from src.services.history.editions import REGION_LABELS
+
+    def g(key):
+        v = config_manager.get_value(key, GEN_DEFAULTS[key])
+        return GEN_DEFAULTS[key] if v is None else v
+
+    with ui.card().classes("w-full q-pa-lg q-mt-md oy-settings-generator"):
+        ui.label("Deck Generator").classes("text-h6")
+        ui.label("Defaults for automatic deck generation from your collection. Generation runs in a separate "
+                 "worker process with a memory limit and can be cancelled.").classes("text-caption text-grey-5 q-mb-md")
+        with ui.row().classes("items-end gap-4 flex-wrap"):
+            try:
+                from src.core.persistence import persistence
+                cols = {c: c.rsplit(".", 1)[0] for c in persistence.list_collections()}
+            except Exception:
+                cols = {}
+            ui.select(cols, value=[c for c in g("generator_collections") if c in cols], multiple=True,
+                      label="Default collections (empty = all)",
+                      on_change=lambda e: _set("generator_collections", list(e.value or []))).classes("min-w-[240px]")
+            ui.select(REGION_LABELS, value=g("generator_region"), label="Default region",
+                      on_change=lambda e: _set("generator_region", e.value)).classes("w-56")
+            ui.select({"logical": "Original card availability", "strict": "Strict historical printings"},
+                      value=g("generator_eligibility"), label="Historical eligibility",
+                      on_change=lambda e: _set("generator_eligibility", e.value)).classes("w-64")
+            ui.number("Default Main Deck size", value=g("generator_main_size"), min=40, max=60,
+                      on_change=lambda e: _set("generator_main_size", int(e.value or 40))).classes("w-44")
+            ui.select({k: v["label"] for k, v in GOALS.items()}, value=g("generator_goal"), label="Default goal",
+                      on_change=lambda e: _set("generator_goal", e.value)).classes("w-60")
+            ui.select({"fast": "Fast", "balanced": "Balanced", "deep": "Deep"}, value=g("generator_effort"),
+                      label="Optimisation effort", on_change=lambda e: _set("generator_effort", e.value)).classes("w-40")
+            ui.number("Maximum generation time (s)", value=g("generator_time_budget"), min=5, max=600,
+                      on_change=lambda e: _set("generator_time_budget", int(e.value or 30))).classes("w-56")
+            ui.number("Maximum simultaneous workers", value=g("generator_max_workers"), min=1, max=4,
+                      on_change=lambda e: _set("generator_max_workers", int(e.value or 1))).classes("w-56")
+            ui.number("Worker memory limit (MB)", value=g("generator_memory_mb"), min=512, max=3072, step=128,
+                      on_change=lambda e: _set("generator_memory_mb", int(e.value or 1536))).classes("w-52")
+            ui.switch("Engine-assisted validation (opening hands)", value=bool(g("generator_engine_validation")),
+                      on_change=lambda e: _set("generator_engine_validation", bool(e.value)))

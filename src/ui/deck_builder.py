@@ -206,7 +206,7 @@ class DeckBuilderPage:
             'active_workspace': (
                 'editor'
                 if initial_deck
-                else (initial_view if initial_view in ('library', 'editor') else 'library')
+                else (initial_view if initial_view in ('library', 'editor', 'generator') else 'library')
             ),
 
             'loading': False
@@ -1074,6 +1074,7 @@ class DeckBuilderPage:
         self._sync_right_tab_visibility()
         self._refresh_aux_panels()
         if tab_name == 'advisor' and getattr(self, 'advisor_panel', None) is not None:
+            self.advisor_panel._opened = False      # re-check collections / indexes on every opening
             self.advisor_panel.schedule(0.0)
 
     def new_test_hand(self, seed: Optional[int] = None) -> Optional[TestHandState]:
@@ -3114,15 +3115,17 @@ class DeckBuilderPage:
             self.library_workspace_container.set_visibility(mode == 'library')
         if self.editor_workspace_container is not None:
             self.editor_workspace_container.set_visibility(mode == 'editor')
+        if getattr(self, 'generator_workspace_container', None) is not None:
+            self.generator_workspace_container.set_visibility(mode == 'generator')
 
     async def set_workspace(
         self,
         mode: str,
         library_scope: Optional[str] = None,
     ) -> None:
-        """Switch between 'library' and 'editor', flushing pending edits first."""
-        target = 'editor' if mode == 'editor' else 'library'
-        if self.state.get('active_workspace') == 'editor' and target == 'library':
+        """Switch between 'library', 'editor' and 'generator', flushing pending edits first."""
+        target = mode if mode in ('editor', 'generator') else 'library'
+        if self.state.get('active_workspace') == 'editor' and target != 'editor':
             await self.flush_pending_save()
 
         self.state['active_workspace'] = target
@@ -3135,6 +3138,9 @@ class DeckBuilderPage:
         if target == 'library':
             await self.library_view.refresh_data()
             self._safe_refresh_topbar()
+        elif target == 'generator':
+            from src.services.advisor.runtime import index_sync
+            await index_sync.on_open()               # collections / indexes current when the generator opens
         else:
             if self.editor_workspace_container is not None and hasattr(self, 'render_header') and hasattr(self.render_header, 'refresh'):
                 try:
@@ -3310,6 +3316,13 @@ class DeckBuilderPage:
                         icon='edit_note',
                         on_click=lambda: self.set_workspace('editor'),
                     ).props('flat dense no-caps').classes(ed_cls)
+                    if advisor_enabled():
+                        gen_cls = 'oy-seg-btn oy-seg-active' if mode == 'generator' else 'oy-seg-btn'
+                        ui.button(
+                            'Deck Generator',
+                            icon='auto_awesome',
+                            on_click=lambda: self.set_workspace('generator'),
+                        ).props('flat dense no-caps').classes(gen_cls + ' oy-gen-tab')
 
                 # Breadcrumb when in Editor mode
                 if mode == 'editor':
@@ -3496,6 +3509,14 @@ class DeckBuilderPage:
                              self.advisor_panel.build()
 
                      self._sync_right_tab_visibility()
+
+        self.generator_workspace_container = None
+        if advisor_enabled():
+            from src.ui.components.deck_generator_panel import DeckGeneratorPanel
+            self.generator_workspace_container = ui.column().classes('w-full gap-2 min-w-0')
+            with self.generator_workspace_container:
+                self.generator_panel = DeckGeneratorPanel(self)
+                self.generator_panel.build()
 
         self._sync_workspace_visibility()
         self.refresh_search_results()
