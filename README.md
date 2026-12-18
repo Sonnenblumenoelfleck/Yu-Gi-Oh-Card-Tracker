@@ -355,11 +355,12 @@ This structure is what lets OpenYuGi keep alternate artworks distinct for collec
 
 ## 🔒 Configuration and security
 
-OpenYuGi uses a single local account and session-based authentication. UI pages, API routes, debug routes, and application data routes are all protected by the authentication middleware.
+OpenYuGi uses a single local account and session-based authentication. UI pages, API routes, debug routes, and application data routes are all protected by the authentication middleware. Scripts and agents can call the `/api/v1` API with named, scoped API keys (`read`, `write`, `admin`) created in **Settings → API keys** or with `python -m src.cli api-key create`; see **[REST API](docs/API.md)**.
 
 - Default credentials are `admin` / `admin` — **change them first thing.**
 - Passwords are stored as salted scrypt hashes in `config.json`, never as plaintext.
 - Changing credentials invalidates existing authenticated sessions.
+- API keys are stored only as salted hashes in `data/api_keys.json` and shown once at creation; repeated failed sign-ins or key attempts are rate-limited.
 - `data/.storage_secret` signs sessions and is created with restrictive file permissions where the platform supports them.
 - OpenYuGi does not configure TLS. If you expose it beyond localhost, place it behind a correctly configured HTTPS reverse proxy and restrict network access.
 
@@ -512,6 +513,7 @@ The README is the front door; these guides are the rooms. 🚪
 | Guide | Scope |
 | --- | --- |
 | [Documentation home](docs/Home.md) | Short index of feature documentation |
+| [REST API](docs/API.md) | API keys, scopes, actor context, errors, and curl examples for `/api/v1` |
 | [Architecture & Data Model](docs/Architecture.md) | Stack, implementation rules, transaction flow, API, and the on-disk data model |
 | [Dashboard](docs/Dashboard.md) | Metrics, charts, collection selection, and navigation |
 | [Collection](docs/Collection.md) | Inventory views, filtering, values, and entry editing |
@@ -530,6 +532,8 @@ The README is the front door; these guides are the rooms. 🚪
 | [Duel service protocol](docs/DuelProtocol.md) | Versioned JSON protocol between OpenYuGi and the duel worker |
 | [Linux / Proxmox deployment](docs/Deployment-Proxmox.md) | Native install, migration from upstream, backup and rollback |
 | [Development](docs/Development.md) | Tests, lint, end-to-end and memory measurements |
+| [Deck Advisor](docs/DeckAdvisor.md) | Card relationship analysis, recommendations, scoring, deck analysis |
+| [History](docs/History.md) | Audit log of every change, its filters and API |
 | [FAQ and troubleshooting](docs/FAQ_Troubleshooting.md) | Additional operating and scanner help |
 | [Cross-platform beginner tutorial](docs/Cross%E2%80%91Platform%20Beginner%20Tutorial%20to%20Run%20Yu%E2%80%91Gi%E2%80%91Oh%E2%80%91Card%E2%80%91Tracker%20on%20Windows%2C%20macOS%2C%20and%20Ubuntu%20Using%20Conda.md) | Detailed Conda setup on Windows, macOS, and Ubuntu |
 
