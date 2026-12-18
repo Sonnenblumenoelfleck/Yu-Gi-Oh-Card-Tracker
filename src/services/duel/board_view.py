@@ -17,9 +17,13 @@ LOC_DECK, LOC_HAND, LOC_MZONE, LOC_SZONE, LOC_GRAVE, LOC_REMOVED, LOC_EXTRA, LOC
 POS_FU_ATK, POS_FD_ATK, POS_FU_DEF, POS_FD_DEF = 1, 2, 4, 8
 TYPE_MONSTER, TYPE_SPELL, TYPE_TRAP, TYPE_NORMAL, TYPE_FUSION, TYPE_RITUAL = 0x1, 0x2, 0x4, 0x10, 0x40, 0x80
 TYPE_SYNCHRO, TYPE_TOKEN, TYPE_XYZ, TYPE_PENDULUM, TYPE_LINK = 0x2000, 0x4000, 0x800000, 0x1000000, 0x4000000
+TYPE_FIELD = 0x80000
 PHASES = {0x01: "DP", 0x02: "SP", 0x04: "MP1", 0x08: "BP", 0x10: "BP", 0x20: "BP", 0x40: "BP", 0x80: "BP",
           0x100: "MP2", 0x200: "EP"}
 PHASE_ORDER = ["DP", "SP", "MP1", "BP", "MP2", "EP"]
+PHASE_LABELS = {"DP": "DP", "SP": "SP", "MP1": "M1", "BP": "BP", "MP2": "M2", "EP": "EP"}
+PHASE_NAMES = {"DP": "Draw Phase", "SP": "Standby Phase", "MP1": "Main Phase 1", "BP": "Battle Phase",
+               "MP2": "Main Phase 2", "EP": "End Phase"}
 ATTRIBUTES = {1: "EARTH", 2: "WATER", 4: "FIRE", 8: "WIND", 16: "LIGHT", 32: "DARK", 64: "DIVINE"}
 LOCATION_LABELS = {LOC_DECK: "Deck", LOC_HAND: "hand", LOC_MZONE: "Monster Zone", LOC_SZONE: "Spell & Trap Zone",
                    LOC_GRAVE: "GY", LOC_REMOVED: "banishment", LOC_EXTRA: "Extra Deck", LOC_OVERLAY: "Xyz material"}
@@ -49,6 +53,7 @@ class CardText:
             "api_type": getattr(api, "type", None) or "",
             "race": getattr(api, "race", None),
             "frame_type": getattr(api, "frameType", None),
+            "typeline": getattr(api, "typeline", None),
             "img": None,
         }
         for cid in (code, getattr(api, "id", None)):
@@ -75,6 +80,19 @@ def fill_placeholders(text: str, values) -> str:
 def card_id_for(con: int, loc: int, seq: int, overlay: Optional[int] = None) -> str:
     base = f"e{con}-{loc}-{seq}"
     return base if overlay is None else f"{base}-o{overlay}"
+
+
+def _action_kind(ctype: int, kind: str) -> str:
+    """Card kind as the upstream board's context menu classifies it."""
+    if ctype & TYPE_TOKEN:
+        return "token"
+    if ctype & TYPE_SPELL:
+        return "field_spell" if ctype & TYPE_FIELD else "spell"
+    if ctype & TYPE_TRAP:
+        return "trap"
+    if ctype & (TYPE_FUSION | TYPE_SYNCHRO | TYPE_XYZ | TYPE_LINK):
+        return "extra_monster"
+    return "monster"
 
 
 def _frame(ctype: int) -> Tuple[str, str]:
@@ -128,7 +146,8 @@ class BoardBuilder:
             base.update({"card_id": 0, "name": label, "accessible_label": label, "face_down": True, "hidden": True,
                          "is_token": False, "frame": "back", "card_type": "hidden", "api_type": "", "attribute": None,
                          "race": None, "level": None, "linkval": None, "scale": None, "atk": None, "def_": None,
-                         "desc": "", "img": None, "fallback_img": None, "xyz_materials": [], "peek": None})
+                         "desc": "", "img": None, "fallback_img": None, "xyz_materials": [], "peek": None,
+                         "kind": "hidden", "is_pendulum": False, "typeline": None, "img_large": None})
             return base
         code = c["code"]
         info = self.text.info(code)
@@ -145,7 +164,9 @@ class BoardBuilder:
             "scale": c.get("lscale") if ctype & TYPE_PENDULUM else None,
             "atk": c.get("atk") if kind == "monster" else None,
             "def_": (None if is_link else c.get("def")) if kind == "monster" else None,
-            "desc": info["desc"], "img": info["img"], "fallback_img": None,
+            "desc": info["desc"], "img": info["img"], "fallback_img": None, "img_large": None,
+            "kind": _action_kind(ctype, kind), "is_pendulum": bool(ctype & TYPE_PENDULUM),
+            "typeline": info.get("typeline"),
             "xyz_materials": [self._material(m, con, loc, seq, i) for i, m in enumerate(c.get("overlay") or [])],
         }
         if face_down and con == me:
@@ -155,7 +176,8 @@ class BoardBuilder:
                          "card_type": details["card_type"], "api_type": "", "attribute": None, "race": None,
                          "level": None, "linkval": None, "scale": None, "atk": None, "def_": None, "desc": "",
                          "img": None, "fallback_img": None, "xyz_materials": details["xyz_materials"],
-                         "peek": details})
+                         "kind": details["kind"], "is_pendulum": details["is_pendulum"], "typeline": None,
+                         "img_large": None, "peek": details})
             return base
         base.update(details)
         base.update({"face_down": False, "hidden": False, "peek": None})
@@ -211,7 +233,8 @@ class BoardBuilder:
         turn_player = state.get("turn_player", 0)
         return {
             "turn": state.get("turn", 0), "active_player": self.side(turn_player, me),
-            "phase": PHASES.get(state.get("phase", 0), "DP"), "phase_order": PHASE_ORDER, "is_solo": False,
+            "phase": PHASES.get(state.get("phase", 0), "DP"), "phase_order": PHASE_ORDER,
+            "phase_labels": PHASE_LABELS, "phase_names": PHASE_NAMES, "is_solo": False,
             "perspective": "p1", "top_player": "p2", "bottom_player": "p1", "can_undo": False, "can_redo": False,
             "last_coin": None, "last_die": None, "selected_id": (highlights or {}).get("focus"),
             "emz": emz, "players": out_players, "excavated": None, "log": log_lines or [],

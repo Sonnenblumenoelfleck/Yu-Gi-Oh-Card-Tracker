@@ -20,8 +20,15 @@ DUEL_BOARD_CSS = """
 .oy-engine-mode .oy-vp-endturn-btn,
 .oy-engine-mode [data-tab="tools"],
 .oy-engine-mode [data-tab="xyz"],
-.oy-engine-mode .oy-vp-action-bar { display: none !important; }
-.oy-engine-mode .oy-vp-phase-btn { pointer-events: none; }
+.oy-engine-mode .oy-vp-action-bar,
+.oy-engine-mode .oy-vp-lp-row,
+.oy-engine-mode .oy-vp-side .oy-vp-btn-grid,
+.oy-engine-mode .oy-vp-side .oy-vp-hint,
+.oy-engine-mode .oy-vp-side [data-act="clear_log"],
+.oy-engine-mode .oy-vp-side .oy-vp-panel:has([data-act="draw"]),
+.oy-engine-mode .oy-vp-menu { display: none !important; }
+.oy-engine-mode .oy-vp-phase-btn,
+.oy-engine-mode .oy-vp-phases { pointer-events: none; }
 .oy-engine-mode .oy-vp-card { cursor: default; }
 .oy-engine-mode .oy-vp-card.oy-engine-legal { cursor: pointer; outline: 3px solid #34d399; outline-offset: 2px;
   box-shadow: 0 0 14px rgba(52, 211, 153, 0.75); }
@@ -130,7 +137,20 @@ DUEL_BOARD_JS = r"""
     }, true);
   });
 
+  ['change', 'input', 'submit'].forEach(function (name) {
+    window.addEventListener(name, function (e) {
+      if (!active()) return;
+      var t = e.target;
+      if (t && t.closest && t.closest('#oy-playtest-board-mount')) e.stopImmediatePropagation();
+    }, true);
+  });
+
   window.addEventListener('keydown', function (e) {
+    var t = e.target;
+    if (active() && t && t.closest && t.closest('#oy-playtest-board-mount') && e.key !== 'Escape') {
+      e.stopImmediatePropagation();  // includes the (hidden) LP inputs of the sandbox board
+      return;
+    }
     if (!active() || isTyping(document.activeElement)) return;
     if (e.key === 'Escape') return;
     e.stopImmediatePropagation();
