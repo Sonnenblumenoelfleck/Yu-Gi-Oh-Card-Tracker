@@ -121,6 +121,60 @@ def build_pool(ix: AdvisorIndex, owned: Dict[int, int], eligible: Optional[set],
     return pool
 
 
+POOL_CAP = 3000      # dense n x n matrices: 3,000 cards ~ 110 MB; 8,000 would need ~1 GB
+
+
+def reduce_pool(pool: Pool, cap: int = POOL_CAP, keep_archetype: Optional[str] = None,
+                keep_kind_bits: int = 0, keep_ids: Optional[set] = None) -> Tuple[Pool, int]:
+    """Bound the dense optimisation to the ``cap`` most strategy-relevant cards.
+
+    Relevance (cheap, sparse): the size of the card's largest archetype inside the pool, card
+    mentions between pool cards in either direction, and owned copies. Members of the selected
+    archetype and monsters of required mechanics (plus Tuners for Synchro) are kept first.
+    Returns the reduced pool and the number of cards dropped (0 = unchanged)."""
+    n = pool.n
+    if n <= cap:
+        return pool, 0
+    ix = pool.ix
+    rows = pool.idx.tolist()
+    in_pool = set(rows)
+    arch_size: Dict[int, int] = {}
+    for r in rows:
+        for a in ix.card_arch[r]:
+            arch_size[a] = arch_size.get(a, 0) + 1
+    score = np.zeros(n, dtype=np.float32)
+    for p, r in enumerate(rows):
+        best = max((arch_size[a] for a in ix.card_arch[r]), default=0)
+        score[p] += min(best, 15) / 15.0 * 2.0
+        cid = int(ix.ids[r])
+        links = sum(1 for src in ix.mentioned_by.get(cid, ()) if src in in_pool)
+        score[p] += min(links, 6) / 6.0 * 1.5
+    # outgoing mentions (cards naming pool cards)
+    for cid, srcs in ix.mentioned_by.items():
+        t = ix.idx(cid)
+        if t is None or t not in in_pool:
+            continue
+        for src in srcs:
+            q = pool.pos.get(int(src))
+            if q is not None:
+                score[q] += 0.25
+    score += pool.avail.astype(np.float32) / 3.0 * 0.5
+    must = np.zeros(n, dtype=bool)
+    if keep_archetype and keep_archetype in ix.arch_index:
+        members = set(ix.arch_members[ix.arch_index[keep_archetype]].tolist())
+        must |= np.fromiter((r in members for r in rows), dtype=bool, count=n)
+    if keep_kind_bits:
+        must |= (pool.kind & keep_kind_bits) != 0
+    if keep_ids:
+        must |= np.fromiter((int(ix.ids[r]) in keep_ids for r in rows), dtype=bool, count=n)
+    score[must] += 100.0
+    keep = np.sort(np.argsort(-score, kind="stable")[:cap])
+    sub = Pool(ix, pool.idx[keep], pool.avail[keep], pool.owned[keep], pool.limit[keep], pool.price[keep],
+               pool.missing_ok)
+    sub.pos = {int(r): p for p, r in enumerate(sub.idx.tolist())}
+    return sub, n - int(keep.size)
+
+
 def build_relations(pool: Pool) -> Relations:
     ix = pool.ix
     n = pool.n

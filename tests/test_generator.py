@@ -357,6 +357,30 @@ def test_large_collection_diversity_and_simultaneous_allocation(real):
 
 
 @real_only
+def test_very_large_pool_is_bounded_and_keeps_required_cards(real):
+    """8,000+ owned distinct cards: the dense optimisation is bounded (memory), the selected archetype
+    and required mechanics stay available, and every hard constraint still holds."""
+    ix, names, ban = real
+    owned = {int(ix.ids[r]): 1 + (r % 3) for r in range(ix.n)
+             if ix.is_canonical(r) and not ix.kind[r] & V.TOKEN}
+    owned.update(owned_of(names, COLLECTIONS["synchron"]))
+    req = {"owned": owned, "eligible": None, "banlist": ban, "count": 3, "effort": "fast", "diversity": "balanced",
+           "archetype": "Synchron", "pool_cap": 1500,
+           "mechanics": {"states": {"synchro": "required", "xyz": "forbidden", "pendulum": "forbidden",
+                                    "link": "forbidden"}}}
+    res = generate(ix, req)
+    check_invariants(ix, req, res)
+    pool = res["analysis"]["pool"]
+    assert pool["eligible_cards"] > 5000 and pool["cards"] <= 1500 and pool["reduced_by"] > 0
+    assert any("Large pool" in n for n in res["notes"])
+    assert res["decks"], res["notes"]
+    d = res["decks"][0]
+    assert any("Synchron" in ix.archetypes_of(ix.idx(c)) for c in d["main"])
+    syn = [c for c in d["extra"] if ix.kind[ix.idx(c)] & V.SYNCHRO]
+    assert len(syn) >= 2
+
+
+@real_only
 def test_5ds3_cutoff_synchro_required(real):
     from src.services.history.editions import EditionIndex
     from src.services.history.filters import HistoryFilter, compile_filter

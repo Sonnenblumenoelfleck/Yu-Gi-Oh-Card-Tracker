@@ -21,12 +21,13 @@ from typing import Any, Callable, Dict, List, Optional
 import numpy as np
 
 from src.services.advisor.index import AdvisorIndex
-from src.services.advisor.mechanics import CLASS_LABELS, MechanicRules, classes_of, requirement_report
+from src.services.advisor import vocab as V
+from src.services.advisor.mechanics import CLASS_BITS, CLASS_LABELS, MechanicRules, classes_of, requirement_report
 from src.services.advisor.recommender import Options, Recommender
 
 from .optimizer import EFFORT, GOALS, Builder, Cancelled, Deck, Params, select_diverse
 from .quality import deck_quality, explain, strengths_weaknesses
-from .relations import build_pool, build_relations
+from .relations import POOL_CAP, build_pool, build_relations, reduce_pool
 from .strategies import Strategy, discover
 
 Progress = Callable[[str, float, str], None]
@@ -38,6 +39,16 @@ STAGES = ["Preparing card pool", "Discovering strategies", "Constructing candida
 def _name(ix: AdvisorIndex, cid: int) -> str:
     r = ix.idx(cid)
     return ix.names[r] if r is not None else str(cid)
+
+
+def _required_bits(rules: MechanicRules) -> int:
+    bits = 0
+    for mech, state in rules.states.items():
+        if state == "required":
+            bits |= CLASS_BITS.get(mech, 0)
+            if mech == "synchro":
+                bits |= V.TUNER
+    return bits
 
 
 def analyze(ix: AdvisorIndex, req: Dict[str, Any], progress: Progress = lambda *a: None,
@@ -52,6 +63,9 @@ def analyze(ix: AdvisorIndex, req: Dict[str, Any], progress: Progress = lambda *
                       {int(k): float(v) for k, v in (req.get("prices") or {}).items()}, bool(req.get("genesys")))
     if cancel():
         raise Cancelled()
+    full_n = pool.n
+    pool, dropped = reduce_pool(pool, int(req.get("pool_cap") or POOL_CAP), req.get("archetype") or None,
+                                _required_bits(rules))
     rel = build_relations(pool)
     progress(STAGES[1], 0.2, f"{pool.n} eligible cards")
     strategies = discover(pool, rel, rules, req.get("goal", "balanced"), req.get("archetype"), req.get("mechanic"))
@@ -66,7 +80,8 @@ def analyze(ix: AdvisorIndex, req: Dict[str, Any], progress: Progress = lambda *
             excluded_mech += 1
     main_copies = int(pool.avail[~pool.is_extra].sum())
     out = {
-        "pool": {"cards": pool.n, "copies": int(pool.avail.sum()), "main_copies": main_copies,
+        "pool": {"cards": pool.n, "eligible_cards": full_n, "reduced_by": dropped,
+                 "copies": int(pool.avail.sum()), "main_copies": main_copies,
                  "extra_cards": int(pool.is_extra.sum()), "excluded_by_mechanics": excluded_mech,
                  "excluded_other": req.get("excluded") or {}},
         "strategies": [s.as_dict(pool) for s in strategies],
@@ -101,6 +116,10 @@ def generate(ix: AdvisorIndex, req: Dict[str, Any], progress: Progress = lambda 
                     avoid=np.asarray([pool.pos[ix.idx(int(c))] for c in req.get("avoid") or []
                                       if ix.idx(int(c)) in pool.pos], dtype=np.int64))
     notes: List[str] = list(analysis["rule_errors"])
+    if analysis["pool"].get("reduced_by"):
+        notes.append(f"Large pool: optimised over the {pool.n:,} most connected of "
+                     f"{analysis['pool']['eligible_cards']:,} eligible cards (archetype size, card references, "
+                     "owned copies; the selected archetype and required mechanics are always kept).")
     for mech, info in analysis["requirements"].items():
         if not info.get("ok"):
             notes.append(f"Required {CLASS_LABELS[mech]}: {info.get('reason')}")
@@ -264,6 +283,8 @@ def upgrade(ix: AdvisorIndex, req: Dict[str, Any], deck: Dict[str, Any], cancel=
     keep = set(owned) | set(extra_ids) | set(deck["main"]) | set(deck["extra"])
     pool = build_pool(ix, {c: max(1, pool_owned.get(c, 0)) for c in keep}, eligible, req.get("banlist") or {},
                       rules.allowed_mask, True, {int(k): float(v) for k, v in (req.get("prices") or {}).items()})
+    pool, _dropped = reduce_pool(pool, int(req.get("pool_cap") or POOL_CAP),
+                                 keep_ids=set(extra_ids) | set(deck["main"]) | set(deck["extra"]))
     for p in range(pool.n):
         pool.owned[p] = min(int(pool.limit[p]), owned.get(pool.card_id(p), 0))
     rel = build_relations(pool)

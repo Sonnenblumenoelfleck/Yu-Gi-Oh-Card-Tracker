@@ -29,6 +29,7 @@ from . import builder
 from .analysis import analyse_deck, compare, engine_metrics
 from .index import INDEX_VERSION, AdvisorIndex, default_dir, index_path
 from .recommender import CATEGORY_LABELS, CRITERIA, CRITERIA_LABELS, MODES, Options, Recommendation, Recommender
+from src.services.child_env import child_env
 
 logger = logging.getLogger(__name__)
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -136,7 +137,7 @@ class AdvisorService:
     async def _run(self, args: List[str], timeout: float) -> Dict[str, Any]:
         proc = await asyncio.create_subprocess_exec(
             sys.executable, *args, cwd=REPO_ROOT, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-            env=dict(os.environ, PYTHONPATH=REPO_ROOT, OPENYUGI_ADVISOR_DIR=self.dir),
+            env=child_env(PYTHONPATH=REPO_ROOT, OPENYUGI_ADVISOR_DIR=self.dir),
             preexec_fn=_limits if os.name == "posix" else None)
         try:
             out, err = await asyncio.wait_for(proc.communicate(), timeout)

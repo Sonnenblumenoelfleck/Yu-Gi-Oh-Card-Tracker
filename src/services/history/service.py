@@ -11,6 +11,7 @@ import time
 from typing import Any, Dict, Optional
 
 from .editions import EDITION_VERSION, EditionIndex, default_path, fingerprint, input_paths
+from src.services.child_env import child_env
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -109,7 +110,7 @@ class EditionService:
     async def _run(self, args, timeout: float) -> Dict[str, Any]:
         proc = await asyncio.create_subprocess_exec(
             sys.executable, *args, cwd=REPO_ROOT, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-            env=dict(os.environ, PYTHONPATH=REPO_ROOT), preexec_fn=_limits if os.name == "posix" else None)
+            env=child_env(PYTHONPATH=REPO_ROOT), preexec_fn=_limits if os.name == "posix" else None)
         try:
             out, err = await asyncio.wait_for(proc.communicate(), timeout)
         except asyncio.TimeoutError:

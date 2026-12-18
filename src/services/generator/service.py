@@ -22,6 +22,7 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 from src.services.advisor.mechanics import MechanicRules
 from src.services.history.editions import REGIONS
 from src.services.history.filters import HistoryFilter, compile_filter
+from src.services.child_env import child_env
 
 logger = logging.getLogger(__name__)
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -232,7 +233,7 @@ class GeneratorService:
         proc = await asyncio.create_subprocess_exec(
             sys.executable, "-m", "src.services.generator.worker", cwd=REPO_ROOT,
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-            env=dict(os.environ, PYTHONPATH=REPO_ROOT), preexec_fn=_limits(int(self.cfg("generator_memory_mb"))),
+            env=child_env(PYTHONPATH=REPO_ROOT), preexec_fn=_limits(int(self.cfg("generator_memory_mb"))),
             limit=64 * 1024 * 1024)
         job.proc = proc
         proc.stdin.write(json.dumps(req).encode())
