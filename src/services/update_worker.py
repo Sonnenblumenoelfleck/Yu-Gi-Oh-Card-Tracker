@@ -14,6 +14,9 @@ Usage (cwd = the OpenYuGi working directory that contains ``data/``)::
     python -m src.services.update_worker card-db en de
     python -m src.services.update_worker prices [--force-mapping]
 
+When started manually it takes the same file lock as the server and exits with
+an error if an update is already running.
+
 Progress is written to stdout as ``PROGRESS <0..1> <message>`` lines; the
 final line is ``RESULT <json>``.
 """
@@ -44,8 +47,14 @@ def _progress(value: float, message: str) -> None:
 async def _main(argv) -> dict:
     from src.services import data_services as ds
 
+    import os
+
     ds.install()
-    ds.update_manager.lock = _HeldByParentLock()
+    if os.environ.get("OPENYUGI_WORKER_PARENT_LOCK") == "1":
+        # Spawned by the server, which holds the update lock for this job.
+        ds.update_manager.lock = _HeldByParentLock()
+    # else: started manually -> the regular in-process + file lock applies, so a
+    # manual run can never overlap with an update of a running service.
     ds.update_manager.use_worker = False
     command = argv[0]
     if command == "card-db":

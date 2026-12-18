@@ -143,6 +143,7 @@ class DataUpdateManager:
         env = dict(os.environ)
         env["PYTHONPATH"] = root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         env["OPENYUGI_DISABLE_SCHEDULER"] = "1"
+        env["OPENYUGI_WORKER_PARENT_LOCK"] = "1"
         proc = await asyncio.create_subprocess_exec(
             sys.executable, "-m", "src.services.update_worker", *args,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=env,
