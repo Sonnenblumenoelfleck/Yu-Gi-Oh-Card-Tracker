@@ -1,0 +1,59 @@
+# Development notes (multi-source data & pricing)
+
+## Tests
+
+```bash
+python -m pip install -r requirements-test.txt ruff
+python -m pytest tests/ -q
+```
+
+All tests use small synthetic fixtures (`tests/multisource_fixtures.py`); no
+downloaded databases, price dumps or images are committed. New suites:
+
+| File | Covers |
+|---|---|
+| `test_localized_merge.py` | German completeness, genuine set codes, idempotency, alt/leading-zero/missing passwords, synthetic IDs, QCSR, translations, preliminary codes, manual corrections, conflicts, all languages |
+| `test_source_updates.py` | downloads (validation, 304, retries, size, checksum), locks, busy jobs, scheduler, worker protocol/crash/cancel, outage preservation, backups/rollback |
+| `test_cardmarket_mapping.py` | LD10 vs OCG expansion, rarities, alt arts, reprints, official names, manual pins/blocks |
+| `test_pricing_valuation.py` | metrics, fallback metric, missing/stale prices, live reload, manual corrections + backups, history, binary price cache |
+| `test_unpriced_fallback.py` | optional fallback estimate |
+| `test_multilang_search_and_migration.py` | cross-language search, migration of existing collections and experimental merges |
+| `test_validate_data_tool.py` | read-only migration validation tool |
+
+## Lint
+
+```bash
+ruff check .                                     # repository gate (ruff.toml)
+ruff check src/services/sources src/services/cardmarket src/services/card_database_updater.py \
+  src/services/data_update_manager.py src/services/data_services.py src/services/valuation_service.py \
+  src/services/update_worker.py src/services/card_text_match.py src/tools \
+  --select E,F,W,B,SIM --ignore E501,SIM102,SIM105    # stricter check for the new modules
+```
+
+## Running a test server without touching other services
+
+```bash
+OPENYUGI_PORT=8097 OPENYUGI_HOST=127.0.0.1 OPENYUGI_SHOW_BROWSER=false \
+OPENYUGI_SCHEDULER_DELAY=5 python /path/to/OpenYuGi/main.py   # run from an isolated working directory
+```
+
+The working directory determines `data/` and `config.json`, so a scratch
+directory gives a fully isolated instance.
+
+## Architecture overview of the new modules
+
+| Module | Role |
+|---|---|
+| `src/services/sources/downloader.py` | conditional, validated, atomic downloads |
+| `src/services/sources/state.py` | per-source status, update lock |
+| `src/services/sources/yaml_yugi.py` | YAML Yugi parsing, validation, compact cache (child process) |
+| `src/services/sources/localized_merge.py` | identity resolution and localized merge |
+| `src/services/card_database_updater.py` | YAML Yugi cache + post-merge hook |
+| `src/services/cardmarket/` | catalog/price guide, mapping, pricing service |
+| `src/services/valuation_service.py` | collection valuation, fallback estimate, history |
+| `src/services/data_update_manager.py` | jobs, locking, worker processes, scheduler |
+| `src/services/update_worker.py` | worker entry point |
+| `src/services/data_services.py` | application wiring |
+| `src/tools/validate_data.py` | read-only data validation |
+| `src/ui/components/data_sources_panel.py` | settings section |
+| `src/ui/components/cardmarket_mapping_dialog.py` | DB editor mapping dialog |

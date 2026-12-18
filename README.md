@@ -9,6 +9,29 @@ It is built for both **players** and **collectors**. Player-oriented views conso
 
 ![OpenYuGi dashboard](docs/images/dashboard.png)
 
+> 🌍 **This fork** adds multi-source card data and automatic Cardmarket pricing
+> (branch `feature/multi-source-database-and-pricing`):
+>
+> * **Complete localized databases** – YGOPRODeck is supplemented with genuine
+>   localized printings and cards from [YAML Yugi](https://github.com/DawnbrandBots/yaml-yugi)
+>   for English, German, French, Italian and Portuguese (German: 11,611 → 14,156
+>   cards, 39,906 → 80,626 printings; e.g. `LD10-DE019` *Vulkanischer Soldat*).
+> * **Cardmarket prices without product URLs** – official bulk catalog and price
+>   guide, verified product mapping (no name-only guessing), manual product
+>   assignment for the rest, reference values per exact printing.
+> * **Honest collection value** – known market value, pricing coverage and
+>   unpriced cards are shown separately; a missing price is never counted as
+>   €0 (optional, clearly separated fallback estimate).
+> * **Automatic updates** – scheduler, conditional downloads, validation,
+>   backups, last-known-good data, updates in a short-lived worker process.
+> * **Search everywhere** by localized or English name, password, Konami ID or
+>   set code.
+>
+> Details: [Multi-source data](docs/MultiSourceData.md) ·
+> [Cardmarket pricing](docs/CardmarketPricing.md) ·
+> [Proxmox/Linux deployment & migration](docs/Deployment-Proxmox.md) ·
+> [Development](docs/Development.md)
+
 ## Contents
 
 - [✨ Highlights](#-highlights)
@@ -482,6 +505,10 @@ The README is the front door; these guides are the rooms. 🚪
 | [Database Editor](docs/DBEditor.md) | Local metadata and custom card/set maintenance |
 | [Card Scanning](docs/CardScanning.md) | Scanner workflow, Debug Lab, and pipeline details |
 | [Settings](docs/Settings.md) | Preferences and data downloads |
+| [Multi-source card data](docs/MultiSourceData.md) | YGOPRODeck + YAML Yugi, identity resolution, updates, scheduler, worker, backups |
+| [Cardmarket pricing](docs/CardmarketPricing.md) | Product mapping, coverage, manual assignment, valuation, fallback estimate |
+| [Linux / Proxmox deployment](docs/Deployment-Proxmox.md) | Native install, migration from upstream, backup and rollback |
+| [Development](docs/Development.md) | Tests, lint, end-to-end and memory measurements |
 | [FAQ and troubleshooting](docs/FAQ_Troubleshooting.md) | Additional operating and scanner help |
 | [Cross-platform beginner tutorial](docs/Cross%E2%80%91Platform%20Beginner%20Tutorial%20to%20Run%20Yu%E2%80%91Gi%E2%80%91Oh%E2%80%91Card%E2%80%91Tracker%20on%20Windows%2C%20macOS%2C%20and%20Ubuntu%20Using%20Conda.md) | Detailed Conda setup on Windows, macOS, and Ubuntu |
 
@@ -492,5 +519,13 @@ A printable [beginner guide](docs/openyugi_beginner_guide.pdf) is also included.
 OpenYuGi is released under the [MIT License](LICENSE).
 
 This is a fan-made, open-source project. It is **not** affiliated with, endorsed, sponsored, or approved by Studio Dice, Shueisha, TV Tokyo, Konami, or their affiliates.
+
+Data sources: card metadata and images from [YGOPRODeck](https://ygoprodeck.com/api-guide/)
+(cached locally, daily refresh, well below the 20 requests/second limit);
+localized names, texts and printings from [YAML Yugi](https://github.com/DawnbrandBots/yaml-yugi)
+(pipeline AGPL-3.0, card texts © Konami et al.); reference prices from
+Cardmarket's public product catalog and price guide downloads. All of this data
+is downloaded at runtime into the git-ignored `data/` directory of each
+installation; none of it is redistributed by this repository.
 
 Yu-Gi-Oh! and related names and indicia are trademarks or copyrighted material of their respective owners. Card images and text retrieved from external services remain the property of their respective rights holders. OpenYuGi uses that material to support personal collection management and deck-building workflows; the MIT license applies to this project's software, not to third-party card assets or data.
