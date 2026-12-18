@@ -20,6 +20,7 @@ import time
 import traceback
 from typing import Any, Dict, Optional
 
+from .analysis import opening_hands
 from .duel import DuelError, DuelRunner, replay
 from .native import CardDatabase, EngineError, ScriptStore, library_version, load_library
 from .resources import PROTOCOL_VERSION, bundle_paths, load_system_strings
@@ -109,6 +110,11 @@ class Worker:
                 if rec:
                     out[str(code)] = {"name": rec.name, "type": rec.type, "alias": rec.alias, "desc": rec.desc}
             return {"cards": out}
+        if op == "opening_hands":
+            if self.runner is not None:
+                raise DuelError("already_started", "this worker hosts a duel")
+            return opening_hands(self.lib, self.cards, self.scripts, self.strings, req.get("deck") or {},
+                                 req.get("seeds") or [], req.get("flags"), int(req.get("hand", 5)))
         if op == "ping":
             return {"pong": True}
         raise DuelError("unknown_op", f"unknown operation {op!r}")
