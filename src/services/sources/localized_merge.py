@@ -284,7 +284,7 @@ class LocalizedDatabaseMerger:
                 if template is None:
                     report.cards_added_without_template += 1
             else:
-                report.identifiers_filled += self._fill_identifiers(existing, yy)
+                report.identifiers_filled += self._fill_identifiers(existing, yy, language)
 
             keys = _existing(existing)
             default_img = _default_image_id(existing)
@@ -409,13 +409,15 @@ class LocalizedDatabaseMerger:
         return result
 
     @staticmethod
-    def _fill_identifiers(card: ApiCard, yy: YamlYugiCard) -> int:
+    def _fill_identifiers(card: ApiCard, yy: YamlYugiCard, language: str = "de") -> int:
         """Fill *missing* identifiers only; never overwrite existing values."""
         filled = 0
         if card.konami_id is None and yy.konami_id is not None:
             card.konami_id = yy.konami_id
             filled += 1
-        if not card.name_en and yy.names.get("en") and not yy.is_unofficial("en", "name"):
+        # name_en is only meaningful for localized databases (English entries keep it empty,
+        # exactly as when they are created, so repeated merges are byte-identical).
+        if language != "en" and not card.name_en and yy.names.get("en") and not yy.is_unofficial("en", "name"):
             card.name_en = yy.names["en"]
             filled += 1
         if yy.fake_password is not None and yy.fake_password != card.id and yy.fake_password not in card.alt_ids:

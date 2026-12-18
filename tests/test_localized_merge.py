@@ -214,3 +214,13 @@ def test_legacy_database_without_new_fields_still_loads():
     }
     card = ApiCard(**legacy)
     assert card.konami_id is None and card.alt_ids == [] and card.card_sets[0].source is None
+
+
+def test_english_merge_is_idempotent_for_cards_unknown_to_ygoprodeck():
+    raw = yy_raw(12345679, 22001, {"en": "Only In Yaml"}, {"en": [printing("NEWS-EN002", ["Common"], "New Set")]})
+    reference = english_reference()
+    first = LocalizedDatabaseMerger().merge("en", copy.deepcopy(reference), yy_cards([raw]))
+    snapshot = [c.model_dump() for c in first.cards]
+    second = LocalizedDatabaseMerger().merge("en", copy.deepcopy(first.cards), yy_cards([raw]))
+    assert [c.model_dump() for c in second.cards] == snapshot
+    assert by_id(second.cards)[12345679].name_en is None
