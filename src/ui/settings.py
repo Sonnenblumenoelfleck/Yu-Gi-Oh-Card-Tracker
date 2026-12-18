@@ -8,6 +8,7 @@ from src.services.sample_generator import generate_sample_collection
 from src.services.data_services import update_manager
 from src.services.ygo_api import ygo_service
 from src.ui.components.data_sources_panel import data_sources_section
+from src.ui.components.deck_advisor_settings import deck_advisor_section
 from src.ui.components.duel_engine_panel import duel_engine_section
 from src.ui.theme import page_header
 
@@ -249,3 +250,4 @@ def settings_page() -> None:
 
     data_sources_section()
     duel_engine_section()
+    deck_advisor_section()

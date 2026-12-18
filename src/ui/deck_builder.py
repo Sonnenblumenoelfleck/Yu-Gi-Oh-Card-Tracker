@@ -21,6 +21,7 @@ from src.services.deck_analytics import (
 )
 from src.core.config import config_manager
 from src.ui.collection import build_storage_navigation_url
+from src.ui.components.deck_advisor_panel import DeckAdvisorPanel, advisor_enabled
 from src.ui.components.deck_library_view import DeckLibraryController, DeckLibraryView
 from src.ui.components.filter_pane import FilterPane
 from src.ui.components.single_card_view import SingleCardView
@@ -197,7 +198,7 @@ class DeckBuilderPage:
             'extra_loaded_pages': 0,
             'total_pages': 1,
 
-            'active_right_tab': 'zones',  # 'zones' | 'hand' | 'pull'
+            'active_right_tab': 'zones',  # 'zones' | 'hand' | 'pull' | 'advisor'
             'test_hand_state': None,      # Optional[TestHandState]
             'active_workspace': (
                 'editor'
@@ -247,6 +248,8 @@ class DeckBuilderPage:
         self.zones_panel = None
         self.hand_panel = None
         self.pull_panel = None
+        self.advisor_container = None
+        self.advisor_panel = None
         self.empty_deck_banner = None
 
         self.deck_changelog_manager = ChangelogManager(os.path.join("data", "changelogs", "decks"))
@@ -1008,12 +1011,14 @@ class DeckBuilderPage:
             self.hand_panel.set_visibility(active == 'hand')
         if self.pull_panel is not None:
             self.pull_panel.set_visibility(active == 'pull')
+        if getattr(self, 'advisor_container', None) is not None:
+            self.advisor_container.set_visibility(active == 'advisor')
         if self.empty_deck_banner is not None:
             self.empty_deck_banner.set_visibility(self.state.get('current_deck') is None)
 
     def set_right_tab(self, tab_name: str):
-        """Switch persistent right-pane sub-view between 'zones', 'hand', and 'pull'."""
-        if tab_name not in ('zones', 'hand', 'pull'):
+        """Switch persistent right-pane sub-view between 'zones', 'hand', 'pull' and 'advisor'."""
+        if tab_name not in ('zones', 'hand', 'pull', 'advisor'):
             tab_name = 'zones'
         self.state['active_right_tab'] = tab_name
         if tab_name == 'hand' and self.state.get('test_hand_state') is None:
@@ -1022,6 +1027,8 @@ class DeckBuilderPage:
                 self.state['test_hand_state'] = draw_test_hand(deck.main, count=5)
         self._sync_right_tab_visibility()
         self._refresh_aux_panels()
+        if tab_name == 'advisor' and getattr(self, 'advisor_panel', None) is not None:
+            self.advisor_panel.schedule(0.0)
 
     def new_test_hand(self, seed: Optional[int] = None) -> Optional[TestHandState]:
         """Draw a fresh 5-card opening test hand without mutating the deck."""
@@ -1068,6 +1075,11 @@ class DeckBuilderPage:
 
     def _refresh_aux_panels(self):
         """Safely refresh persistent sub-nav and active sub-panels if mounted."""
+        if getattr(self, 'advisor_panel', None) is not None:
+            try:
+                self.advisor_panel.schedule()   # debounced; recomputes only when the Advisor tab is visible
+            except Exception:
+                pass
         if hasattr(self, 'render_right_subnav') and hasattr(self.render_right_subnav, 'refresh'):
             try:
                 self.render_right_subnav.refresh()
@@ -2807,6 +2819,7 @@ class DeckBuilderPage:
                         ('zones', 'Deck Zones', 'view_module'),
                         ('hand', 'Test Hand', 'style'),
                         ('pull', 'Storage Pull-List', 'inventory_2'),
+                        *((('advisor', 'Deck Advisor', 'auto_awesome'),) if advisor_enabled() else ()),
                     ):
                         is_active = active == tab_id
                         props = 'dense no-caps color=secondary' if is_active else 'dense outline no-caps color=white'
@@ -3426,6 +3439,14 @@ class DeckBuilderPage:
                      self.pull_panel = ui.column().classes('w-full gap-2')
                      with self.pull_panel:
                          self.render_pull_list_panel()
+
+                     self.advisor_container = None
+                     self.advisor_panel = None
+                     if advisor_enabled():
+                         self.advisor_container = ui.column().classes('w-full gap-2 oy-deck-advisor')
+                         with self.advisor_container:
+                             self.advisor_panel = DeckAdvisorPanel(self)
+                             self.advisor_panel.build()
 
                      self._sync_right_tab_visibility()
 

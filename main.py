@@ -17,6 +17,7 @@ from src.ui.collection import collection_page
 from src.ui.deck_builder import deck_builder_page
 from src.ui.playtest import playtest_page
 from src.ui.duel_page import duel_page, mode_tabs
+from src.ui.advisor_routes import register_advisor_tasks
 from src.ui.duel_routes import register_duel_routes
 from src.ui.import_tools import import_tools_page
 from src.ui.browse_sets import browse_sets_page
@@ -38,6 +39,7 @@ data_services.install()
 
 app.include_router(api_router)
 register_duel_routes()
+register_advisor_tasks()
 app.add_middleware(AuthenticationMiddleware)
 install_global_styles()
 
