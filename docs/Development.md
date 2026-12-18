@@ -68,7 +68,7 @@ The Deck Advisor browser test (Playwright, port 8096) covers selecting a deck in
 opening the Deck Advisor, recommendations with German names and explanations, card preview, ownership
 / price / mode filters, adding a card with live update, dismiss/restore, deck analysis and comparison,
 settings, the engine check, archetype seeding for an empty deck, iPhone emulation, and unchanged
-collections and decks (26/26).
+collections and decks (27/27).
 
 ## Lint
 

@@ -373,10 +373,14 @@ Other measurements:
 * **Index build while other functions are active:** a fresh server built the index in a child process
   (peak about 128 MB) while the Phase-1 browser regression ran its database and price updates in the
   same server.
-* **Existing peak, not caused by the advisor:** those Phase-1 updates (card database and Cardmarket
-  refresh) peak at about 1.4 GB in the server plus about 1.06 GB in the update worker. That was
-  measured the same way on the previous duel-engine commit (1.38 GB + 1.06 GB), so it is not caused
-  by the advisor, but it is the largest memory consumer on a 4 GB CT.
+* **Existing peaks of the Phase-1 update flow (not caused by the advisor):** the card database and
+  Cardmarket refresh in the update worker peaks at about 1.1 GB. Measured the same way:
+  * the server process peaked at 1.38 GB on the previous duel-engine commit and at 1.45 GB before
+    the second upstream merge;
+  * after that merge (upstream PRs #581 / #584) it peaks at 556 MB.
+
+  The update worker is the largest memory consumer on a 4 GB CT; the advisor adds about 46 MB once
+  used.
 * **Where the work happens:** scoring runs in a worker thread with one computation at a time;
   filters and ownership/price checks run on cached scores. Nothing CPU-heavy runs on the NiceGUI
   event loop.
