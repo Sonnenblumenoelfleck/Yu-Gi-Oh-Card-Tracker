@@ -36,6 +36,17 @@ def register_duel_routes() -> None:
             return Response(status_code=404)
         return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
+    @app.on_startup
+    async def _duel_resource_updates():
+        if os.environ.get("OPENYUGI_DISABLE_SCHEDULER"):
+            return
+        import asyncio
+
+        from src.core.config import config_manager
+        from src.services.duel import resources_client
+        asyncio.get_running_loop().create_task(resources_client.auto_update_loop(
+            lambda: config_manager.get_value("duel_auto_update_days", 0)))
+
     @app.on_shutdown
     async def _stop_duels():
         await duel_manager.shutdown()

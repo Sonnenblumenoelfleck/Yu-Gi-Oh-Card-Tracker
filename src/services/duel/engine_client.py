@@ -193,9 +193,14 @@ class DuelWorker:
     async def close(self) -> None:
         if self.proc and self.proc.returncode is None and self.dead_reason is None:
             try:
-                self.proc.stdin.write(b'{"id":-1,"op":"shutdown"}\n')
-                await self.proc.stdin.drain()
-                await asyncio.wait_for(self.proc.wait(), 3)
+                # Serialise with in-flight requests so no caller ever reads the shutdown reply.
+                await asyncio.wait_for(self._lock.acquire(), 5)
+                try:
+                    self.proc.stdin.write(b'{"id":-1,"op":"shutdown"}\n')
+                    await self.proc.stdin.drain()
+                    await asyncio.wait_for(self.proc.wait(), 3)
+                finally:
+                    self._lock.release()
             except Exception:
                 pass
         await self.kill("closed")

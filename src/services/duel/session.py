@@ -351,6 +351,12 @@ class DuelSession:
         self._notify()
 
     async def close(self) -> None:
+        if self._ai_task and not self._ai_task.done():
+            self._ai_task.cancel()
+            try:
+                await self._ai_task
+            except (asyncio.CancelledError, Exception):
+                pass
         if self.worker:
             await self.worker.close()
 
