@@ -100,7 +100,7 @@ def deck_advisor_section() -> None:
 
         with ui.row().classes("gap-2 q-mt-sm"):
             ui.button("Rebuild index", icon="build", on_click=rebuild).props("no-caps")
-            ui.button("Refresh status", icon="refresh", on_click=status.refresh).props("flat no-caps")
+            ui.button("Refresh status", icon="refresh", on_click=status.refresh).props("flat no-caps color=secondary")
 
 
 def index_sync_section() -> None:
@@ -139,7 +139,7 @@ def index_sync_section() -> None:
             rows = [
                 ("Collection revision", st["collection_revision"]),
                 ("Collections indexed", ", ".join(f"{v['name']} ({v['copies']} copies)"
-                                                  for v in st["collections"].values()) or "–"),
+                                                  for v in st["collections"].values()) or "none found"),
                 ("Last background / open check", (st.get("last_check") or "–").replace("T", " ")
                  + (f" ({st['last_check_ms']} ms)" if st.get("last_check_ms") is not None else "")),
                 ("Last successful update", (st.get("last_update") or "–").replace("T", " ")),
@@ -166,6 +166,14 @@ def index_sync_section() -> None:
 
         status()
 
+        async def _load_current() -> None:
+            # stat check (milliseconds); shows current data even when background checks are off
+            await asyncio.to_thread(index_sync.ensure_collections_current)
+            await asyncio.to_thread(edition_service.index)      # release-date coverage (loaded once, ~0.3 s)
+            status.refresh()
+
+        ui.timer(0.1, _load_current, once=True)
+
         async def refresh_collections() -> None:
             res = await asyncio.to_thread(index_sync.refresh_collections)
             ui.notify(f"Collection availability refreshed ({res.get('ms')} ms, revision {res.get('revision')}).")
@@ -187,9 +195,9 @@ def index_sync_section() -> None:
 
         with ui.row().classes("gap-2 q-mt-sm"):
             ui.button("Refresh collection availability", icon="sync", on_click=refresh_collections).props("no-caps")
-            ui.button("Check all indexes", icon="fact_check", on_click=check_all).props("no-caps outline")
+            ui.button("Check all indexes", icon="fact_check", on_click=check_all).props("no-caps outline color=secondary")
             ui.button("Rebuild all indexes", icon="build", on_click=rebuild_all).props("no-caps flat color=red-4")
-            ui.button("Refresh status", icon="refresh", on_click=status.refresh).props("flat no-caps")
+            ui.button("Refresh status", icon="refresh", on_click=status.refresh).props("flat no-caps color=secondary")
 
 
 def deck_generator_settings_section() -> None:
