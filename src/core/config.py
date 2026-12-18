@@ -41,7 +41,9 @@ class ConfigManager:
             "collection_show_total_qty": True,
             "collection_show_rarity_breakdown": True,
             "collection_show_language_breakdown": True,
-            "collection_show_price_preview": False
+            "collection_show_price_preview": False,
+            "use_unpriced_card_fallback": False,
+            "unpriced_card_fallback_price": 0.02,
         }
 
     def save_config(self):

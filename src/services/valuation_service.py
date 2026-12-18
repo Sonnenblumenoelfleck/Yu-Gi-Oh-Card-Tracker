@@ -52,10 +52,21 @@ class CollectionValuation:
     metric: str = "trend"
     as_of: Optional[str] = None
     sources: Dict[str, int] = field(default_factory=dict)
+    # Optional user-configured estimate for cards WITHOUT a market price. It is
+    # never part of total_value/known_value and never changes coverage.
+    fallback_enabled: bool = False
+    fallback_price: Optional[float] = None
+    fallback_value: float = 0.0
+    fallback_qty: int = 0
 
     @property
     def unpriced_qty(self) -> int:
         return self.total_qty - self.priced_qty
+
+    @property
+    def combined_value(self) -> float:
+        """Known (incl. stale) market value plus the fallback estimate, if enabled."""
+        return round(self.total_value + (self.fallback_value if self.fallback_enabled else 0.0), 2)
 
     @property
     def coverage_pct(self) -> float:
@@ -63,8 +74,42 @@ class CollectionValuation:
 
     def to_dict(self) -> Dict[str, Any]:
         data = dict(self.__dict__)
-        data.update(unpriced_qty=self.unpriced_qty, coverage_pct=round(self.coverage_pct, 2))
+        data.update(
+            unpriced_qty=self.unpriced_qty,
+            coverage_pct=round(self.coverage_pct, 2),
+            combined_value=self.combined_value,
+        )
         return data
+
+
+DEFAULT_FALLBACK_PRICE = 0.02
+
+
+def parse_fallback_price(value: Any) -> float:
+    """Validate a fallback price in EUR: finite and >= 0, else ValueError."""
+    import math
+
+    if isinstance(value, bool):
+        raise ValueError("Fallback price must be a number")
+    try:
+        number = float(str(value).replace(",", ".")) if isinstance(value, str) else float(value)
+    except (TypeError, ValueError):
+        raise ValueError("Fallback price must be a number") from None
+    if not math.isfinite(number) or number < 0:
+        raise ValueError("Fallback price must be a finite amount of at least €0.00")
+    return round(number, 4)
+
+
+def fallback_settings(config_get: Callable[..., Any]) -> tuple:
+    """Return (enabled, price) from configuration; invalid stored values disable the fallback."""
+    enabled = bool(config_get("use_unpriced_card_fallback", False))
+    if not enabled:
+        return False, None
+    try:
+        return True, parse_fallback_price(config_get("unpriced_card_fallback_price", DEFAULT_FALLBACK_PRICE))
+    except ValueError:
+        logger.warning("Invalid unpriced_card_fallback_price in config.json; fallback valuation disabled")
+        return False, None
 
 
 class ValuationService:
@@ -74,11 +119,17 @@ class ValuationService:
         legacy_pricing_getter: Callable[[], Any],
         card_lookup: Callable[[int], Optional[ApiCard]],
         legacy_stale_days: float = 14.0,
+        config_getter: Optional[Callable[..., Any]] = None,
     ):
         self.cardmarket = cardmarket
         self._legacy = legacy_pricing_getter
         self._card_lookup = card_lookup
         self.legacy_stale_days = legacy_stale_days
+        self._config = config_getter or (lambda key, default=None: default)
+
+    def fallback(self) -> tuple:
+        """(enabled, price per card) of the optional unpriced-card fallback."""
+        return fallback_settings(self._config)
 
     # ----------------------------------------------------------- quotes
     def _pinned_product(self, card: Optional[ApiCard], variant_id: Optional[str], set_code: str, rarity: str) -> Optional[int]:
@@ -142,6 +193,7 @@ class ValuationService:
     def value_collection(self, collection: Optional[Collection], entry_filter=None) -> CollectionValuation:
         """Value a collection. ``entry_filter(variant, entry) -> bool`` limits entries."""
         result = CollectionValuation(metric=self.cardmarket.metric())
+        result.fallback_enabled, result.fallback_price = self.fallback()
         if collection is None:
             return result
         self.cardmarket.ensure_loaded()
@@ -169,15 +221,21 @@ class ValuationService:
                         result.stale_qty += qty
                     else:
                         result.known_value += value
-                elif quote.status == STATUS_AMBIGUOUS:
-                    result.ambiguous_qty += qty
-                elif quote.status == STATUS_NO_PRICE:
-                    result.no_price_qty += qty
                 else:
-                    result.unmapped_qty += qty
+                    # Unpriced: stays classified as such; only the optional estimate is added.
+                    if quote.status == STATUS_AMBIGUOUS:
+                        result.ambiguous_qty += qty
+                    elif quote.status == STATUS_NO_PRICE:
+                        result.no_price_qty += qty
+                    else:
+                        result.unmapped_qty += qty
+                    if result.fallback_enabled:
+                        result.fallback_qty += qty
+                        result.fallback_value += result.fallback_price * qty
         result.total_value = round(result.total_value, 2)
         result.known_value = round(result.known_value, 2)
         result.stale_value = round(result.stale_value, 2)
+        result.fallback_value = round(result.fallback_value, 2)
         return result
 
 
@@ -242,6 +300,12 @@ class ValuationHistory:
             "coverage_pct": round(valuation.coverage_pct, 2),
             "metric": valuation.metric,
             "price_date": (valuation.as_of or "")[:10] or None,
+            # fallback estimate stored separately with the configuration used at the time
+            "fallback_enabled": valuation.fallback_enabled,
+            "fallback_price": valuation.fallback_price,
+            "fallback_value": valuation.fallback_value if valuation.fallback_enabled else 0.0,
+            "fallback_qty": valuation.fallback_qty if valuation.fallback_enabled else 0,
+            "combined_value": valuation.combined_value,
             "recorded_at": datetime.now().replace(microsecond=0).isoformat(),
         }
         cutoff = (datetime.now() - timedelta(days=self.retention_days)).strftime("%Y-%m-%d")

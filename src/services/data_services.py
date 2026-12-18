@@ -40,7 +40,7 @@ state_store = SourceStateStore()
 update_lock = UpdateLock()
 card_db_updater = CardDatabaseUpdater(ygo_service, state_store, data_dir=DATA_DIR, config_getter=_config_get)
 cardmarket_pricing = CardmarketPricing(state_store, data_dir=DATA_DIR, config_getter=_config_get)
-valuation_service = ValuationService(cardmarket_pricing, lambda: pricing_service, _card_lookup)
+valuation_service = ValuationService(cardmarket_pricing, lambda: pricing_service, _card_lookup, config_getter=_config_get)
 valuation_history = ValuationHistory(os.path.join(DATA_DIR, "prices", "valuation_history.json"))
 update_manager = DataUpdateManager(
     ygo_service,

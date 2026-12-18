@@ -400,7 +400,9 @@ class DataUpdateManager:
             "collections": len(per_collection),
             "history_points_written": written,
             "collections_detail": {
-                name: {k: v[k] for k in ("total_value", "coverage_pct", "total_qty", "priced_qty", "unpriced_qty", "stale_qty", "ambiguous_qty")}
+                name: {k: v.get(k) for k in ("total_value", "coverage_pct", "total_qty", "priced_qty", "unpriced_qty",
+                                             "stale_qty", "ambiguous_qty", "fallback_enabled", "fallback_value",
+                                             "combined_value")}
                 for name, v in per_collection.items()
             },
         }

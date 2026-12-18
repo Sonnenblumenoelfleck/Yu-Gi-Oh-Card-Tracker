@@ -914,6 +914,7 @@ class CollectionPage:
 
         self.metrics = {
             'total_value': 0.0,
+            'fallback_value': 0.0,
             'priced_qty': 0,
             'unpriced_qty': 0,
             'stale_qty': 0,
@@ -1001,6 +1002,13 @@ class CollectionPage:
                 self.metrics['stale_qty'] += qty
         else:
             self.metrics['unpriced_qty'] += qty
+            try:
+                from src.services.data_services import valuation_service
+                enabled, price = valuation_service.fallback()
+            except Exception:
+                enabled, price = False, None
+            if enabled:
+                self.metrics['fallback_value'] += price * qty
 
     def update_pagination(self):
         count = len(self.state['filtered_items'])
@@ -1948,6 +1956,10 @@ class CollectionPage:
                         sub += f" · {self.metrics['stale_qty']:,} stale"
                     value_text = f"€{self.metrics['total_value']:,.2f}" if priced or not total else 'Unknown'
                     metric_card('Known Market Value', value_text, 'euro', 'positive', sub)
+                    if self.metrics.get('fallback_value'):
+                        metric_card('Incl. Fallback Estimate',
+                                    f"€{self.metrics['total_value'] + self.metrics['fallback_value']:,.2f}", 'functions', 'info',
+                                    f"+€{self.metrics['fallback_value']:,.2f} for {unpriced:,} unpriced card(s)")
 
                 if config['unique_cards']:
                     metric_card('Unique Cards', f"{self.metrics['unique_cards']:,}", 'style', 'primary')
@@ -2059,6 +2071,23 @@ class CollectionPage:
 
         self.content_area()
         ui.timer(0.1, self.load_data, once=True)
+        ui.timer(5.0, self._refresh_value_if_pricing_changed)
+
+    async def _refresh_value_if_pricing_changed(self):
+        """Recalculate the value when prices, mappings or valuation settings change."""
+        try:
+            from src.ui.dashboard import pricing_generation
+            from src.services.data_services import cardmarket_pricing
+            await run.io_bound(cardmarket_pricing.ensure_loaded)
+            current = pricing_generation()
+        except Exception:
+            return
+        previous = getattr(self, '_pricing_generation', None)
+        self._pricing_generation = current
+        if previous is not None and previous != current and self.state.get('filtered_items'):
+            await self.calculate_metrics()
+            if hasattr(self, 'render_metrics_area'):
+                self.render_metrics_area.refresh()
 
 def collection_page():
     page = CollectionPage()

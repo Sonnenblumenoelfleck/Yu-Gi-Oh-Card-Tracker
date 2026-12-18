@@ -13,6 +13,7 @@ from src.core.config import config_manager
 from src.services.cardmarket.catalog import METRIC_LABELS, PRICE_METRICS
 from src.services.data_services import cardmarket_pricing, update_manager
 from src.services.data_update_manager import UpdateBusyError
+from src.services.valuation_service import parse_fallback_price
 from src.services.sources.state import (
     SOURCE_CM_CATALOG,
     SOURCE_CM_PRICE_GUIDE,
@@ -95,10 +96,13 @@ def _source_rows(status: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
             price_lines.append("WARNING: price guide is stale – prices are marked as outdated")
     val_lines = []
     for name, detail in (val.get("stats", {}).get("collections_detail") or {}).items():
-        val_lines.append(
-            f"{name}: €{detail.get('total_value', 0):,.2f} · {detail.get('coverage_pct', 0):.1f}% priced · "
+        line = (
+            f"{name}: €{detail.get('total_value', 0):,.2f} known · {detail.get('coverage_pct', 0):.1f}% priced · "
             f"{detail.get('unpriced_qty', 0):,} unpriced"
         )
+        if detail.get('fallback_enabled'):
+            line += f" · +€{detail.get('fallback_value', 0):,.2f} fallback estimate"
+        val_lines.append(line)
     return {
         SOURCE_YGOPRODECK: {**ygo, "lines": db_lines},
         SOURCE_YAML_YUGI: {**yy, "lines": [
@@ -237,6 +241,16 @@ def data_sources_section() -> None:
                 value=config_manager.get_value('pricing_metric', 'trend'),
             ).props('outlined')
             stale_days = ui.number('Prices are stale after (days)', value=config_manager.get_value('pricing_stale_days', 3), min=1, max=60).props('outlined')
+            fallback_toggle = ui.switch(
+                'Use fallback price for unpriced cards',
+                value=bool(config_manager.get_value('use_unpriced_card_fallback', False)),
+            )
+            fallback_price = ui.number(
+                'Fallback price per card (€)',
+                value=config_manager.get_value('unpriced_card_fallback_price', 0.02),
+                min=0, step=0.01, format='%.2f',
+            ).props('outlined')
+            fallback_price.bind_enabled_from(fallback_toggle, 'value')
             policy = ui.select(
                 {
                     'skip': 'Reprinted sets: leave unpriced (strict)',
@@ -261,6 +275,14 @@ def data_sources_section() -> None:
                 }
             except (TypeError, ValueError):
                 ui.notify('Please enter valid numbers.', type='negative')
+                return
+            try:
+                values['use_unpriced_card_fallback'] = bool(fallback_toggle.value)
+                values['unpriced_card_fallback_price'] = parse_fallback_price(
+                    fallback_price.value if fallback_price.value is not None else 'invalid'
+                )
+            except ValueError as error:
+                ui.notify(f'Fallback price: {error}', type='negative')
                 return
             policy_changed = values['cardmarket_reprint_policy'] != config_manager.get_value('cardmarket_reprint_policy', 'skip')
             await run.io_bound(config_manager.set_values, values)

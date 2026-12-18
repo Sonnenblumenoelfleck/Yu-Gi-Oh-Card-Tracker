@@ -13,8 +13,14 @@ logger = logging.getLogger(__name__)
 
 
 def pricing_generation():
-    """Changes whenever price data or mappings change (used for live refresh)."""
-    return (getattr(cardmarket_pricing, 'generation', 0), getattr(pricing_service, 'generation', 0))
+    """Changes whenever price data, mappings or valuation settings change (live refresh)."""
+    from src.core.config import config_manager as _cfg
+    return (
+        getattr(cardmarket_pricing, 'generation', 0),
+        getattr(pricing_service, 'generation', 0),
+        _cfg.get_value('pricing_metric', 'trend'),
+        valuation_service.fallback(),
+    )
 
 async def load_dashboard_data(filename=None):
     """
@@ -171,6 +177,11 @@ def render_metrics(stats):
         else:
             value_sub, value_text = 'No cards in collection', '€0.00'
         metric_card('Known Market Value', value_text, 'euro', 'secondary', value_sub)
+        if val.get('fallback_enabled') and val.get('total_qty'):
+            metric_card('Estimated Fallback Value', f"€{val.get('fallback_value', 0):,.2f}", 'calculate', 'info',
+                        f"{val.get('fallback_qty', 0):,} unpriced cards × €{val.get('fallback_price') or 0:,.2f} · estimate, not a market price")
+            metric_card('Combined Collection Value', f"€{val.get('combined_value', 0):,.2f}", 'functions', 'secondary',
+                        'Known market value + fallback estimate')
 
         # Row 2: Variant Focus
         metric_card('Unique Variants (Owned)', f"{stats['unique_variants_owned']:,}", 'style', 'primary')
@@ -212,6 +223,9 @@ def value_history_option(series):
         ],
         'series': [
             {'name': 'Known value (€)', 'type': 'line', 'smooth': True, 'data': [p.get('total_value') for p in series]},
+            *([{'name': 'Incl. fallback estimate (€)', 'type': 'line', 'lineStyle': {'type': 'dotted'},
+                'data': [p.get('combined_value') if p.get('fallback_enabled') else None for p in series]}]
+              if any(p.get('fallback_enabled') for p in series) else []),
             {'name': 'Pricing coverage (%)', 'type': 'line', 'yAxisIndex': 1, 'lineStyle': {'type': 'dashed'},
              'data': [p.get('coverage_pct') for p in series]},
         ],
@@ -411,7 +425,7 @@ def dashboard_page():
                     if new_stats:
                         render_metrics.refresh(new_stats)
 
-            ui.timer(30.0, refresh_if_prices_changed)
+            ui.timer(5.0, refresh_if_prices_changed)
 
             render_value_history(current_file)
 
