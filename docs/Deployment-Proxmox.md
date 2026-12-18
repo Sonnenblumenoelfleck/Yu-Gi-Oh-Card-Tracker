@@ -257,3 +257,96 @@ The `fork` remote can stay (harmless) or be removed with
   (files in `data/backups/card_db/`).
 * Previous manual Cardmarket mappings: *Settings → Restore previous manual
   mappings* (`data/backups/cardmarket_overrides/`).
+
+---
+
+# Upgrade to the automated duel engine (`feature/automated-duel-engine`)
+
+This branch contains everything from `feature/multi-source-database-and-pricing`, the upstream changes
+up to `6fc858e` (nested deck folders, visual playtest board) and the duel engine. The steps work both
+from the database/pricing branch and directly from an upstream checkout. They never touch untracked
+files (`data/`, `config.json`, your launcher).
+
+Requirements in the CT:
+* Debian 12, Python 3.11, `git`, `g++` and `python3-venv`. `meson`/`ninja` are optional: the
+  resource tool installs a private, recent meson into `data/duel/.buildtools` if the system one is too
+  old (Debian 12 ships 1.0.1).
+* About 130 MB disk per resource bundle (up to 3 are kept) plus about 40 MB for build tools.
+* About 35 MB RAM per running duel.
+
+Verified in a Debian 12.12 / Python 3.11 / g++ 12.2 container: build in about 30 s, all real-engine
+tests pass.
+
+```bash
+APP=/opt/openyugi; VENV=$APP/.venv; SVC=openyugi.service
+FORK=https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker.git
+BRANCH=feature/automated-duel-engine
+PORT=8080        # the port your service/launcher uses (8095 if you kept the launcher port from phase 1)
+BACKUP=/root/openyugi-backup-$(date +%Y%m%d-%H%M%S)
+as_app() { runuser -u openyugi -- "$@"; }
+
+# 1 check
+systemctl cat $SVC; as_app git -C $APP status --porcelain; as_app git -C $APP branch --show-current
+df -h $APP
+
+# 2 stop + 3 backup (same procedure as above)
+systemctl stop $SVC && mkdir -p "$BACKUP"
+tar --exclude="./.venv" --exclude="./data/duel" -C "$APP" -czpf "$BACKUP/openyugi-app.tar.gz" .
+as_app git -C $APP rev-parse HEAD > "$BACKUP/git-head.txt"
+as_app git -C $APP branch --show-current > "$BACKUP/git-branch.txt"
+tar -tzf "$BACKUP/openyugi-app.tar.gz" >/dev/null && echo "archive OK"
+
+# 4 build prerequisites (root, once)
+apt-get update && apt-get install -y git g++ python3-venv
+
+# 5 fork + branch (non-destructive)
+as_app git -C $APP remote add fork "$FORK" 2>/dev/null || as_app git -C $APP remote set-url fork "$FORK"
+as_app git -C $APP fetch fork "$BRANCH"
+as_app git -C $APP switch -c "$BRANCH" --track "fork/$BRANCH"
+as_app git -C $APP log --oneline -1
+
+# 6 Python dependencies (no new packages)
+as_app $VENV/bin/pip install -r $APP/requirements.txt
+
+# 7 duel engine resources (downloads ~120 MB, builds the engine, verifies with a test duel)
+cd $APP && as_app $VENV/bin/python -m duel_service.resources install
+cd $APP && as_app $VENV/bin/python -m duel_service.resources status | head -40
+
+# 8 data validation (and, when coming directly from upstream, the phase-1 data steps above)
+cd $APP && as_app $VENV/bin/python -m src.tools.validate_data
+
+# 9 start and check
+systemctl start $SVC; sleep 15
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$PORT/login            # 200
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$PORT/duel/licenses    # 200 (public source offer)
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$PORT/collection       # 303 without login
+journalctl -u $SVC -n 80 --no-pager; grep -E "Traceback" $APP/logs/app.log | tail
+```
+
+Then in the browser:
+1. *Settings → Duel Engine* should show "installed" and "Compatibility check: passed".
+2. *Playtest Board → Solo Practice* → choose a deck → *Start duel*.
+
+For multiplayer outside your LAN, expose OpenYuGi only through HTTPS (reverse proxy); invitation links
+contain the guest token.
+
+### Rollback of the duel engine branch
+
+```bash
+systemctl stop $SVC
+OLD=$(cat "$BACKUP/git-head.txt"); OLDBRANCH=$(cat "$BACKUP/git-branch.txt")
+if [ -n "$OLDBRANCH" ]; then as_app git -C $APP switch "$OLDBRANCH"; else as_app git -C $APP switch --detach "$OLD"; fi
+as_app git -C $APP log --oneline -1          # must equal $OLD
+systemctl start $SVC; sleep 15
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$PORT/login
+```
+
+Older versions ignore `data/duel/` (engine bundles) and `data/duels/` (duel history). Leave them in
+place for a later retry or remove them with
+`rm -rf $APP/data/duel $APP/data/duels` to free space. Collections, decks, prices and settings are not
+modified by duels, so no data restore is needed. If you need one anyway, use the archive as described in
+the rollback above.
+
+Rolling back only the duel resources (e.g. after "Update to latest"):
+*Settings → Duel Engine → Roll back*, or
+`cd $APP && as_app $VENV/bin/python -m duel_service.resources rollback`.

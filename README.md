@@ -27,6 +27,15 @@ It is built for both **players** and **collectors**. Player-oriented views conso
 > * **Search everywhere** by localized or English name, password, Konami ID or
 >   set code.
 >
+> ⚔️ **Automated duels** (branch `feature/automated-duel-engine`): the Playtest Board
+> gains engine-enforced modes – hot-seat duels, solo practice, duels against a
+> computer opponent and private two-browser multiplayer rooms. Rules, costs,
+> chains, summons (Ritual, Fusion, Synchro, Xyz, Pendulum, Link), damage and
+> win conditions are executed by the [Project Ignis](https://github.com/ProjectIgnis)
+> engine and CardScripts in an isolated duel service (AGPL-3.0-or-later). The
+> original manual sandbox stays available. See [Automated duels](docs/DuelEngine.md)
+> and [Duel engine licensing](docs/DuelEngine-Licensing.md).
+>
 > Details: [Multi-source data](docs/MultiSourceData.md) ·
 > [Cardmarket pricing](docs/CardmarketPricing.md) ·
 > [Proxmox/Linux deployment & migration](docs/Deployment-Proxmox.md) ·
@@ -507,6 +516,9 @@ The README is the front door; these guides are the rooms. 🚪
 | [Settings](docs/Settings.md) | Preferences and data downloads |
 | [Multi-source card data](docs/MultiSourceData.md) | YGOPRODeck + YAML Yugi, identity resolution, updates, scheduler, worker, backups |
 | [Cardmarket pricing](docs/CardmarketPricing.md) | Product mapping, coverage, manual assignment, valuation, fallback estimate |
+| [Automated duels](docs/DuelEngine.md) | Engine-enforced duel modes, multiplayer, AI, formats, history, resources |
+| [Duel engine licensing](docs/DuelEngine-Licensing.md) | MIT application + AGPL duel service, obligations, open decision |
+| [Duel service protocol](docs/DuelProtocol.md) | Versioned JSON protocol between OpenYuGi and the duel worker |
 | [Linux / Proxmox deployment](docs/Deployment-Proxmox.md) | Native install, migration from upstream, backup and rollback |
 | [Development](docs/Development.md) | Tests, lint, end-to-end and memory measurements |
 | [FAQ and troubleshooting](docs/FAQ_Troubleshooting.md) | Additional operating and scanner help |
@@ -516,7 +528,12 @@ A printable [beginner guide](docs/openyugi_beginner_guide.pdf) is also included.
 
 ## ⚖️ License and legal notice
 
-OpenYuGi is released under the [MIT License](LICENSE).
+OpenYuGi is released under the [MIT License](LICENSE). The duel service in `duel_service/`
+(and the tests that import it) is licensed under the **GNU AGPL v3.0 or later**
+([duel_service/LICENSE](duel_service/LICENSE)); it runs the Project Ignis engine and
+CardScripts (AGPL-3.0-or-later), which are downloaded and built at install time and are not
+part of this repository. See [Duel engine licensing](docs/DuelEngine-Licensing.md) for what this
+means for deployments; running servers offer the corresponding source at `/duel/licenses`.
 
 This is a fan-made, open-source project. It is **not** affiliated with, endorsed, sponsored, or approved by Studio Dice, Shueisha, TV Tokyo, Konami, or their affiliates.
 

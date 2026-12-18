@@ -20,6 +20,34 @@ downloaded databases, price dumps or images are committed. New suites:
 | `test_multilang_search_and_migration.py` | cross-language search, migration of existing collections and experimental merges |
 | `test_validate_data_tool.py` | read-only migration validation tool |
 
+### Duel engine tests
+
+```bash
+python -m duel_service.resources install          # builds the pinned engine bundle into data/duel (once)
+python -m pytest tests/test_duel_*.py -q
+```
+
+| File | Covers |
+|---|---|
+| `test_duel_engine_cards.py` | real engine + CardScripts: 32 scenarios (effects, costs, targets, chains, negation, all summon types, battle, counters, victory) |
+| `test_duel_protocol.py` | strict message decoding, response validation, random-card-pool duel fuzzing, replay determinism, deterministic shuffle, worker JSON protocol |
+| `test_duel_sessions.py` | real worker processes: authorization, stale/duplicate answers, hidden information, crash/hang handling, concurrency, limits, AI vs AI |
+| `test_duel_visibility_identity.py` | per-viewer redaction, identity mapping, deck/banlist/ownership validation, YDK |
+| `test_duel_resources.py` | bundle activation, rollback, pruning, in-use protection, pinned bundles for running duels |
+
+The real-engine suites are skipped when no bundle is installed. The browser end-to-end test for duels
+(Playwright against a real server on port 8096) covers:
+* the hot-seat flow: deck selection, start, opening hand, summon via board click, an Ash Blossom
+  response, chain resolution, MST with target selection, Battle Phase damage, end turn, surrender;
+* an AI duel played to completion;
+* two-browser multiplayer: guest isolation, hidden information in DOM and websocket frames, reconnect,
+  real-time sync;
+* history and replay verification;
+* iPhone emulation;
+* unchanged collection and deck files.
+
+Result: 36/36 checks.
+
 ## Lint
 
 ```bash
@@ -28,6 +56,8 @@ ruff check src/services/sources src/services/cardmarket src/services/card_databa
   src/services/data_update_manager.py src/services/data_services.py src/services/valuation_service.py \
   src/services/update_worker.py src/services/card_text_match.py src/tools \
   --select E,F,W,B,SIM --ignore E501,SIM102,SIM105    # stricter check for the new modules
+ruff check duel_service src/services/duel src/ui/duel_page.py src/ui/duel_routes.py src/ui/components/duel_*.py \
+  tests/test_duel_*.py tests/duel_*.py --select E,F,W,B,I --line-length 120   # duel modules
 ```
 
 ## Running a test server without touching other services

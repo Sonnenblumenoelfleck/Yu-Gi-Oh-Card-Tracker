@@ -83,6 +83,37 @@ def _run(cmd: List[str], cwd: Optional[str] = None, timeout: int = 1800) -> str:
     return proc.stdout
 
 
+MIN_MESON = (1, 3, 0)
+
+
+def _version_tuple(text: str):
+    nums = re.findall(r"\d+", text or "")[:3]
+    return tuple(int(n) for n in nums) if nums else (0,)
+
+
+def build_tools(root: str, log=print) -> Dict[str, str]:
+    """meson + ninja for the native build.
+
+    Uses the system tools when recent enough; otherwise (e.g. Debian 12 ships meson 1.0.1,
+    which rejects options used by ygopro-core) installs meson and ninja with pip into a
+    private virtual environment ``<root>/.buildtools`` (no system packages are changed).
+    """
+    meson, ninja = shutil.which("meson"), shutil.which("ninja")
+    if meson and ninja:
+        try:
+            if _version_tuple(_run([meson, "--version"], timeout=60)) >= MIN_MESON:
+                return {"meson": meson, "ninja": ninja}
+        except Exception:
+            pass
+    venv = os.path.join(root, ".buildtools")
+    bin_dir = os.path.join(venv, "bin")
+    if not os.path.isfile(os.path.join(bin_dir, "meson")):
+        log(f"system meson missing or older than {'.'.join(map(str, MIN_MESON))}: installing meson/ninja into {venv}")
+        _run([sys.executable, "-m", "venv", venv], timeout=600)
+        _run([os.path.join(bin_dir, "python"), "-m", "pip", "install", "-q", "meson>=1.3,<2", "ninja"], timeout=1200)
+    return {"meson": os.path.join(bin_dir, "meson"), "ninja": os.path.join(bin_dir, "ninja")}
+
+
 def latest_commit(repo: str) -> str:
     """Current HEAD of the repository's default branch."""
     out = _run(["git", "ls-remote", repo, "HEAD"], timeout=120).split()
@@ -171,10 +202,13 @@ class ResourceManager:
             if local_lib:
                 shutil.copy2(local_lib, os.path.join(staging, "lib", "libocgcore.so"))
             else:
+                tools = build_tools(self.root, log)
                 log("building engine (meson + ninja)")
                 build = os.path.join(staging, ".build")
-                _run(["meson", "setup", build, "--default-library=shared", "--buildtype=release"], cwd=src)
-                _run(["ninja", "-C", build], cwd=src, timeout=3600)
+                env_path = os.path.dirname(tools["ninja"]) + os.pathsep + os.environ.get("PATH", "")
+                os.environ["PATH"] = env_path  # meson must find the matching ninja
+                _run([tools["meson"], "setup", build, "--default-library=shared", "--buildtype=release"], cwd=src)
+                _run([tools["ninja"], "-C", build], cwd=src, timeout=3600)
                 shutil.copy2(os.path.join(build, "libocgcore.so"), os.path.join(staging, "lib", "libocgcore.so"))
                 shutil.rmtree(build, ignore_errors=True)
 

@@ -610,6 +610,7 @@ class DuelPage:
         self.container = ui.column().classes("w-full gap-2")
         with self.container:
             self.render()
+        ui.link("Duel engine: source code & licences (AGPL-3.0)", "/duel/licenses").classes("text-xs mt-2")
 
     def _store_session(self, session: DuelSession, seat: int) -> None:
         st = dict(app.storage.user.get(STORE_KEY) or {})

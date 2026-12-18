@@ -30,6 +30,9 @@ python -m duel_service.resources status | verify | rollback | prune | coverage
 python -m duel_service.worker --bundle data/duel/bundles/<id>
 ```
 
-Build requirements: `git`, `meson`, `ninja`, a C++17 compiler (`apt install git meson ninja-build g++`).
+Build requirements: `git` and a C++17 compiler (`apt install git g++ python3-venv`). A system `meson` >= 1.3 and
+`ninja` are used when present; otherwise (Debian 12 ships meson 1.0.1, which ygopro-core's build rejects) the
+tool installs meson and ninja with pip into the private environment `data/duel/.buildtools`. Verified on
+Debian 12.12 / Python 3.11 / g++ 12.2: build in about 30 s, all real-engine tests pass.
 
 The worker protocol is documented in `docs/DuelProtocol.md`.
