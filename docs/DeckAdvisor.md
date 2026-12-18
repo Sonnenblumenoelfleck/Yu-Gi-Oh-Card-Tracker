@@ -40,6 +40,21 @@ It runs entirely locally. There is no paid API, no external language model, no a
 * *Include cards without a known price*, *Prefer owned*, *Prefer cheaper*.
 * The estimated known cost of buying the unowned copies of the listed suggestions.
 
+**Historical card pool** (shared with the [Deck Generator](DeckGenerator.md#historical-card-pool))
+* Card pool up to / from / between editions, on or before a date, date range, only or excluding
+  editions, era presets.
+* Region (European TCG by default, North America, OCG).
+* Original card availability or strict historical printings.
+* Searchable edition selectors with dates (`5DS3 – Starter Deck: Duelist Toolbox – 2010`).
+* Recommendations, replacements and starting suggestions only use cards inside the pool. A badge
+  shows the active pool, and the number of hidden cards is reported. The filter is stored as the
+  default for the next session.
+
+**Collection data is always current.** Ownership comes from the shared collection availability
+index, which is refreshed after every collection write: browser, scanner, imports, REST API or
+another session. The status line shows the collection revision the recommendations are based on.
+*All collections* combines every collection without counting the same one twice.
+
 **Modes:** Balanced, Maximum archetype synergy, Combo extension, Deck consistency, Competitive
 improvement, Interruption & defence, Extra Deck optimization, Budget optimization, Owned cards only,
 Same edition / booster set, Casual & experimental.
@@ -420,6 +435,11 @@ Other measurements:
 * default weights;
 * index status (cards, build time, size, engine metadata, last check, last error) and *Rebuild
   index*.
+
+*Settings → Deck Advisor & Generator data* (shared with the Deck Generator): automatic checks on
+open, after collection changes and periodically (default 5 minutes), incremental updates, status
+and the three actions *Refresh collection availability*, *Check all indexes* and *Rebuild all
+indexes*. See [Deck Generator → Automatic index synchronisation](DeckGenerator.md#automatic-index-synchronisation).
 
 Manual rebuild:
 `python -m src.services.advisor.builder --force` (add `--facts data/advisor/card_facts.json` after

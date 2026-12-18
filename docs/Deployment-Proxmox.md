@@ -430,3 +430,82 @@ config keys are ignored by older versions.
 To switch the advisor off without a rollback, turn off *Settings → Deck Advisor → Enable Deck
 Advisor*, or set the environment variable `OPENYUGI_ADVISOR=0` in the service. To stop only the
 background index maintenance, set `OPENYUGI_ADVISOR_AUTOBUILD=0`.
+
+# Upgrade to the Deck Generator (`feature/automatic-deck-generator`)
+
+This branch contains everything from `feature/intelligent-deck-advisor`, upstream changes up to
+`17910fd` (API coverage, stale-save merging, API keys, change history) and the Deck Generator with
+historical card pools and automatic index synchronisation ([DeckGenerator.md](DeckGenerator.md)).
+The duel engine is **not** rebuilt: existing `data/duel` bundles are reused.
+
+Requirements (measured with 2 vCPU / 4 GB, see DeckGenerator.md → Performance):
+* No new system or Python packages.
+* Disk: about 10 MB more in `data/` (release sources ~6 MB, edition index ~2 MB, sync state).
+* RAM: the generator runs in a separate worker process (memory limit 1.5 GB by default, about
+  80–200 MB in practice), one at a time by default. Release sources are downloaded once a week
+  (~57 MB transfer, reduced to ~6 MB on disk).
+
+```bash
+APP=/opt/openyugi; VENV=$APP/.venv; SVC=openyugi.service; PORT=8080
+FORK=https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker.git
+BRANCH=feature/automatic-deck-generator
+BACKUP=/root/openyugi-backup-$(date +%Y%m%d-%H%M%S)
+as_app() { runuser -u openyugi -- "$@"; }
+
+# 1 check
+systemctl cat $SVC; as_app git -C $APP status --porcelain; as_app git -C $APP branch --show-current
+
+# 2 stop + backup (data/duel is not part of the archive; it is reused unchanged)
+systemctl stop $SVC && mkdir -p "$BACKUP"
+tar --exclude="./.venv" --exclude="./data/duel" -C "$APP" -czpf "$BACKUP/openyugi-app.tar.gz" .
+as_app git -C $APP rev-parse HEAD > "$BACKUP/git-head.txt"
+as_app git -C $APP branch --show-current > "$BACKUP/git-branch.txt"
+tar -tzf "$BACKUP/openyugi-app.tar.gz" >/dev/null && echo "archive OK"
+
+# 3 fork + branch (non-destructive; untracked data and config stay untouched)
+as_app git -C $APP remote add fork "$FORK" 2>/dev/null || as_app git -C $APP remote set-url fork "$FORK"
+as_app git -C $APP fetch fork "$BRANCH"
+as_app git -C $APP switch -c "$BRANCH" --track "fork/$BRANCH"
+as_app git -C $APP log --oneline -1
+
+# 4 Python dependencies (unchanged; keeps the venv consistent)
+as_app $VENV/bin/pip install -r $APP/requirements.txt
+
+# 5 optional: prepare the new indexes now (otherwise done automatically after start / on first use)
+cd $APP && as_app $VENV/bin/python -m src.services.history.sources            # release dates (~57 MB download, a few seconds)
+cd $APP && as_app $VENV/bin/python -m src.services.history.editions           # edition index (~2 s)
+cd $APP && as_app $VENV/bin/python -m src.services.advisor.builder --if-changed
+
+# 6 start and check
+systemctl start $SVC; sleep 15
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$PORT/login             # 200
+curl -s -o /dev/null -w "%{http_code}\n" "http://127.0.0.1:$PORT/decks?view=generator"   # 303 without login
+ls -la $APP/data/advisor/                                                         # editions.json.gz, sync_state.json
+journalctl -u $SVC -n 80 --no-pager | grep -Ei "advisor|generator|traceback"
+```
+
+Then in the browser:
+1. *Settings → Deck Advisor & Generator data* shows the collection revision, both indexes and the
+   release-date coverage.
+2. *Deck Builder → Deck Generator* → *Analyse collection* → *Generate decks*.
+
+### Rollback of the Deck Generator branch
+
+```bash
+systemctl stop $SVC
+OLD=$(cat "$BACKUP/git-head.txt"); OLDBRANCH=$(cat "$BACKUP/git-branch.txt")
+if [ -n "$OLDBRANCH" ]; then as_app git -C $APP switch "$OLDBRANCH"; else as_app git -C $APP switch --detach "$OLD"; fi
+as_app git -C $APP log --oneline -1          # must equal $OLD
+systemctl start $SVC; sleep 15
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$PORT/login
+# optional cleanup (older versions ignore these files):
+# rm -f $APP/data/advisor/editions.json.gz $APP/data/advisor/sync_state.json; rm -rf $APP/data/sources/history
+```
+
+Generation never changes collections. Decks are only written when you press *Save as new deck*,
+and never overwrite an existing deck, so no data restore is needed. New `generator_*`,
+`advisor_sync_*` and `advisor_history` keys in `config.json` are ignored by older versions.
+
+To switch off background checks without a rollback: *Settings → Deck Advisor & Generator data →
+Periodic background checks*. `OPENYUGI_DISABLE_SCHEDULER=1` also stops them, together with the
+other schedulers. `OPENYUGI_ADVISOR_AUTOBUILD=0` disables automatic index work at start-up.

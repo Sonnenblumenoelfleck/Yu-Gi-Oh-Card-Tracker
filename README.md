@@ -45,6 +45,14 @@ It is built for both **players** and **collectors**. Player-oriented views conso
 > engine-measured opening-hand check. Runs locally (no external AI service or GPU).
 > See [Deck Advisor](docs/DeckAdvisor.md).
 >
+> 🏗️ **Deck Generator** (branch `feature/automatic-deck-generator`): builds complete,
+> strategically coherent decks from the cards you own – with historical card pools
+> (e.g. everything released up to *5DS3* in Europe, original availability or strict
+> printings), allowed / required / forbidden mechanics, diverse proposals, decks you
+> can build at the same time, explanations, engine-measured opening hands and
+> automatic index updates whenever your collection changes. See
+> [Deck Generator](docs/DeckGenerator.md).
+>
 > Details: [Multi-source data](docs/MultiSourceData.md) ·
 > [Cardmarket pricing](docs/CardmarketPricing.md) ·
 > [Proxmox/Linux deployment & migration](docs/Deployment-Proxmox.md) ·
@@ -533,6 +541,7 @@ The README is the front door; these guides are the rooms. 🚪
 | [Linux / Proxmox deployment](docs/Deployment-Proxmox.md) | Native install, migration from upstream, backup and rollback |
 | [Development](docs/Development.md) | Tests, lint, end-to-end and memory measurements |
 | [Deck Advisor](docs/DeckAdvisor.md) | Card relationship analysis, recommendations, scoring, deck analysis |
+| [Deck Generator](docs/DeckGenerator.md) | Historical card pools, mechanic rules, deck optimisation, index synchronisation |
 | [History](docs/History.md) | Audit log of every change, its filters and API |
 | [FAQ and troubleshooting](docs/FAQ_Troubleshooting.md) | Additional operating and scanner help |
 | [Cross-platform beginner tutorial](docs/Cross%E2%80%91Platform%20Beginner%20Tutorial%20to%20Run%20Yu%E2%80%91Gi%E2%80%91Oh%E2%80%91Card%E2%80%91Tracker%20on%20Windows%2C%20macOS%2C%20and%20Ubuntu%20Using%20Conda.md) | Detailed Conda setup on Windows, macOS, and Ubuntu |

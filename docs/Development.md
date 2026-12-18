@@ -70,6 +70,25 @@ opening the Deck Advisor, recommendations with German names and explanations, ca
 settings, the engine check, archetype seeding for an empty deck, iPhone emulation, and unchanged
 collections and decks (27/27).
 
+### Deck Generator, historical filters and synchronisation tests
+
+```bash
+python -m pytest tests/test_history_editions.py tests/test_index_sync.py tests/test_generator.py \
+  tests/test_generator_service.py tests/test_generator_engine.py -q
+```
+
+| File | Covers |
+|---|---|
+| `test_history_editions.py` | regional dates, chronological order, verified vs inferred, search, inclusive cut-offs and same-day products, every filter mode, reprints vs strict printings, eras, rebuild detection; real data: LOB … LD10 order, 5DS3 = 2010-05-27, no Xyz/Pendulum/Link before 5DS3 |
+| `test_index_sync.py` | real persistence writes: add / increase / remove / move / delete, unchanged checks, rebuild only when stale, revision across restarts, debounced bulk import (120 saves), concurrent writers, corrupt files, strict printings, storage, reservations |
+| `test_generator.py` | hard-constraint invariants on 40 random configurations, 14 real collections (Blue-Eyes, Dark Magician, HERO, Monarch, Gladiator Beast, Synchron, Blackwing, Warrior, Volcanic, Salamangreat, Rank 4, Ritual, Fusion, small), required Xyz / no Extra Deck, Tribute focus, impossible requirements, diversity, simultaneous allocation, 5DS3 with required Synchro, missing-card upgrades, baselines |
+| `test_generator_service.py` | worker process, revalidation after inventory changes, save without overwrite, cancellation, time and memory limits, bounded concurrency, hybrid classifications, requirement report |
+| `test_generator_engine.py` | engine-measured opening hands of a generated deck (deterministic) |
+
+The browser test (port 8096) covers the 18 workflow steps of the brief plus the synchronisation
+checks (REST API changes visible in the Advisor and Generator without reload, revision persistence,
+debounced import of 100 cards, no relationship-index rebuild, another browser session): 25/25.
+
 ## Lint
 
 ```bash

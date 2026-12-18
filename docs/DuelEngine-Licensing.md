@@ -13,6 +13,8 @@ the project owner. It is not legal advice.*
 | Deck Advisor (index, scoring, UI) | `src/services/advisor/`, `src/ui/components/deck_advisor_*.py` | MIT | yes |
 | Deck Advisor engine helpers: static card facts, opening-hand measurement | `duel_service/card_facts.py`, `duel_service/analysis.py` | AGPL-3.0-or-later | yes |
 | Generated advisor data (index, card facts) | `data/advisor/` | derived locally; not redistributed | **no** |
+| Deck Generator, edition index, filters, synchronisation | `src/services/generator/`, `src/services/history/`, `src/services/advisor/{sync,inventory,mechanics}.py` | MIT | yes |
+| Release-date sources (YGOPRODeck set list, YGOJSON extract) | `data/sources/history/` | YGOPRODeck API data; YGOJSON (MIT code) built from Yugipedia (CC BY-SA) / YGOPRODeck / YAML Yugi — downloaded at runtime, not redistributed | **no** |
 | ygopro-core / ocgcore (edo9300) | built into `data/duel/bundles/<id>/lib/`; exact source kept in `…/src/ygopro-core/` | AGPL-3.0-or-later (contains MIT code from Fluorohydride/ygopro-core) | **no**, downloaded and built at install time |
 | Lua 5.4 (engine submodule) | inside the engine build | MIT | no |
 | Project Ignis CardScripts | `data/duel/bundles/<id>/scripts/` | AGPL-3.0-or-later | no |
