@@ -20,7 +20,10 @@ from nicegui import ui
 from src.core.config import config_manager
 from src.core.persistence import persistence
 from src.services.advisor.recommender import CATEGORY_LABELS, CRITERIA, CRITERIA_LABELS, MODES, Options
+from src.services.advisor.runtime import index_sync
 from src.services.advisor.service import CONFIG_DEFAULTS, OWNERSHIP_CHOICES, Filters, advisor_service
+from src.services.history.filters import HistoryFilter
+from src.ui.components.history_filter_ui import history_filter_controls
 from src.services.image_manager import image_manager
 
 logger = logging.getLogger(__name__)
@@ -82,6 +85,10 @@ class DeckAdvisorPanel:
         self.collection_name: Optional[str] = None      # None = Deck Builder reference collection
         self._collection_owned: Optional[Dict[int, int]] = None
         self.container = None
+        self.history = HistoryFilter.from_dict(config_manager.get_value("advisor_history", None))
+        self._rule_cache: Optional[tuple] = None
+        self._opened = False
+        self.sync_note: Optional[str] = None
 
     # ------------------------------------------------------------------ data helpers
     def deck(self):
@@ -112,20 +119,58 @@ class DeckAdvisorPanel:
             return img.image_url_small
         return None
 
+    def _canon(self, cid: int) -> Optional[int]:
+        ix = advisor_service._index
+        r = ix.idx(cid) if ix is not None else None
+        return int(ix.ids[r]) if r is not None else int(cid)
+
     def owned_map(self) -> Dict[int, int]:
-        if self.collection_name:
-            return self._collection_owned or {}
-        try:
-            return dict(self.page._get_filtered_owned_map())
-        except Exception:
-            return {}
+        """Owned copies from the always-current collection availability index."""
+        index_sync.ensure_collections_current()
+        if self.collection_name == "__all__":
+            names, storage = None, None
+        elif self.collection_name:
+            names, storage = [self.collection_name], None
+        else:
+            ref = self.page.state.get("reference_collection_name")
+            if not ref:
+                return {}
+            names, storage = [ref], self.page.state.get("reference_storage")
+        printing_ok = None
+        rule = self.rule()
+        if rule is not None and self.history.eligibility == "strict":
+            def printing_ok(p) -> bool:
+                c = self._canon(p.card_id)
+                return c is not None and rule.printing_ok(c, p.set_code, p.language)[0]
+        return index_sync.inventory.owned(names, self._canon, storage=storage, printing_ok=printing_ok)
+
+    def rule(self):
+        if not self.history.active:
+            return None
+        from src.services.advisor.runtime import generator_service
+        key = (self.history.key(), id(generator_service.editions.index()))
+        if self._rule_cache is None or self._rule_cache[0] != key:
+            rule = generator_service.history_rule(self.history)
+            ix = advisor_service._index
+            allowed = None
+            if ix is not None and not rule.errors:
+                allowed, _ = rule.eligible_cards(int(ix.ids[i]) for i in range(ix.n) if ix.is_canonical(i))
+            self._rule_cache = (key, rule, allowed)
+        return self._rule_cache[1]
+
+    def allowed(self):
+        if self.rule() is None:
+            return None
+        return self._rule_cache[2]
 
     def options(self) -> Options:
         st = self.page.state
         excluded = advisor_service.exclusions(self.deck_storage_key()) | set(self.dismissed)
+        allowed = self.allowed()
         return Options(mode=self.mode, weights=dict(self.weights), banlist=dict(st.get("current_banlist_map") or {}),
                        genesys=st.get("current_banlist_type") == "genesys", excluded=excluded,
-                       seed_archetypes=[self.seed_archetype] if self.seed_archetype else [])
+                       seed_archetypes=[self.seed_archetype] if self.seed_archetype else [],
+                       allowed=allowed, allowed_key=self.history.key() if allowed is not None else "")
 
     def deck_storage_key(self) -> str:
         d = self.deck()
@@ -172,18 +217,18 @@ class DeckAdvisorPanel:
             main, extra, side = self.deck_lists()
             self.busy = True
             self.render_status.refresh()
+            if not self._opened:
+                self._opened = True
+                res = await index_sync.on_open()      # refresh changed collections; rebuild stale indexes
+                self.sync_note = None if not (res.get("collections") or {}).get("updated") else \
+                    "Collection changes detected and applied."
             try:
                 from src.services.data_services import cardmarket_pricing
                 advisor_service.reset_prices(getattr(cardmarket_pricing, "price_created_at", None))
             except Exception:
                 pass
-            if self.collection_name and self._collection_owned is None:
-                col = await asyncio.to_thread(persistence.load_collection, self.collection_name)
-                owned: Dict[int, int] = {}
-                for c in col.cards:
-                    owned[c.card_id] = owned.get(c.card_id, 0) + c.total_quantity
-                self._collection_owned = owned
-            f = Filters(**{**self.filters.__dict__, "owned": self.owned_map()})
+            owned = await asyncio.to_thread(self.owned_map)
+            f = Filters(**{**self.filters.__dict__, "owned": owned})
             res = await advisor_service.recommend(main, extra, side, self.options(), f, self.card, self.price_lookup)
             if gen != self._gen:
                 return
@@ -318,6 +363,9 @@ class DeckAdvisorPanel:
             with ui.expansion("Filters: ownership, price, budget, editions", icon="filter_alt").classes(
                     "w-full text-sm").props("dense"):
                 self.render_filters()
+            with ui.expansion("Historical card pool", icon="history").classes("w-full text-sm oy-advisor-history") \
+                    .props("dense"):
+                history_filter_controls(self.history, self._history_changed)
             with ui.expansion("Scoring weights", icon="tune").classes("w-full text-sm").props("dense"):
                 ui.label("How strongly each criterion influences the ranking (1.0 = default; the mode applies on "
                          "top). Ownership and price never affect synergy scores.").classes("text-xs oy-text-muted")
@@ -336,7 +384,7 @@ class DeckAdvisorPanel:
             ui.select(OWNERSHIP_CHOICES, value=f.ownership, label="Ownership",
                       on_change=lambda e: self._set_filter("ownership", e.value)).props(
                 "dense options-dense outlined dark").classes("w-56 oy-advisor-ownership")
-            cols = {"": "Deck Builder reference collection"}
+            cols = {"": "Deck Builder reference collection", "__all__": "All collections"}
             try:
                 for c in persistence.list_collections():
                     cols[c] = c.replace(".json", "")
@@ -380,6 +428,11 @@ class DeckAdvisorPanel:
             pass
         return sorted(names)
 
+    def _history_changed(self) -> None:
+        self._rule_cache = None
+        config_manager.set_values({"advisor_history": self.history.as_dict()})
+        self.schedule(0.3, force=True)
+
     def _set_mode(self, mode: str) -> None:
         self.mode = mode
         self.schedule(0.05, force=True)
@@ -422,6 +475,14 @@ class DeckAdvisorPanel:
             if self.result:
                 ui.label(f"· {self.result['scored']} scored of {self.result['candidates']} candidates · "
                          f"{self.result.get('elapsed_ms')} ms").classes("oy-advisor-timing")
+            ui.label(f"· Collection revision {index_sync.inventory.revision}").classes("oy-advisor-revision")
+            rule = self.rule()
+            if rule is not None:
+                ui.badge(rule.description, color="indigo").classes("oy-advisor-history-badge")
+                for err in rule.errors:
+                    ui.label(err).classes("text-amber-300")
+            if self.sync_note:
+                ui.label(self.sync_note).classes("oy-text-green")
             ui.label("· Scores are heuristic (0–100), not measured win rates.").classes("oy-text-faint")
 
     @ui.refreshable

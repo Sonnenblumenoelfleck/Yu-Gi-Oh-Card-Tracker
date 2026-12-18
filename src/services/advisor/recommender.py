@@ -194,6 +194,7 @@ class Options:
     include_forbidden: bool = False
     excluded: Set[int] = field(default_factory=set)
     allowed: Optional[Set[int]] = None                             # card ids allowed by explicit filters
+    allowed_key: str = ""                                          # cache identity of ``allowed`` (e.g. history rule)
     category: str = ""                                             # filter by category key
     editions: Optional[Dict[int, Set[str]]] = None                 # card id -> set codes (for edition signal)
     edition_pool: Optional[Set[int]] = None                        # card ids printed in selected editions

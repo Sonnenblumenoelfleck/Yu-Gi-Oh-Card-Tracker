@@ -12,6 +12,7 @@ from typing import Any, Callable, Iterator, List, Optional, Tuple
 from src.core.models import Collection, Deck
 from src.core.audit import audit
 from src.core import audit_snapshots
+from src.core import change_feed
 from src.core.file_locks import deck_files_under, lock_for, locks_for
 from src.core.save_merge import SaveConflictError, merge_collection_snapshots, merge_deck_sections  # noqa: F401
 
@@ -246,6 +247,7 @@ class PersistenceManager:
             collection._base_snapshot = after
             collection._base_path = self._path_key(filepath)
             audit_snapshots.record_collection_change(filename, before, after)
+        change_feed.notify("collection", filename)
 
     @staticmethod
     def _merge_into_collection(collection: Collection, base: dict, theirs: dict, filename: str,
@@ -302,6 +304,7 @@ class PersistenceManager:
             os.remove(filepath)
             self._remember_collection_snapshot(filepath, None)
             audit_snapshots.record_collection_change(filename, before, None)
+        change_feed.notify("collection", filename)
 
     def rename_collection(self, old_filename: str, new_filename: str, new_name: Optional[str] = None) -> Collection:
         """Rename a collection file (and optionally its display name) as one locked step.
@@ -365,6 +368,7 @@ class PersistenceManager:
                 if old_filename != new_filename:
                     audit.record("collection", old_filename, "rename", before=before, after=after, summary=summary,
                                  metadata={"renamed_to": new_filename})
+        change_feed.notify("collection", new_filename)
         return collection
 
     @staticmethod
@@ -777,6 +781,7 @@ class PersistenceManager:
             audit_snapshots.record_deck_save(
                 audit_snapshots.deck_entity_id(clean_group, filename), before, after
             )
+        change_feed.notify("deck", f"{group}/{filename}")
         return deck
 
     def save_deck_content(self, content: str, filename: str, group: str = 'main'):
@@ -795,6 +800,7 @@ class PersistenceManager:
             audit_snapshots.record_deck_save(
                 audit_snapshots.deck_entity_id(clean_group, filename), before, after, action="import"
             )
+        change_feed.notify("deck", f"{group}/{filename}")
 
     def delete_deck(self, filename: str, group: str = 'main'):
         """Deletes a deck file in a specific group."""

@@ -247,15 +247,14 @@ class AdvisorService:
         key = json.dumps([self._index_fp, self.deck_key(main, extra, side), opts.mode, sorted(opts.weights.items()),
                           ban_sig, opts.genesys,
                           opts.include_forbidden, sorted(opts.excluded), sorted(opts.seed_archetypes),
-                          bool(opts.cooccurrence), sorted(opts.edition_pool or [])[:50]])
+                          bool(opts.cooccurrence), sorted(opts.edition_pool or [])[:50], opts.allowed_key])
         t0 = time.perf_counter()
         cached = self._cache.get(key)
         if cached is None:
             async with self._semaphore():
                 cached = self._cache.get(key)
                 if cached is None:
-                    base = Options(**{**opts.__dict__, "limit": SCORE_POOL, "placement": "all", "category": "",
-                                      "allowed": None})
+                    base = Options(**{**opts.__dict__, "limit": SCORE_POOL, "placement": "all", "category": ""})
                     rec = self._rec
                     cached = await asyncio.to_thread(rec.recommend, list(main), list(extra), list(side), base)
                     cached["computed_ms"] = round((time.perf_counter() - t0) * 1000, 1)
