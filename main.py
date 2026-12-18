@@ -16,6 +16,8 @@ from src.ui.dashboard import dashboard_page
 from src.ui.collection import collection_page
 from src.ui.deck_builder import deck_builder_page
 from src.ui.playtest import playtest_page
+from src.ui.duel_page import duel_page, mode_tabs
+from src.ui.duel_routes import register_duel_routes
 from src.ui.import_tools import import_tools_page
 from src.ui.browse_sets import browse_sets_page
 from src.ui.bulk_add import bulk_add_page
@@ -35,6 +37,7 @@ from src.services import data_services
 data_services.install()
 
 app.include_router(api_router)
+register_duel_routes()
 app.add_middleware(AuthenticationMiddleware)
 install_global_styles()
 
@@ -78,12 +81,22 @@ def decks():
 
 @ui.page('/playtest')
 def playtest(request: Request):
+    mode = request.query_params.get('mode', 'manual')
+    if mode != 'manual':
+        # Engine-enforced modes (automated, solo practice, AI, multiplayer, history)
+        q = request.query_params
+        create_layout(lambda: duel_page(mode, q.get('p1'), q.get('p1_group'), q.get('p2'), q.get('p2_group'),
+                                        q.get('format'), q.get('seed')))
+        return
     create_layout(
-        lambda: playtest_page(
-            initial_p1=request.query_params.get('p1'),
-            initial_p1_group=request.query_params.get('p1_group'),
-            initial_p2=request.query_params.get('p2'),
-            initial_p2_group=request.query_params.get('p2_group'),
+        lambda: (
+            mode_tabs('manual'),
+            playtest_page(
+                initial_p1=request.query_params.get('p1'),
+                initial_p1_group=request.query_params.get('p1_group'),
+                initial_p2=request.query_params.get('p2'),
+                initial_p2_group=request.query_params.get('p2_group'),
+            ),
         )
     )
 

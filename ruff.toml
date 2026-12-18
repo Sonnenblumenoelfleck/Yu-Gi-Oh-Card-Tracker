@@ -16,3 +16,5 @@ select = ["E9", "F63", "F7", "F82", "F811"]
 # Pre-existing upstream duplicate helper definition (behaviour relies on the later one).
 "src/ui/deck_builder.py" = ["F811"]
 "tests/*" = ["F811"]
+# Embedded JavaScript/CSS assets (long string lines are part of the browser code).
+"src/ui/components/duel_board_adapter.py" = ["E501"]

@@ -2670,6 +2670,15 @@ class DeckBuilderPage:
         await self.flush_pending_save()
         self.open_in_playtest()
 
+    async def _open_in_duel_async(self):
+        """Start an engine-enforced duel (solo practice) with the current deck."""
+        await self.flush_pending_save()
+        url = build_playtest_navigation_url(
+            self.state.get('current_deck_name'),
+            self.state.get('current_deck_group', 'main'),
+        )
+        ui.navigate.to(url + ('&' if '?' in url else '?') + 'mode=solo')
+
     @ui.refreshable
     def render_right_subnav(self):
         """Persistent right-pane sub-navigation (Deck Zones | Test Hand | Storage Pull-List)."""
@@ -2698,6 +2707,13 @@ class DeckBuilderPage:
                         on_click=self._open_in_playtest_async,
                     ).props('dense outline no-caps color=secondary').tooltip(
                         'Open current deck as Player 1 on the 2-Deck Playtest Board'
+                    )
+                    ui.button(
+                        'Duel',
+                        icon='gavel',
+                        on_click=self._open_in_duel_async,
+                    ).props('dense outline no-caps color=secondary').tooltip(
+                        'Test this deck in an engine-enforced duel (rules and card effects automated)'
                     )
 
                 with ui.row().classes('items-center gap-2 text-xs flex-wrap'):

@@ -9,7 +9,9 @@ from src.services.auth_service import AUTH_REVISION_KEY, AUTH_SESSION_KEY, auth_
 
 
 PUBLIC_PATHS = {'/login', '/login/callback', '/_nicegui_ws'}
-PUBLIC_PREFIXES = ('/_nicegui/', '/.well-known/')
+PUBLIC_PREFIXES = ('/_nicegui/', '/.well-known/',
+                   # Duel guests: invitation page, room-token-scoped card images, AGPL source offer.
+                   '/duel/join/', '/duel/img/', '/duel/licenses')
 
 
 def is_public_path(path: str) -> bool:

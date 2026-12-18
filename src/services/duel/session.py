@@ -42,6 +42,7 @@ class Seat:
     disconnected_at: Optional[float] = None
     time_left: Optional[float] = None
     ai: Any = None
+    auto_pass: bool = False   # automatically pass chain windows in which nothing can be activated
 
     def public(self) -> Dict[str, Any]:
         return {"index": self.index, "kind": self.kind, "name": self.name, "deck_name": self.deck_name,
@@ -191,7 +192,7 @@ class DuelSession:
         if not self.prompt or self.status != "active":
             return
         seat = self.seats[self.seat_of_engine_player(self.prompt["player"])]
-        if seat.ai is None:
+        if seat.ai is None and not self._auto_pass_applies(seat, self.prompt):
             return
         if self._ai_task and not self._ai_task.done():
             return
@@ -203,11 +204,17 @@ class DuelSession:
         await asyncio.sleep(0.02)
         guard = 0
         while self.status == "active" and self.prompt and guard < 5000:
-            seat = self.seats[self.seat_of_engine_player(self.prompt["player"])]
-            if seat.ai is None:
-                return
             guard += 1
+            seat = self.seats[self.seat_of_engine_player(self.prompt["player"])]
             prompt = self.prompt
+            if seat.ai is None:
+                if not self._auto_pass_applies(seat, prompt):
+                    return
+                try:
+                    await self.submit(seat.index, prompt["seq"], {"pass": True}, _internal=True)
+                except SessionError:
+                    return
+                continue
             try:
                 choice = seat.ai.decide(prompt, self.view(seat.index))
             except Exception:
@@ -231,6 +238,11 @@ class DuelSession:
                     return
             if guard % 20 == 0:
                 await asyncio.sleep(0)
+
+    @staticmethod
+    def _auto_pass_applies(seat: Seat, prompt: Dict[str, Any]) -> bool:
+        return bool(seat.auto_pass and prompt.get("type") == "select_chain" and not prompt.get("chains")
+                    and not prompt.get("forced"))
 
     async def submit(self, seat_index: int, seq: int, choice: Dict[str, Any], _internal: bool = False) -> None:
         """Answer the pending prompt for ``seat_index``. Raises SessionError when not allowed."""
