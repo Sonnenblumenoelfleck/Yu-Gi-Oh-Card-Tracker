@@ -9,7 +9,10 @@ the project owner. It is not legal advice.*
 |---|---|---|---|
 | OpenYuGi (upstream code, collection, pricing, UI, `src/services/duel/`, duel UI) | `src/`, `main.py`, … | MIT (upstream `LICENSE`, unchanged) | yes |
 | OpenYuGi duel service (engine host, protocol, resources) | `duel_service/` | **AGPL-3.0-or-later** (`duel_service/LICENSE`) | yes |
-| Tests that import `duel_service` | `tests/duel_*.py`, `tests/test_duel_{engine_cards,protocol,sessions,resources}.py` | AGPL-3.0-or-later (SPDX header) | yes |
+| Tests that import `duel_service` | `tests/duel_*.py`, `tests/test_duel_{engine_cards,protocol,sessions,resources}.py`, `tests/test_advisor_duel_facts.py` | AGPL-3.0-or-later (SPDX header) | yes |
+| Deck Advisor (index, scoring, UI) | `src/services/advisor/`, `src/ui/components/deck_advisor_*.py` | MIT | yes |
+| Deck Advisor engine helpers: static card facts, opening-hand measurement | `duel_service/card_facts.py`, `duel_service/analysis.py` | AGPL-3.0-or-later | yes |
+| Generated advisor data (index, card facts) | `data/advisor/` | derived locally; not redistributed | **no** |
 | ygopro-core / ocgcore (edo9300) | built into `data/duel/bundles/<id>/lib/`; exact source kept in `…/src/ygopro-core/` | AGPL-3.0-or-later (contains MIT code from Fluorohydride/ygopro-core) | **no**, downloaded and built at install time |
 | Lua 5.4 (engine submodule) | inside the engine build | MIT | no |
 | Project Ignis CardScripts | `data/duel/bundles/<id>/scripts/` | AGPL-3.0-or-later | no |
@@ -32,6 +35,23 @@ The pinned commits are listed in `duel_service/resources.py` (`PINNED`) and reco
   data files (JSON state and manifests, SQLite card databases).
 * Engine, scripts and databases are obtained by a reproducible installation procedure from their
   public upstream repositories; nothing from them is committed here.
+
+### Deck Advisor and the duel resources
+
+The Deck Advisor uses the installed duel resources as optional evidence. It does this without
+crossing the boundary above:
+
+* `python -m duel_service.card_facts` (AGPL, separate process) scans CardScripts as text for declared
+  metadata (`listed_names`, `listed_series`, named materials, `SetCategory` constants) and reads
+  BabelCDB setcodes. It writes factual data (card codes, setcodes, category names) to
+  `data/advisor/card_facts.json`. No Lua is executed or copied.
+* The MIT advisor reads that JSON file like any other data file. It never imports `duel_service`.
+  It works without the file (text analysis of OpenYuGi's own card database only).
+* Engine-measured opening hands use the duel worker's `opening_hands` operation over the documented
+  protocol.
+* The generated facts and index stay local and are never committed or redistributed. If
+  script-derived facts were regarded as covered by the AGPL, a deployment that includes them already
+  offers the corresponding source under the AGPL through `/duel/licenses`.
 
 ## What this does and does not settle
 

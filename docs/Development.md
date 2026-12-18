@@ -46,7 +46,29 @@ The real-engine suites are skipped when no bundle is installed. The browser end-
 * iPhone emulation;
 * unchanged collection and deck files.
 
-Result: 36/36 checks.
+Result: 36/36 checks (37/37 after the upstream board rebuild, with an extra check that scripted clicks on
+hidden sandbox buttons have no effect).
+
+### Deck Advisor tests
+
+```bash
+python -m pytest tests/test_advisor_parser.py tests/test_advisor_engine.py -q      # fictional card pool
+OPENYUGI_ADVISOR_TEST_DATA=/path/to/data python -m pytest tests/test_advisor_real.py -q   # real card DB
+python -m pytest tests/test_advisor_duel_facts.py -q                               # needs the duel bundle
+```
+
+| File | Covers |
+|---|---|
+| `test_advisor_parser.py` | archetype vs card name, condition/cost/effect, directional costs vs triggers, restrictions (scope, duration), materials, pronoun targets, hand traps, stat predicates |
+| `test_advisor_engine.py` | index build, engine setcodes, alternate passwords, mentions, predicate matching, explanations, cross-archetype and Extra Deck recommendations, edition weighting, copy limits and banlist, negative synergy, floodgates, modes, empty/incomplete decks, deck analysis, ownership / price / budget / missing-price filters, cache, concurrency, exclusions, price-only updates and rebuild detection |
+| `test_advisor_real.py` | 11 representative decks on the real database (quality rules, cross-archetype, Extra Deck, German names, latency, index size) |
+| `test_advisor_duel_facts.py` | CardScripts/BabelCDB fact extraction, engine-measured opening hands |
+
+The Deck Advisor browser test (Playwright, port 8096) covers selecting a deck in a nested folder,
+opening the Deck Advisor, recommendations with German names and explanations, card preview, ownership
+/ price / mode filters, adding a card with live update, dismiss/restore, deck analysis and comparison,
+settings, the engine check, archetype seeding for an empty deck, iPhone emulation, and unchanged
+collections and decks (26/26).
 
 ## Lint
 
@@ -58,6 +80,9 @@ ruff check src/services/sources src/services/cardmarket src/services/card_databa
   --select E,F,W,B,SIM --ignore E501,SIM102,SIM105    # stricter check for the new modules
 ruff check duel_service src/services/duel src/ui/duel_page.py src/ui/duel_routes.py src/ui/components/duel_*.py \
   tests/test_duel_*.py tests/duel_*.py --select E,F,W,B,I --line-length 120   # duel modules
+ruff check src/services/advisor src/ui/components/deck_advisor_*.py src/ui/advisor_routes.py \
+  duel_service/card_facts.py duel_service/analysis.py tests/test_advisor_*.py tests/advisor_fixtures.py \
+  --select E,F,W,B,I --line-length 130                                         # Deck Advisor modules
 ```
 
 ## Running a test server without touching other services

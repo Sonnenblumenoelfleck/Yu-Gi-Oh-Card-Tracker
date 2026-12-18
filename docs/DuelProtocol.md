@@ -36,6 +36,7 @@ Reply: `{"id": <same>, "ok": true, ...}` or `{"id": <same>, "ok": false, "error"
 | `record` | – | `record`: replay record (config, raw responses, result, digest) |
 | `replay` | `record` | `result`, `applied`, `matches`, `pending`, `snapshot` |
 | `card_info` | `codes` (≤ 500) | `cards`: name, type, alias, text |
+| `opening_hands` | `deck` (`main` 20–60, `extra` ≤ 15), `seeds` (≤ 400 integers), optional `flags`, `hand` | `hands`: per seed `seed`, `hand`, `summonable`, `spsummonable`, `activatable`, `ssetable` (card codes legal at the first player's first Main Phase); `undetermined` (seeds that did not reach that decision). Only on a worker that hosts no duel. Used by the Deck Advisor. |
 | `ping` | – | `pong` |
 | `shutdown` | – | acknowledgement, then the worker exits |
 

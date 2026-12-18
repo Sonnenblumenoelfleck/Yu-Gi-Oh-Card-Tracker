@@ -350,3 +350,83 @@ the rollback above.
 Rolling back only the duel resources (e.g. after "Update to latest"):
 *Settings → Duel Engine → Roll back*, or
 `cd $APP && as_app $VENV/bin/python -m duel_service.resources rollback`.
+
+# Upgrade to the Deck Advisor (`feature/intelligent-deck-advisor`)
+
+This branch contains everything from `feature/automated-duel-engine`, the upstream changes up to
+`59a16cf` (rebuilt playtest board PR #567, Deck Manager UI PR #568) and the Deck Advisor
+([DeckAdvisor.md](DeckAdvisor.md)). The steps work from the duel engine branch, from the
+database/pricing branch and from an upstream checkout. They never touch untracked files (`data/`,
+`config.json`, your launcher).
+
+Requirements for 2 vCPU / 4 GB, as measured in a Debian 12 container with these limits:
+* No new system or Python packages (numpy is already a requirement).
+* Disk: about 1.5 MB in `data/advisor/` (index, engine facts, state, exclusions).
+* RAM: about 46 MB once the Deck Advisor is first used. The index build runs in a child process for
+  about 6–7 s, peaks at about 190 MB and exits.
+* Duel engine resources are optional for the advisor. With them, CardScripts/BabelCDB metadata are
+  used as additional evidence. If you come straight from the database/pricing branch or upstream,
+  also run steps 4 and 7 of the duel engine upgrade above.
+
+```bash
+APP=/opt/openyugi; VENV=$APP/.venv; SVC=openyugi.service; PORT=8080
+FORK=https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker.git
+BRANCH=feature/intelligent-deck-advisor
+BACKUP=/root/openyugi-backup-$(date +%Y%m%d-%H%M%S)
+as_app() { runuser -u openyugi -- "$@"; }
+
+# 1 check
+systemctl cat $SVC; as_app git -C $APP status --porcelain; as_app git -C $APP branch --show-current
+
+# 2 stop + backup
+systemctl stop $SVC && mkdir -p "$BACKUP"
+tar --exclude="./.venv" --exclude="./data/duel" -C "$APP" -czpf "$BACKUP/openyugi-app.tar.gz" .
+as_app git -C $APP rev-parse HEAD > "$BACKUP/git-head.txt"
+as_app git -C $APP branch --show-current > "$BACKUP/git-branch.txt"
+tar -tzf "$BACKUP/openyugi-app.tar.gz" >/dev/null && echo "archive OK"
+
+# 3 fork + branch (non-destructive)
+as_app git -C $APP remote add fork "$FORK" 2>/dev/null || as_app git -C $APP remote set-url fork "$FORK"
+as_app git -C $APP fetch fork "$BRANCH"
+as_app git -C $APP switch -c "$BRANCH" --track "fork/$BRANCH"
+as_app git -C $APP log --oneline -1
+
+# 4 Python dependencies (unchanged; keeps the venv consistent)
+as_app $VENV/bin/pip install -r $APP/requirements.txt
+
+# 5 optional: build the advisor index now (otherwise it is built automatically ~20 s after start)
+cd $APP && as_app $VENV/bin/python -m duel_service.card_facts --out data/advisor/card_facts.json   # only if the duel engine is installed
+cd $APP && as_app $VENV/bin/python -m src.services.advisor.builder --if-changed
+
+# 6 start and check
+systemctl start $SVC; sleep 15
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$PORT/login            # 200
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$PORT/decks            # 303 without login
+cat $APP/data/advisor/state.json                                                # cards, built, facts_bundle
+journalctl -u $SVC -n 80 --no-pager | grep -Ei "advisor|traceback"
+```
+
+Then in the browser:
+1. *Settings → Deck Advisor* shows the index (about 14,000 cards).
+2. *Deck Builder* → open a deck → *Deck Advisor*.
+
+### Rollback of the Deck Advisor branch
+
+```bash
+systemctl stop $SVC
+OLD=$(cat "$BACKUP/git-head.txt"); OLDBRANCH=$(cat "$BACKUP/git-branch.txt")
+if [ -n "$OLDBRANCH" ]; then as_app git -C $APP switch "$OLDBRANCH"; else as_app git -C $APP switch --detach "$OLD"; fi
+as_app git -C $APP log --oneline -1          # must equal $OLD
+systemctl start $SVC; sleep 15
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$PORT/login
+# optional cleanup (older versions ignore it): rm -rf $APP/data/advisor
+```
+
+The advisor only writes `data/advisor/` and, when you press add/replace buttons, the deck you are
+editing (exactly as manual Deck Builder edits do). Collections, prices and settings other than the
+`advisor_*` keys in `config.json` are not touched, so no data restore is needed. The `advisor_*`
+config keys are ignored by older versions.
+
+To switch the advisor off without a rollback, turn off *Settings → Deck Advisor → Enable Deck
+Advisor*, or set the environment variable `OPENYUGI_ADVISOR=0` in the service. To stop only the
+background index maintenance, set `OPENYUGI_ADVISOR_AUTOBUILD=0`.

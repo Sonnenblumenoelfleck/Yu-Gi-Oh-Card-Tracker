@@ -36,6 +36,15 @@ It is built for both **players** and **collectors**. Player-oriented views conso
 > original manual sandbox stays available. See [Automated duels](docs/DuelEngine.md)
 > and [Duel engine licensing](docs/DuelEngine-Licensing.md).
 >
+> 🧠 **Deck Advisor** (branch `feature/intelligent-deck-advisor`): a new Deck Builder
+> tab recommends cards from concrete relationships in your deck – what searches,
+> Special Summons, mills or triggers what, Summoning materials, archetype support
+> and the deck's missing interaction – with explanations naming your exact cards,
+> conflict warnings (Summon locks, floodgates), ownership and known Cardmarket
+> prices, a deck analysis with before/after comparisons and an optional
+> engine-measured opening-hand check. Runs locally (no external AI service or GPU).
+> See [Deck Advisor](docs/DeckAdvisor.md).
+>
 > Details: [Multi-source data](docs/MultiSourceData.md) ·
 > [Cardmarket pricing](docs/CardmarketPricing.md) ·
 > [Proxmox/Linux deployment & migration](docs/Deployment-Proxmox.md) ·

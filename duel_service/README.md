@@ -28,7 +28,11 @@ python -m duel_service.resources install          # pinned, tested versions
 python -m duel_service.resources install --latest # newest upstream, validated before activation
 python -m duel_service.resources status | verify | rollback | prune | coverage
 python -m duel_service.worker --bundle data/duel/bundles/<id>
+python -m duel_service.card_facts --out data/advisor/card_facts.json [--if-bundle-changed]
 ```
+
+`card_facts` writes static card facts for the Deck Advisor (setcodes, CardScripts `listed_names` /
+`listed_series`, named materials, declared categories). It scans scripts as text and never runs them.
 
 Build requirements: `git` and a C++17 compiler (`apt install git g++ python3-venv`). A system `meson` >= 1.3 and
 `ninja` are used when present; otherwise (Debian 12 ships meson 1.0.1, which ygopro-core's build rejects) the

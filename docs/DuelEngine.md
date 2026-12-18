@@ -38,10 +38,17 @@ Changes to shared upstream files are deliberately small:
 * `deck_builder.py`: the Duel button.
 * `settings.py`: the Duel Engine section.
 
-Open upstream PR #567 (a rebuilt manual board) keeps the DOM hooks the adapter relies on:
-`#oy-playtest-root`, `#oy-playtest-board-mount`, `OpenYuGiPlaytest.render`, `data-card-id`,
-`data-drop-*`, `data-act`, `.oy-vp-slot` and `.oy-vp-card`. Two cosmetic CSS selectors and the payload
-builder would need adapting when it is merged. It was not merged because it is unreviewed.
+Upstream PR #567 (the board rebuilt as a simulator-style table) was merged upstream and into the
+`feature/intelligent-deck-advisor` branch. It kept the DOM hooks the adapter relies on
+(`#oy-playtest-root`, `#oy-playtest-board-mount`, `OpenYuGiPlaytest.render`, `data-card-id`,
+`data-drop-*`, `data-act`, `.oy-vp-slot`, `.oy-vp-card`). The adaptation:
+* the payload now also provides `phase_labels`, `phase_names`, card `kind`, `is_pendulum`, `typeline`
+  and `img_large`;
+* in engine mode the new LP rows, phase buttons, controls panel and context menu are hidden;
+* input, change and keydown events inside the board are blocked.
+
+The duel browser test (now 37 checks, including scripted clicks on the hidden sandbox buttons) passes
+on the rebuilt board.
 
 ## Architecture
 
