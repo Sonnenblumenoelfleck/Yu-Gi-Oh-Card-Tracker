@@ -390,3 +390,13 @@ def test_position_change_next_turn(scen):
     s.auto()
     elf = [c for c in s.snap()["players"][0]["mzone"] if c][0]
     assert elf["pos"] & K.POS_DEFENSE
+
+
+def test_negative_life_points_are_reported_signed(scen):
+    s = scen(field0=[BEWD], first_turn_attack=True, lp=1000)
+    s.idle("battle")
+    s.auto()
+    s.battle("attack", BEWD)
+    s.auto()
+    assert s.runner.result["winner"] == 0
+    assert s.lp(1) == 1000 - 3000

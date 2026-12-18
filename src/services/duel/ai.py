@@ -77,6 +77,30 @@ def solve_sum(must: List[int], params: List[int], acc: int, exact: bool, min_cou
     return chosen if sum_ok(must + [params[j] for j in chosen], acc, False) else None
 
 
+def leave_idle(prompt: Dict[str, Any]) -> Dict[str, Any]:
+    """Advance from an idle prompt: end the turn, else enter battle, else the first legal action."""
+    if prompt["can_end"]:
+        return {"action": "end"}
+    if prompt["can_battle"]:
+        return {"action": "battle"}
+    for key, action in (("activatable", "activate"), ("summonable", "summon"), ("spsummonable", "spsummon"),
+                        ("msetable", "mset"), ("ssetable", "sset"), ("repositionable", "repos")):
+        if prompt[key]:
+            return {"action": action, "index": 0}
+    return {"action": "end"}
+
+
+def leave_battle(prompt: Dict[str, Any]) -> Dict[str, Any]:
+    """Advance from a battle prompt: end, else Main Phase 2, else the forced attack/activation."""
+    if prompt["can_end"]:
+        return {"action": "end"}
+    if prompt["can_main2"]:
+        return {"action": "main2"}
+    if prompt["attackable"]:
+        return {"action": "attack", "index": 0}
+    return {"action": "activate", "index": 0}
+
+
 def generic_choice(prompt: Dict[str, Any], prefer_minimal: bool = True,
                    rng: Optional[random.Random] = None) -> Dict[str, Any]:
     """A always-legal answer for non-strategic prompts."""
@@ -135,9 +159,9 @@ def generic_choice(prompt: Dict[str, Any], prefer_minimal: bool = True,
     if t == "rps":
         return {"value": rng.choice((1, 2, 3))}
     if t == "idle":
-        return {"action": "end"} if prompt["can_end"] else {"action": "battle"}
+        return leave_idle(prompt)
     if t == "battle":
-        return {"action": "end"} if prompt["can_end"] else {"action": "main2"}
+        return leave_battle(prompt)
     raise ValueError(f"no generic answer for {t}")
 
 
@@ -151,9 +175,9 @@ class PassiveOpponent:
     def decide(self, prompt: Dict[str, Any], view: Dict[str, Any]) -> Dict[str, Any]:
         t = prompt["type"]
         if t == "idle":
-            return {"action": "end"} if prompt["can_end"] else {"action": "battle"}
+            return leave_idle(prompt)
         if t == "battle":
-            return {"action": "end"} if prompt["can_end"] else {"action": "main2"}
+            return leave_battle(prompt)
         if t == "select_position":
             for pos in (POS_FACEUP_DEFENSE, POS_FACEDOWN_DEFENSE, POS_FACEUP_ATTACK, POS_FACEDOWN_ATTACK):
                 if prompt["positions"] & pos:
@@ -203,7 +227,7 @@ class BasicAI:
         opp = players[1 - me] if len(players) == 2 else {}
         if t == "idle":
             if self.actions > self.MAX_ACTIONS_PER_TURN:
-                return {"action": "end"} if prompt["can_end"] else {"action": "battle"}
+                return leave_idle(prompt)
             for i, c in sorted(enumerate(prompt["spsummonable"]), key=lambda x: -self._atk(x[1]["code"])):
                 if self._once(("sp", c["code"], c["loc"], c["seq"])):
                     return {"action": "spsummon", "index": i}
@@ -221,7 +245,7 @@ class BasicAI:
                 return {"action": "mset", "index": 0}
             if prompt["can_battle"] and self._once(("bp", self.turn)):
                 return {"action": "battle"}
-            return {"action": "end"} if prompt["can_end"] else {"action": "battle"}
+            return leave_idle(prompt)
         if t == "battle":
             opp_monsters = [c for c in (opp.get("mzone") or []) if c]
             for i, c in sorted(enumerate(prompt["attackable"]), key=lambda x: -self._atk(x[1]["code"])):
@@ -235,7 +259,7 @@ class BasicAI:
                             (m.get("atk", 0) < atk if m.get("pos", 1) & 1 else m.get("def", 0) < atk)]
                 if beatable and self._once(key):
                     return {"action": "attack", "index": i}
-            return {"action": "main2"} if prompt["can_main2"] else {"action": "end"}
+            return {"action": "main2"} if prompt["can_main2"] else leave_battle(prompt)
         if t == "select_chain":
             if prompt["forced"]:
                 return {"index": 0}

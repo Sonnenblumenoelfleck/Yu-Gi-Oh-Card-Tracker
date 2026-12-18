@@ -194,3 +194,26 @@ def test_worker_jsonl_protocol_and_bad_requests():
     finally:
         if proc.poll() is None:
             proc.kill()
+
+
+@requires_engine
+def test_decks_are_shuffled_deterministically_from_the_seed():
+    eng = shared_engine()
+    deck = list(range(0, 40))
+    from duel_service.duel import shuffle_deck
+    assert shuffle_deck(deck, [1, 2, 3, 4], 0) == shuffle_deck(deck, [1, 2, 3, 4], 0)
+    assert shuffle_deck(deck, [1, 2, 3, 4], 0) != shuffle_deck(deck, [1, 2, 3, 5], 0)
+    assert sorted(shuffle_deck(deck, [9, 9, 9, 9], 1)) == deck
+    main = [BEWD] * 20 + [ELF] * 20   # sorted input: unshuffled hands would always be 5x Mystical Elf
+
+    def hand(seed):
+        r = DuelRunner(eng["lib"], eng["cards"], eng["scripts"],
+                       {"seed": seed, "flags": K.DUEL_MODE_MR5, "decks": [{"main": main, "extra": []}] * 2})
+        try:
+            r.advance()
+            return [c["code"] for c in r.snapshot()["players"][0]["hand"]]
+        finally:
+            r.close()
+    hands = [tuple(hand([s, 2, 3, 4])) for s in range(1, 9)]
+    assert len(set(hands)) > 1
+    assert hand([5, 2, 3, 4]) == list(hands[4])

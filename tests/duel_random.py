@@ -18,15 +18,19 @@ def random_choice(p: Dict[str, Any], rng: random.Random, actions_this_turn: int)
         if opts and rng.random() < 0.85:
             a, i = rng.choice(opts)
             return {"action": a, "index": i}
-        return {"action": "battle"} if p["can_battle"] and rng.random() < 0.7 else (
-            {"action": "end"} if p["can_end"] else {"action": "battle"})
+        if p["can_battle"] and rng.random() < 0.7:
+            return {"action": "battle"}
+        from src.services.duel.ai import leave_idle
+        return leave_idle(p)
     if t == "battle":
         if p["attackable"] and actions_this_turn < 12 and rng.random() < 0.85:
             return {"action": "attack", "index": rng.randrange(len(p["attackable"]))}
         if p["activatable"] and rng.random() < 0.3:
             return {"action": "activate", "index": rng.randrange(len(p["activatable"]))}
-        return {"action": "main2"} if p["can_main2"] and rng.random() < 0.5 else (
-            {"action": "end"} if p["can_end"] else {"action": "main2"})
+        if p["can_main2"] and rng.random() < 0.5:
+            return {"action": "main2"}
+        from src.services.duel.ai import leave_battle
+        return leave_battle(p)
     if t in ("effect_yn", "yes_no"):
         return {"yes": rng.random() < 0.8}
     if t == "option":

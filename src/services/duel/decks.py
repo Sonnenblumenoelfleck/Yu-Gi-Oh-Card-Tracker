@@ -150,6 +150,11 @@ def validate_deck(deck: DeckList, fmt: DuelFormat, index: EngineCardIndex, resol
         errors.append(f"{len(unplayable)} card(s) have no engine script yet: "
                       + ", ".join(sorted({u['name'] or str(u['card_id']) for u in unplayable})[:10]))
 
+    if fmt.forbidden_types:
+        for code in set(main_codes + extra_codes + side_codes):
+            c = index.get(code)
+            if c and c.type & fmt.forbidden_types:
+                errors.append(f"{c.name} is not allowed under this format's Master Rule")
     for code in main_codes:
         c = index.get(code)
         if c and c.is_extra:

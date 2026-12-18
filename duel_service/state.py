@@ -100,7 +100,7 @@ def parse_field(buf: bytes) -> Dict[str, Any]:
     options = r.u32()
     players = []
     for _ in range(2):
-        lp = r.u32()
+        lp = r.i32()  # LP is a signed int in the core and can drop below 0
         mz, sz = [], []
         for _ in range(7):
             if r.u8():

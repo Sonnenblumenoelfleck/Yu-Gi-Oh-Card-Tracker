@@ -19,6 +19,33 @@ MAIN_DECK_LIMITS = (0, 200)   # engine-level sanity limits; format rules are val
 EXTRA_DECK_LIMIT = 100
 
 
+def _splitmix64(state: int):
+    while True:
+        state = (state + 0x9E3779B97F4A7C15) & 0xFFFFFFFFFFFFFFFF
+        z = state
+        z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & 0xFFFFFFFFFFFFFFFF
+        z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & 0xFFFFFFFFFFFFFFFF
+        yield z ^ (z >> 31)
+
+
+def shuffle_deck(cards: Sequence[int], seed: Sequence[int], team: int) -> List[int]:
+    """Deterministic Fisher-Yates shuffle (independent of Python's random module).
+
+    The engine does not shuffle the initial decks itself; hosts must do it. Deriving the
+    order from the duel seed keeps replays reproducible.
+    """
+    mixed = 0
+    for i, v in enumerate(list(seed) + [team + 1]):
+        mixed ^= (int(v) * (0x100000001B3 + 2 * i)) & 0xFFFFFFFFFFFFFFFF
+        mixed = (mixed * 0x9E3779B97F4A7C15 + i) & 0xFFFFFFFFFFFFFFFF
+    gen = _splitmix64(mixed)
+    out = list(cards)
+    for i in range(len(out) - 1, 0, -1):
+        j = next(gen) % (i + 1)
+        out[i], out[j] = out[j], out[i]
+    return out
+
+
 class DuelError(RuntimeError):
     def __init__(self, code: str, message: str, **extra: Any):
         super().__init__(message)
@@ -74,8 +101,12 @@ class DuelRunner:
                                      lp=(lp, lp), hand=(hand, hand), draw=(draw, draw))
         except EngineError as exc:
             raise DuelError("engine_init", str(exc)) from exc
+        pseudo = bool(int(config.get("flags", K.DUEL_MODE_MR5)) & K.DUEL_PSEUDO_SHUFFLE)
         for team, deck in enumerate(decks):
-            for code in deck.get("main", []):
+            main = list(deck.get("main", []))
+            if not pseudo:
+                main = shuffle_deck(main, seed, team)
+            for code in main:
                 self.native.new_card(team, code, K.LOCATION_DECK)
             for code in deck.get("extra", []):
                 self.native.new_card(team, code, K.LOCATION_EXTRA)
@@ -234,9 +265,21 @@ class DuelRunner:
             ch["desc_text"] = self.describe(ch["desc"])
         return snap
 
+    def state_digest(self) -> str:
+        """Digest of the public+private board state (used to verify deterministic replays)."""
+        snap = self.snapshot()
+        parts = [snap["turn"], snap["turn_player"], snap["phase"]]
+        for p in snap["players"]:
+            parts.append(p["lp"])
+            parts.append(p["deck_count"])
+            for key in ("hand", "mzone", "szone", "grave", "removed", "extra"):
+                parts.append([(c["code"], c.get("pos"), c.get("atk")) if c else None for c in p[key]])
+        return hashlib.sha256(repr(parts).encode()).hexdigest()
+
     def replay_record(self) -> Dict[str, Any]:
         cfg = {k: v for k, v in self.config.items() if k != "meta"}
-        record = {"config": cfg, "responses": list(self.responses), "result": self.result}
+        record = {"config": cfg, "responses": list(self.responses), "result": self.result,
+                  "final_state": self.state_digest(), "turns": self.turn}
         digest = hashlib.sha256(repr(sorted(cfg.items())).encode() + "".join(self.responses).encode())
         record["digest"] = digest.hexdigest()
         return record
@@ -261,9 +304,11 @@ def replay(lib, cards: CardDatabase, scripts: ScriptStore, record: Dict[str, Any
             if any(e["type"] == "rejected" for e in events):
                 raise DuelError("replay_diverged", f"engine rejected recorded response {applied}")
             applied += 1
+        final = runner.state_digest()
         matches = (runner.result or {}).get("winner") == (record.get("result") or {}).get("winner") and \
-            (runner.result or {}).get("turns") == (record.get("result") or {}).get("turns")
-        return {"result": runner.result, "applied": applied, "matches": matches,
+            (final == record["final_state"] if record.get("final_state") else True)
+        return {"result": runner.result, "applied": applied, "matches": matches, "final_state": final,
+                "turns": runner.turn,
                 "pending": runner.prompt is not None, "snapshot": runner.snapshot()}
     finally:
         runner.close()
