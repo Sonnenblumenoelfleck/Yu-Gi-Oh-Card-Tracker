@@ -213,8 +213,14 @@ def engine_metrics(hands: List[Dict[str, Any]], starters: Iterable[int]) -> Dict
         return {"hands": 0}
     any_play = starter_play = only_set = 0
     plays = []
+    drawn: Dict[int, int] = {}
+    usable: Dict[int, int] = {}
     for h in hands:
         legal = set(h["activatable"]) | set(h["spsummonable"]) | set(h["summonable"])
+        for c in set(h["hand"]):
+            drawn[c] = drawn.get(c, 0) + 1
+            if c in legal or c in set(h.get("ssetable") or []):
+                usable[c] = usable.get(c, 0) + 1
         if legal:
             any_play += 1
         else:
@@ -222,6 +228,8 @@ def engine_metrics(hands: List[Dict[str, Any]], starters: Iterable[int]) -> Dict
         if legal & starters:
             starter_play += 1
         plays.append(len(legal))
+    never = sorted(c for c, k in drawn.items() if k >= 3 and usable.get(c, 0) == 0)
     return {"hands": n, "any_legal_play": round(any_play * 100 / n, 1),
             "starter_legal_play": round(starter_play * 100 / n, 1),
-            "no_legal_play": round(only_set * 100 / n, 1), "avg_legal_cards": round(float(np.mean(plays)), 2)}
+            "no_legal_play": round(only_set * 100 / n, 1), "avg_legal_cards": round(float(np.mean(plays)), 2),
+            "never_playable": never}

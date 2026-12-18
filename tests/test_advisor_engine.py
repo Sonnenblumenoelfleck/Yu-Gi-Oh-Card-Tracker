@@ -192,7 +192,7 @@ def test_engine_metrics_summary():
     m = engine_metrics([{"hand": [1], "summonable": [1], "spsummonable": [], "activatable": [], "ssetable": []},
                         {"hand": [2], "summonable": [], "spsummonable": [], "activatable": [], "ssetable": [2]}], {1})
     assert m == {"hands": 2, "any_legal_play": 50.0, "starter_legal_play": 50.0, "no_legal_play": 50.0,
-                 "avg_legal_cards": 0.5}
+                 "avg_legal_cards": 0.5, "never_playable": []}
 
 
 # ------------------------------------------------------------------ builder invalidation / service
