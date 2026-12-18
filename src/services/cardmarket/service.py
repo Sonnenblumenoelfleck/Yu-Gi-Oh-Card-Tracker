@@ -205,10 +205,58 @@ class CardmarketPricing:
                     "source": "user",
                     "verified_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
                 }
+            self._backup_overrides()
             atomic_write_json(self.overrides_path, overrides, indent=2)
             self._mapping_signature = None  # force re-application on next load
         self.ensure_loaded()
         return key
+
+    OVERRIDE_BACKUPS_TO_KEEP = 20
+
+    def override_backup_dir(self) -> str:
+        return os.path.join(self.data_dir, "backups", "cardmarket_overrides")
+
+    def _backup_overrides(self) -> Optional[str]:
+        """Keep a copy of the manual mappings before every change (newest 20)."""
+        import shutil
+
+        if not os.path.exists(self.overrides_path):
+            return None
+        directory = self.override_backup_dir()
+        os.makedirs(directory, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        target = os.path.join(directory, f"cardmarket_overrides.{stamp}.json")
+        shutil.copy2(self.overrides_path, target)
+        backups = sorted(f for f in os.listdir(directory) if f.endswith(".json"))
+        for old in backups[:-self.OVERRIDE_BACKUPS_TO_KEEP]:
+            try:
+                os.remove(os.path.join(directory, old))
+            except OSError:
+                pass
+        return target
+
+    def list_override_backups(self):
+        directory = self.override_backup_dir()
+        if not os.path.isdir(directory):
+            return []
+        return sorted((os.path.join(directory, f) for f in os.listdir(directory) if f.endswith(".json")), reverse=True)
+
+    def restore_overrides(self, backup_path: Optional[str] = None) -> int:
+        """Restore manual mappings from the newest (or given) backup; returns entry count."""
+        backups = self.list_override_backups()
+        path = backup_path or (backups[0] if backups else None)
+        if not path or not os.path.exists(path):
+            raise FileNotFoundError("No backup of manual Cardmarket mappings available")
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            raise ValueError("Backup is not a mapping file")
+        with self._lock:
+            self._backup_overrides()
+            atomic_write_json(self.overrides_path, data, indent=2)
+            self._mapping_signature = None
+        self.ensure_loaded()
+        return len(data)
 
     # ------------------------------------------------------------ loading
     @staticmethod

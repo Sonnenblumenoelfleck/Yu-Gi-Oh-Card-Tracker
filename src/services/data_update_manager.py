@@ -156,31 +156,49 @@ class DataUpdateManager:
                     logger.info("[update worker] %s", line)
 
         stderr_task = asyncio.create_task(drain_stderr())
-        result: Dict[str, Any] = {"ok": False, "error": "update worker produced no result"}
+        result: Optional[Dict[str, Any]] = None
         assert proc.stdout is not None
-        async for raw in proc.stdout:
-            line = raw.decode("utf-8", "replace").rstrip()
-            if line.startswith("PROGRESS "):
-                _tag, value, *message = line.split(" ", 2)
-                try:
-                    report(float(value), message[0] if message else "")
-                except ValueError:
-                    pass
-            elif line.startswith("RESULT "):
-                try:
-                    result = json.loads(line[7:])
-                except ValueError:
-                    result = {"ok": False, "error": "unreadable worker result"}
-        await proc.wait()
-        await stderr_task
-        await self._after_worker()
+        try:
+            async for raw in proc.stdout:
+                line = raw.decode("utf-8", "replace").rstrip()
+                if line.startswith("PROGRESS "):
+                    _tag, value, *message = line.split(" ", 2)
+                    try:
+                        report(float(value), message[0] if message else "")
+                    except ValueError:
+                        pass
+                elif line.startswith("RESULT "):
+                    try:
+                        result = json.loads(line[7:])
+                    except ValueError:
+                        result = None
+            await proc.wait()
+            await stderr_task
+        except asyncio.CancelledError:
+            # Server shutdown / cancelled job: never leave an orphaned worker behind.
+            if proc.returncode is None:
+                proc.kill()
+                await proc.wait()
+            raise
+        crashed = result is None
+        await self._after_worker(worker_crashed=crashed, returncode=proc.returncode)
+        if crashed:
+            raise RuntimeError(f"Update worker terminated unexpectedly (exit code {proc.returncode}); "
+                               "existing databases were left unchanged")
         if result.get("worker_failed"):
             raise RuntimeError(result.get("error") or "update worker failed")
         return result
 
-    async def _after_worker(self) -> None:
+    async def _after_worker(self, worker_crashed: bool = False, returncode: Optional[int] = None) -> None:
         """Pick up everything the worker wrote to disk."""
         self.state.reload()
+        if worker_crashed:
+            for source, entry in self.state.all().items():
+                if entry.get("status") == "running":
+                    self.state.mark_result(
+                        source, False,
+                        errors=[f"Update worker terminated unexpectedly (exit code {returncode}); last-known-good data kept"],
+                    )
         if hasattr(self.card_db_updater, "reload_reports"):
             self.card_db_updater.reload_reports()
         ui_lang = str(self._config("language", "en") or "en").lower()

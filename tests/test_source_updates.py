@@ -409,3 +409,59 @@ def test_update_job_runs_in_worker_process_and_server_reloads(tmp_path, monkeypa
     monkeypatch.setattr(asyncio, "create_subprocess_exec", failing_exec)
     with pytest.raises(RuntimeError, match="boom"):
         asyncio.run(manager.update_prices())
+
+
+def test_crashed_worker_is_reported_and_leaves_no_running_state(tmp_path, monkeypatch):
+    import sys as _sys
+
+    state = SourceStateStore(str(tmp_path / "state.json"))
+    ygo = MagicMock()
+    ygo.generation = {}
+    ygo._cards_cache = {}
+
+    async def fake_load(lang):
+        return []
+
+    ygo.load_card_database = fake_load
+    manager = DataUpdateManager(ygo, MagicMock(), MagicMock(), MagicMock(), state,
+                                lock=UpdateLock(str(tmp_path / "l")), use_worker=True)
+    script = ("import json,sys,os; json.dump({'ygoprodeck': {'status': 'running'}}, open(sys.argv[1], 'w'));"
+              "os._exit(9)")  # dies mid-update without a RESULT line
+    real_exec = asyncio.create_subprocess_exec
+
+    async def fake_exec(*args, **kwargs):
+        return await real_exec(_sys.executable, "-c", script, str(tmp_path / "state.json"), **kwargs)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+    with pytest.raises(RuntimeError, match="terminated unexpectedly"):
+        asyncio.run(manager.update_all_languages(languages=["de"]))
+    entry = state.get("ygoprodeck")
+    assert entry["status"] == "error" and "exit code 9" in entry["errors"][0]
+    assert not manager.lock.locked and manager.current_job is None
+
+
+def test_cancelled_job_kills_worker(tmp_path, monkeypatch):
+    import sys as _sys
+
+    manager = DataUpdateManager(MagicMock(generation={}, _cards_cache={}), MagicMock(), MagicMock(), MagicMock(),
+                                SourceStateStore(str(tmp_path / "s.json")), lock=UpdateLock(str(tmp_path / "l")),
+                                use_worker=True)
+    real_exec = asyncio.create_subprocess_exec
+    procs = []
+
+    async def fake_exec(*args, **kwargs):
+        proc = await real_exec(_sys.executable, "-c", "import time; time.sleep(60)", **kwargs)
+        procs.append(proc)
+        return proc
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+
+    async def scenario():
+        task = asyncio.create_task(manager.update_prices())
+        await asyncio.sleep(0.5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(scenario())
+    assert procs and procs[0].returncode is not None  # worker was killed, no orphan

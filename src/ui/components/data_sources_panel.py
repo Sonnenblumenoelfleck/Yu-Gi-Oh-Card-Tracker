@@ -371,6 +371,15 @@ def data_sources_section() -> None:
 
             ui.button('Restore latest backup', icon='restore', on_click=restore_backup).props('flat')
 
+            async def restore_mappings() -> None:
+                try:
+                    count = await run.io_bound(cardmarket_pricing.restore_overrides)
+                    ui.notify(f'Restored {count} manual Cardmarket mapping(s) from the latest backup.', type='positive')
+                except (FileNotFoundError, ValueError) as error:
+                    ui.notify(str(error), type='warning')
+
+            ui.button('Restore previous manual mappings', icon='settings_backup_restore', on_click=restore_mappings).props('flat')
+
         def tick() -> None:
             job = update_manager.current_job
             if job is not None:

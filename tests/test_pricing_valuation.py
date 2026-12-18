@@ -202,3 +202,13 @@ def test_binary_price_cache_roundtrip_and_invalidation(env):
     env.write_prices([_entry(725364, 3.0)])  # new guide -> cache signature mismatch -> reparse
     fresh.ensure_loaded()
     assert fresh.prices.get(725364)[0] == 3.0 and 725365 not in fresh.prices
+
+
+def test_manual_mapping_backups_and_restore(env):
+    card = env.cards[0]
+    env.pricing.set_override(card, "LD10-EN019", "Ultra Rare", 111)
+    env.pricing.set_override(card, "LD10-EN019", "Ultra Rare", 222)  # backup of the 111 state is taken
+    assert env.pricing.quote(TROOPER_ID, "LD10-EN019", "Ultra Rare", card=card).product_id == 222
+    restored = env.pricing.restore_overrides()
+    assert restored == 1
+    assert env.pricing.quote(TROOPER_ID, "LD10-EN019", "Ultra Rare", card=card).product_id == 111
