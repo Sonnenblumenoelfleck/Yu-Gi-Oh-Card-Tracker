@@ -81,6 +81,9 @@ class CardDatabaseUpdater:
         except (OSError, ValueError):
             return {}
 
+    def reload_reports(self) -> None:
+        self.last_reports = self._load_reports()
+
     def _save_reports(self) -> None:
         try:
             atomic_write_json(self.reports_path, self.last_reports, indent=2)

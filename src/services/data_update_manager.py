@@ -66,6 +66,7 @@ class DataUpdateManager:
         legacy_pricing=None,
         persistence=None,
         history=None,
+        use_worker: bool = False,
     ):
         self.ygo_service = ygo_service
         self.card_db_updater = card_db_updater
@@ -77,6 +78,8 @@ class DataUpdateManager:
         self.legacy_pricing = legacy_pricing
         self.persistence = persistence
         self.history = history
+        # Run jobs in a short-lived worker process (keeps the server's RSS small).
+        self.use_worker = use_worker
         self.current_job: Optional[JobStatus] = None
         self.last_result: Dict[str, Any] = {}
         self._mapping_db_generation: Optional[int] = None
@@ -122,6 +125,77 @@ class DataUpdateManager:
                 self.last_result[name] = record
                 self.current_job = None
 
+    # --------------------------------------------------------- worker process
+    def _worker_enabled(self) -> bool:
+        import sys
+
+        if getattr(sys, "frozen", False):
+            return False
+        if os.environ.get("OPENYUGI_UPDATE_IN_PROCESS", "").lower() in {"1", "true", "yes"}:
+            return False
+        return bool(self.use_worker)
+
+    async def _run_worker(self, args: List[str], report: ProgressCallback) -> Dict[str, Any]:
+        import json
+        import sys
+
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        env = dict(os.environ)
+        env["PYTHONPATH"] = root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        env["OPENYUGI_DISABLE_SCHEDULER"] = "1"
+        proc = await asyncio.create_subprocess_exec(
+            sys.executable, "-m", "src.services.update_worker", *args,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=env,
+        )
+
+        async def drain_stderr():
+            assert proc.stderr is not None
+            async for raw in proc.stderr:
+                line = raw.decode("utf-8", "replace").rstrip()
+                if line:
+                    logger.info("[update worker] %s", line)
+
+        stderr_task = asyncio.create_task(drain_stderr())
+        result: Dict[str, Any] = {"ok": False, "error": "update worker produced no result"}
+        assert proc.stdout is not None
+        async for raw in proc.stdout:
+            line = raw.decode("utf-8", "replace").rstrip()
+            if line.startswith("PROGRESS "):
+                _tag, value, *message = line.split(" ", 2)
+                try:
+                    report(float(value), message[0] if message else "")
+                except ValueError:
+                    pass
+            elif line.startswith("RESULT "):
+                try:
+                    result = json.loads(line[7:])
+                except ValueError:
+                    result = {"ok": False, "error": "unreadable worker result"}
+        await proc.wait()
+        await stderr_task
+        await self._after_worker()
+        if result.get("worker_failed"):
+            raise RuntimeError(result.get("error") or "update worker failed")
+        return result
+
+    async def _after_worker(self) -> None:
+        """Pick up everything the worker wrote to disk."""
+        self.state.reload()
+        if hasattr(self.card_db_updater, "reload_reports"):
+            self.card_db_updater.reload_reports()
+        ui_lang = str(self._config("language", "en") or "en").lower()
+        for lang in list(getattr(self.ygo_service, "_cards_cache", {}).keys()):
+            self.ygo_service.unload_language(lang)
+            self.ygo_service.generation[lang] = self.ygo_service.generation.get(lang, 0) + 1
+        try:
+            await self.ygo_service.load_card_database(ui_lang)
+        except Exception as exc:  # the UI loads lazily again if this fails
+            logger.warning("Reloading %s database after update failed: %s", ui_lang, exc)
+        await self._off_loop(self.cardmarket.ensure_loaded)
+        if self.legacy_pricing is not None and hasattr(self.legacy_pricing, "reload_if_changed"):
+            await self._off_loop(self.legacy_pricing.reload_if_changed)
+        self._release_memory()
+
     def _release_memory(self) -> None:
         """Free data only needed during updates (YAML Yugi, unused English reference)."""
         if hasattr(self.card_db_updater, "release_cache"):
@@ -132,6 +206,11 @@ class DataUpdateManager:
                 self.ygo_service.unload_language("en")
         import gc
         gc.collect()
+        try:  # return freed heap pages to the OS (glibc only)
+            import ctypes
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+        except (OSError, AttributeError):
+            pass
 
     def known_languages(self) -> List[str]:
         """Languages to keep updated automatically: English, the UI language and existing databases."""
@@ -147,6 +226,8 @@ class DataUpdateManager:
     # ----------------------------------------------------- card databases
     async def update_card_database(self, language: str, progress: Optional[ProgressCallback] = None) -> Dict[str, Any]:
         async def job(report: ProgressCallback):
+            if self._worker_enabled():
+                return await self._run_worker(["card-db", language], report)
             report(0.05, f"Updating {language.upper()} card database (YGOPRODeck + YAML Yugi)...")
             result = await self.card_db_updater.update_language(language)
             report(0.8, "Refreshing Cardmarket product mapping...")
@@ -163,6 +244,8 @@ class DataUpdateManager:
             langs.insert(0, "en")
 
         async def job(report: ProgressCallback):
+            if self._worker_enabled():
+                return await self._run_worker(["card-db", *langs], report)
             results, errors = {}, {}
             for index, lang in enumerate(langs):
                 report(index / (len(langs) + 1), f"Updating {lang.upper()} card database...")
@@ -214,6 +297,8 @@ class DataUpdateManager:
 
     async def update_prices(self, progress: Optional[ProgressCallback] = None, force_mapping: bool = False) -> Dict[str, Any]:
         async def job(report: ProgressCallback):
+            if self._worker_enabled():
+                return await self._run_worker(["prices", *(["--force-mapping"] if force_mapping else [])], report)
             report(0.05, "Downloading Cardmarket product catalog and price guide...")
             downloads = await self._off_loop(self.cardmarket.download)
             catalog = downloads.get(SOURCE_CM_CATALOG, {})
@@ -351,6 +436,13 @@ class DataUpdateManager:
             return
         if self._scheduler_task is not None and not self._scheduler_task.done():
             return
+        try:  # optional overrides, e.g. for test deployments
+            if os.environ.get("OPENYUGI_SCHEDULER_DELAY"):
+                initial_delay = max(0.0, float(os.environ["OPENYUGI_SCHEDULER_DELAY"]))
+            if os.environ.get("OPENYUGI_SCHEDULER_TICK"):
+                tick_seconds = max(1.0, float(os.environ["OPENYUGI_SCHEDULER_TICK"]))
+        except ValueError:
+            pass
 
         async def loop():
             await asyncio.sleep(initial_delay)

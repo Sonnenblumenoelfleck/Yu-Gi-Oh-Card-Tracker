@@ -76,6 +76,11 @@ class SourceStateStore:
         except OSError as exc:
             logger.error("Failed to persist source state: %s", exc)
 
+    def reload(self) -> None:
+        """Re-read the file (another process, e.g. the update worker, wrote it)."""
+        with self._lock:
+            self._state = self._load()
+
     def get(self, source: str) -> Dict[str, Any]:
         with self._lock:
             return copy.deepcopy(self._state.get(source) or _empty_state(source))

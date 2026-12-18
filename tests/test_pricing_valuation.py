@@ -190,3 +190,15 @@ def test_dashboard_has_no_fake_default_price():
     source = open(os.path.join(os.path.dirname(__file__), "..", "src", "ui", "dashboard.py")).read()
     assert "0.02" not in source
     assert product
+
+
+def test_binary_price_cache_roundtrip_and_invalidation(env):
+    env.pricing.ensure_loaded()
+    assert os.path.exists(env.pricing.price_cache_path)
+    fresh = CardmarketPricing(SourceStateStore(str(env.tmp / "s3.json")), data_dir=str(env.tmp))
+    fresh.ensure_loaded()  # served from the binary cache
+    assert fresh.prices.get(725364)[0] == 1.43 and fresh.prices.get(725365) == (None, None, 0.5, None, None, None)
+    time.sleep(0.01)
+    env.write_prices([_entry(725364, 3.0)])  # new guide -> cache signature mismatch -> reparse
+    fresh.ensure_loaded()
+    assert fresh.prices.get(725364)[0] == 3.0 and 725365 not in fresh.prices

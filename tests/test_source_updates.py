@@ -357,3 +357,55 @@ def test_scheduler_lifecycle_runs_without_clients_and_stops(tmp_path, monkeypatc
         return manager._scheduler_task
 
     assert asyncio.run(disabled()) is None
+
+
+def test_locally_modified_cache_is_not_accepted_on_304(tmp_path):
+    target = tmp_path / "f.json"
+    dl, session = downloader([FakeResponse(200, b"[1]", {"ETag": '"a"'}), FakeResponse(200, b"[1]", {"ETag": '"a"'})])
+    dl.fetch("https://x/f.json", str(target))
+    target.write_text("[999]")  # tampered / corrupted cache
+    res = dl.fetch("https://x/f.json", str(target))
+    assert "If-None-Match" not in session.calls[1] and target.read_text() == "[1]" and res.changed
+
+
+def test_update_job_runs_in_worker_process_and_server_reloads(tmp_path, monkeypatch):
+    import sys as _sys
+
+    state = SourceStateStore(str(tmp_path / "state.json"))
+    ygo = MagicMock()
+    ygo.generation = {}
+    ygo._cards_cache = {"de": []}
+
+    async def fake_load(lang):
+        return []
+
+    ygo.load_card_database = fake_load
+    cm = MagicMock()
+    manager = DataUpdateManager(ygo, MagicMock(), cm, MagicMock(), state, lock=UpdateLock(str(tmp_path / "l")),
+                                config_getter=lambda k, d=None: "de" if k == "language" else d, use_worker=True)
+    script = (
+        "import json,sys; print('PROGRESS 0.5 halfway', flush=True);"
+        "json.dump({'ygoprodeck': {'status': 'ok'}}, open(sys.argv[1], 'w'));"
+        "print('RESULT ' + json.dumps({'ok': True, 'cards': 7}))"
+    )
+    real_exec = asyncio.create_subprocess_exec
+
+    async def fake_exec(*args, **kwargs):
+        return await real_exec(_sys.executable, "-c", script, str(tmp_path / "state.json"), **kwargs)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+    progress = []
+    result = asyncio.run(manager.update_card_database("de", lambda v, m: progress.append((v, m))))
+    assert result["cards"] == 7 and (0.5, "halfway") in progress
+    assert state.get("ygoprodeck")["status"] == "ok"  # state written by the worker is picked up
+    ygo.unload_language.assert_any_call("de")
+    cm.ensure_loaded.assert_called()
+
+    failing = "print('RESULT {\"ok\": false, \"worker_failed\": true, \"error\": \"boom\"}')"
+
+    async def failing_exec(*args, **kwargs):
+        return await real_exec(_sys.executable, "-c", failing, **kwargs)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", failing_exec)
+    with pytest.raises(RuntimeError, match="boom"):
+        asyncio.run(manager.update_prices())

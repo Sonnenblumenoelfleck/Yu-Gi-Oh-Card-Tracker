@@ -132,9 +132,99 @@ def _price(value: Any) -> Optional[float]:
     return number if number > 0 else None
 
 
-def parse_price_guide(data: Dict[str, Any]) -> Tuple[Dict[int, Tuple[Optional[float], ...]], Optional[str]]:
-    """Return ``{idProduct: (trend, low, avg, avg1, avg7, avg30)}`` and ``createdAt``."""
-    prices: Dict[int, Tuple[Optional[float], ...]] = {}
+class PriceTable:
+    """Compact price storage: ``{idProduct: (trend, low, avg, avg1, avg7, avg30)}``.
+
+    One ``array('d')`` per metric (NaN = no data) plus an index dict keeps the
+    ~90k-product guide at a few MB instead of ~90 MB of tuples of floats.
+    """
+
+    def __init__(self) -> None:
+        from array import array
+
+        self._index: Dict[int, int] = {}
+        self._columns = [array("d") for _ in PRICE_METRICS]
+
+    def add(self, product_id: int, values) -> None:
+        nan = float("nan")
+        if product_id in self._index:
+            row = self._index[product_id]
+            for col, value in zip(self._columns, values):
+                col[row] = nan if value is None else float(value)
+            return
+        self._index[product_id] = len(self._columns[0])
+        for col, value in zip(self._columns, values):
+            col.append(nan if value is None else float(value))
+
+    def get(self, product_id, default=None):
+        row = self._index.get(int(product_id))
+        if row is None:
+            return default
+        return tuple(None if v != v else v for v in (col[row] for col in self._columns))
+
+    def __getitem__(self, product_id):
+        value = self.get(product_id)
+        if value is None:
+            raise KeyError(product_id)
+        return value
+
+    def __contains__(self, product_id) -> bool:
+        return int(product_id) in self._index
+
+    def __len__(self) -> int:
+        return len(self._index)
+
+    def __bool__(self) -> bool:
+        return bool(self._index)
+
+    # ---- binary cache (no per-entry Python objects when loading) -----------
+    def write(self, path: str, header: Dict[str, Any]) -> None:
+        import os
+        import tempfile
+        from array import array
+
+        ids = array("q", sorted(self._index, key=self._index.get))
+        meta = json.dumps({**header, "count": len(ids), "metrics": list(PRICE_METRICS)}).encode("utf-8")
+        directory = os.path.dirname(os.path.abspath(path)) or "."
+        fd, tmp = tempfile.mkstemp(prefix=".openyugi-prices-", dir=directory)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(len(meta).to_bytes(4, "little"))
+                f.write(meta)
+                ids.tofile(f)
+                for col in self._columns:
+                    col.tofile(f)
+            os.replace(tmp, path)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+
+    @classmethod
+    def read(cls, path: str) -> Tuple["PriceTable", Dict[str, Any]]:
+        from array import array
+
+        table = cls()
+        with open(path, "rb") as f:
+            size = int.from_bytes(f.read(4), "little")
+            header = json.loads(f.read(size).decode("utf-8"))
+            count = int(header["count"])
+            if header.get("metrics") != list(PRICE_METRICS):
+                raise ValueError("price cache metrics changed")
+            ids = array("q")
+            ids.fromfile(f, count)
+            columns = []
+            for _ in PRICE_METRICS:
+                col = array("d")
+                col.fromfile(f, count)
+                columns.append(col)
+        table._index = {pid: row for row, pid in enumerate(ids)}
+        table._columns = columns
+        return table, header
+
+
+def parse_price_guide(data: Dict[str, Any]) -> Tuple[PriceTable, Optional[str]]:
+    """Return a :class:`PriceTable` and ``createdAt``."""
+    prices = PriceTable()
     for entry in data.get("priceGuides") or []:
         if not isinstance(entry, dict):
             continue
@@ -142,12 +232,28 @@ def parse_price_guide(data: Dict[str, Any]) -> Tuple[Dict[int, Tuple[Optional[fl
             pid = int(entry["idProduct"])
         except (KeyError, TypeError, ValueError):
             continue
-        prices[pid] = tuple(_price(entry.get(m)) for m in PRICE_METRICS)
+        prices.add(pid, [_price(entry.get(m)) for m in PRICE_METRICS])
     return prices, data.get("createdAt")
 
 
-def load_price_guide(path: str, min_entries: int = 1) -> Tuple[Dict[int, Tuple[Optional[float], ...]], Optional[str]]:
+def load_price_guide(path: str, min_entries: int = 1) -> Tuple["PriceTable", Optional[str]]:
     """Load an already downloaded (and size-validated) price guide; schema is re-checked."""
     data = _load(path)
     validate_price_guide_payload(data, min_entries=min_entries)
-    return parse_price_guide(data)
+    result = parse_price_guide(data)
+    del data
+    _trim_heap()
+    return result
+
+
+def _trim_heap() -> None:
+    """Return memory freed by large JSON parses to the OS (glibc only)."""
+    import gc
+
+    gc.collect()
+    try:
+        import ctypes
+
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass

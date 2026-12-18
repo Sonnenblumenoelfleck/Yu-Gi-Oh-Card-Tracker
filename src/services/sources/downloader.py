@@ -106,6 +106,17 @@ def atomic_write_json(target_path: str, data, indent: Optional[int] = None) -> N
     atomic_write_bytes(target_path, text.encode("utf-8"))
 
 
+def _file_sha256(path: str) -> Optional[str]:
+    digest = hashlib.sha256()
+    try:
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError:
+        return None
+    return digest.hexdigest()
+
+
 def _save_meta(target_path: str, meta: DownloadMeta) -> None:
     atomic_write_json(_meta_path(target_path), asdict(meta), indent=2)
 
@@ -151,6 +162,11 @@ class SourceDownloader:
         """
         previous = load_meta(target_path) if os.path.exists(target_path) else None
         headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "gzip, deflate"}
+        if previous is not None and previous.sha256 and _file_sha256(target_path) != previous.sha256:
+            # Cached copy was modified or corrupted locally: never accept a 304 for it.
+            logger.warning("Cached %s does not match its recorded checksum; downloading again", target_path)
+            conditional = False
+            previous = DownloadMeta(**{**asdict(previous), "sha256": None})  # report the repair as a change
         if conditional and previous is not None and previous.url == self._full_url(url, params):
             if previous.etag:
                 headers["If-None-Match"] = previous.etag

@@ -53,6 +53,7 @@ update_manager = DataUpdateManager(
     legacy_pricing=pricing_service,
     persistence=persistence,
     history=valuation_history,
+    use_worker=True,
 )
 
 _installed = False

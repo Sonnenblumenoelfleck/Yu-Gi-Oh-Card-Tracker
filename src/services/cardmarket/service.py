@@ -22,7 +22,7 @@ from src.services.cardmarket.catalog import (
     validate_price_guide_file,
     validate_products_file,
 )
-from src.services.cardmarket.catalog import CatalogProduct
+from src.services.cardmarket.catalog import CatalogProduct, PriceTable
 from src.services.cardmarket.mapping import (
     CardmarketMapper,
     CardmarketMapping,
@@ -98,7 +98,7 @@ class CardmarketPricing:
         self._config = config_getter or (lambda key, default=None: default)
         self._lock = threading.RLock()
         self.mapping: CardmarketMapping = CardmarketMapping()
-        self.prices: Dict[int, Tuple[Optional[float], ...]] = {}
+        self.prices = PriceTable()
         self.price_created_at: Optional[str] = None
         self.generation = 0
         self._mapping_signature: Optional[Tuple] = None
@@ -190,7 +190,9 @@ class CardmarketPricing:
             else:
                 expansion = None
                 if product_id is not None:
-                    product = self.catalog_product(int(product_id))
+                    # Use the catalog only if it is already loaded (manual mapping dialog);
+                    # never load ~90k products into the server just for this field.
+                    product = self._catalog_cache.get(int(product_id)) if self._catalog_cache else None
                     expansion = product.id_expansion if product else None
                 overrides[key] = {
                     "product_id": int(product_id) if product_id is not None else None,
@@ -240,13 +242,34 @@ class CardmarketPricing:
             if price_sig != getattr(self, "_price_signature", None):
                 if os.path.exists(self.price_guide_path):
                     try:
-                        self.prices, self.price_created_at = load_price_guide(self.price_guide_path)
+                        self.prices, self.price_created_at = self._load_prices(price_sig)
                     except Exception as exc:
                         logger.error("Cardmarket price guide unreadable: %s", exc)
                 self._price_signature = price_sig
                 changed = True
             if changed:
                 self.generation += 1
+
+    @property
+    def price_cache_path(self) -> str:
+        return self.price_guide_path + ".table"
+
+    def _load_prices(self, price_sig) -> Tuple[PriceTable, Optional[str]]:
+        """Load prices from the binary cache if it matches the guide, else parse and cache."""
+        signature = list(price_sig) if price_sig else None
+        if os.path.exists(self.price_cache_path):
+            try:
+                table, header = PriceTable.read(self.price_cache_path)
+                if header.get("source_signature") == signature:
+                    return table, header.get("created_at")
+            except (OSError, ValueError, KeyError) as exc:
+                logger.warning("Rebuilding Cardmarket price cache: %s", exc)
+        table, created = load_price_guide(self.price_guide_path)
+        try:
+            table.write(self.price_cache_path, {"created_at": created, "source_signature": signature})
+        except OSError as exc:
+            logger.warning("Could not write Cardmarket price cache: %s", exc)
+        return table, created
 
     # ----------------------------------------------------------- catalog
     def _catalog(self) -> Dict[int, CatalogProduct]:
