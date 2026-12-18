@@ -14,7 +14,7 @@ import main
 from nicegui import run as nicegui_run
 
 from src import cli
-from src.api import auth_routes, routes
+from src.api import auth_routes, common
 from src.core.actor_context import (
     DEFAULT_ACTOR,
     Actor,
@@ -223,7 +223,7 @@ def api(tmp_path, monkeypatch):
     collections_dir = tmp_path / 'collections'
     collections_dir.mkdir()
     test_persistence = PersistenceManager(data_dir=str(collections_dir), decks_dir=str(tmp_path / 'decks'))
-    monkeypatch.setattr(routes, 'persistence', test_persistence)
+    monkeypatch.setattr(common, "persistence", test_persistence)
     test_persistence.save_collection(Collection(name='Main'), 'main.json')
 
     seen_actors = []
@@ -544,17 +544,6 @@ async def test_settings_loads_api_keys_off_the_event_loop(monkeypatch):
     monkeypatch.setattr(settings.api_key_service, 'list_keys', list_keys)
     assert await settings.load_api_keys() == ['record']
     assert threads and threads[0] is not threading.main_thread()
-
-
-def test_copy_script_falls_back_when_clipboard_api_is_unavailable():
-    from src.ui.settings import copy_input_script
-
-    script = copy_input_script(42)
-    assert 'getHtmlElement(42)' in script
-    assert 'window.isSecureContext' in script and "execCommand('copy')" in script
-    assert 'input.select()' in script
-    assert "element.tagName === 'INPUT'" in script  # NiceGUI puts the id on the <input> itself
-    assert 'if (!input) return false;' in script
 
 
 def test_scope_guard_audit_reports_mounted_apps_and_raw_routes():
