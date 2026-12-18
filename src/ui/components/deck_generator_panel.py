@@ -123,7 +123,8 @@ class DeckGeneratorPanel:
 
     # ------------------------------------------------------------------ build
     def build(self) -> None:
-        with ui.column().classes("w-full gap-3 oy-deck-generator"):
+        with ui.column().classes("w-full gap-3 oy-deck-generator") as root:
+            self.root = root                       # stable parent for dialogs (results are refreshed)
             ui.label("DECK GENERATOR").classes("oy-seclabel")
             ui.label("Complete decks built from your collection").classes("text-xl font-semibold text-white")
             ui.label("Decks are optimised from card relationships (the Deck Advisor's evidence) under your "
@@ -148,17 +149,17 @@ class DeckGeneratorPanel:
                 ui.select(cols, value=[c for c in s["collections"] if c in cols], multiple=True,
                           label="Collections (empty = all)",
                           on_change=lambda e: s.__setitem__("collections", list(e.value or []))).props(
-                    "dense outlined dark use-chips").classes("min-w-[260px] oy-gen-collections")
+                    "dense outlined dark use-chips").classes("w-full sm:w-auto sm:min-w-[260px] oy-gen-collections")
                 ui.select(OWNERSHIP_LABELS, value=s["ownership"], label="Ownership",
                           on_change=lambda e: s.__setitem__("ownership", e.value)).props(
-                    "dense options-dense outlined dark").classes("w-72 oy-gen-ownership")
+                    "dense options-dense outlined dark").classes("w-full sm:w-72 oy-gen-ownership")
                 ui.number("Budget for missing cards (€)", value=s["budget"], min=0, step=1,
                           on_change=lambda e: s.__setitem__("budget", e.value if e.value not in ("", None) else None)
-                          ).props("dense outlined dark clearable").classes("w-52")
+                          ).props("dense outlined dark clearable").classes("w-full sm:w-52")
                 decks = self._all_decks()
                 ui.select(decks, value=s["reserve_decks"], multiple=True, label="Reserve cards of existing decks",
                           with_input=True, on_change=lambda e: s.__setitem__("reserve_decks", list(e.value or [])))\
-                    .props("dense outlined dark use-chips").classes("min-w-[240px]")
+                    .props("dense outlined dark use-chips").classes("w-full sm:w-auto sm:min-w-[240px]")
             with ui.expansion("Historical card pool", icon="history", value=True).classes("w-full oy-gen-history") \
                     .props("dense"):
                 history_filter_controls(self.history, lambda: config_manager.set_values(
@@ -177,55 +178,55 @@ class DeckGeneratorPanel:
                     ui.select({"auto": "Automatic size", "max": "Maximum size", "none": "No Extra Deck"},
                               value=s["mechanics"]["extra_deck"], label="Extra Deck",
                               on_change=lambda e: s["mechanics"].__setitem__("extra_deck", e.value)).props(
-                        "dense options-dense outlined dark").classes("w-48 oy-gen-extra")
+                        "dense options-dense outlined dark").classes("w-full sm:w-48 oy-gen-extra")
                     ui.number("Max Extra Deck", value=s["mechanics"]["extra_max"], min=0, max=15,
                               on_change=lambda e: s["mechanics"].__setitem__("extra_max", int(e.value or 0))).props(
-                        "dense outlined dark").classes("w-36")
+                        "dense outlined dark").classes("w-full sm:w-36")
                     ui.select(FOCUS, value=s["mechanics"]["focus"], multiple=True, label="Summoning focus (optional)",
                               on_change=lambda e: s["mechanics"].__setitem__("focus", list(e.value or []))).props(
-                        "dense outlined dark use-chips").classes("min-w-[260px]")
+                        "dense outlined dark use-chips").classes("w-full sm:w-auto sm:min-w-[260px]")
             with ui.expansion("Deck sizes, banlist & strategy", icon="tune", value=True).classes("w-full") \
                     .props("dense"):
                 with ui.row().classes("w-full items-end gap-3 flex-wrap"):
                     ui.number("Main Deck size", value=s["main_size"], min=40, max=60,
                               on_change=lambda e: s.__setitem__("main_size", max(40, min(60, int(e.value or 40)))))\
-                        .props("dense outlined dark").classes("w-36 oy-gen-main-size")
+                        .props("dense outlined dark").classes("w-full sm:w-36 oy-gen-main-size")
                     ui.switch("Optimise size automatically", value=s["auto_size"],
                               on_change=lambda e: s.__setitem__("auto_size", bool(e.value))).props("dense")
                     ui.number("Side Deck (0 = none)", value=s["side_size"], min=0, max=15,
                               on_change=lambda e: s.__setitem__("side_size", int(e.value or 0))).props(
-                        "dense outlined dark").classes("w-40")
+                        "dense outlined dark").classes("w-full sm:w-40")
                     bl = {"": "None (casual, 3 copies)"}
                     for b in banlist_service.get_banlists():
                         bl[b] = b.replace("_", " ")
                     ui.select(bl, value=s["banlist_name"], label="Banlist",
                               on_change=lambda e: s.__setitem__("banlist_name", e.value or "")).props(
-                        "dense options-dense outlined dark").classes("w-60 oy-gen-banlist")
+                        "dense options-dense outlined dark").classes("w-full sm:w-60 oy-gen-banlist")
                 with ui.row().classes("w-full items-end gap-3 flex-wrap"):
                     ui.select({k: v["label"] for k, v in GOALS.items()}, value=s["goal"], label="Goal",
                               on_change=lambda e: s.__setitem__("goal", e.value)).props(
-                        "dense options-dense outlined dark").classes("w-60 oy-gen-goal")
+                        "dense options-dense outlined dark").classes("w-full sm:w-60 oy-gen-goal")
                     ui.input("Archetype (optional)", value=s["archetype"],
                              on_change=lambda e: s.__setitem__("archetype", (e.value or "").strip())).props(
-                        "dense outlined dark").classes("w-52")
+                        "dense outlined dark").classes("w-full sm:w-52")
                     ui.select({"": "Any", **{m: CLASS_LABELS[m] for m in ADVANCED}}, value=s["mechanic"],
                               label="Mechanic focus", on_change=lambda e: s.__setitem__("mechanic", e.value or "")) \
-                        .props("dense options-dense outlined dark").classes("w-48")
+                        .props("dense options-dense outlined dark").classes("w-full sm:w-48")
                     ui.select({1: "1", 3: "3", 5: "5", 10: "10", 20: "20"}, value=s["count"], label="Decks",
                               on_change=lambda e: s.__setitem__("count", int(e.value))).props(
-                        "dense options-dense outlined dark").classes("w-24 oy-gen-count")
+                        "dense options-dense outlined dark").classes("w-full sm:w-24 oy-gen-count")
                     ui.select(DIVERSITY_LABELS, value=s["diversity"], label="Diversity",
                               on_change=lambda e: s.__setitem__("diversity", e.value)).props(
-                        "dense options-dense outlined dark").classes("w-64")
+                        "dense options-dense outlined dark").classes("w-full sm:w-64")
                     ui.select(EFFORT_LABELS, value=s["effort"], label="Optimisation effort",
                               on_change=lambda e: s.__setitem__("effort", e.value)).props(
-                        "dense options-dense outlined dark").classes("w-80 oy-gen-effort")
+                        "dense options-dense outlined dark").classes("w-full sm:w-80 oy-gen-effort")
                     ui.number("Time limit (s)", value=s["time_budget"], min=5, max=600,
                               on_change=lambda e: s.__setitem__("time_budget", int(e.value or 30))).props(
-                        "dense outlined dark").classes("w-32")
+                        "dense outlined dark").classes("w-full sm:w-32")
                     ui.number("Seed", value=s["seed"], min=1,
                               on_change=lambda e: s.__setitem__("seed", int(e.value or 1))).props(
-                        "dense outlined dark").classes("w-24")
+                        "dense outlined dark").classes("w-full sm:w-24")
                 with ui.row().classes("items-center gap-4 flex-wrap"):
                     ui.switch("Decks must be buildable at the same time", value=s["simultaneous"],
                               on_change=lambda e: s.__setitem__("simultaneous", bool(e.value))).props(
@@ -592,7 +593,7 @@ class DeckGeneratorPanel:
 
     # ------------------------------------------------------------------ actions
     def preview_dialog(self, d: Dict[str, Any]) -> None:
-        with ui.dialog() as dlg, ui.card().classes("p-4 max-w-[900px] oy-gen-preview"):
+        with self.root, ui.dialog() as dlg, ui.card().classes("p-4 max-w-[900px] oy-gen-preview"):
             ui.label(d["name"]).classes("text-base font-semibold")
             for zone in ("main", "extra", "side"):
                 if not d[zone]:
@@ -614,7 +615,7 @@ class DeckGeneratorPanel:
             groups = persistence.list_deck_groups()
         except Exception:
             groups = ["main"]
-        with ui.dialog() as dlg, ui.card().classes("p-4 min-w-[360px] oy-gen-save-dialog"):
+        with self.root, ui.dialog() as dlg, ui.card().classes("p-4 min-w-[360px] oy-gen-save-dialog"):
             ui.label("Save generated deck as a new deck").classes("text-base font-semibold")
             ui.label("A new deck file is created; existing decks are never overwritten.").classes(
                 "text-xs oy-text-muted")
@@ -631,8 +632,8 @@ class DeckGeneratorPanel:
                 dlg.close()
                 ui.notify(f"Saved as “{saved}” in {group.value}.", type="positive")
                 self._last_saved = (saved, group.value or "main")
-                self.render_results.refresh()
                 self.after_save_dialog(saved, group.value or "main")
+                self.render_results.refresh()
 
             with ui.row().classes("gap-2"):
                 ui.button("Cancel", on_click=dlg.close).props("flat no-caps")
@@ -640,7 +641,7 @@ class DeckGeneratorPanel:
         dlg.open()
 
     def after_save_dialog(self, name: str, group: str) -> None:
-        with ui.dialog() as dlg, ui.card().classes("p-4 oy-gen-after-save"):
+        with self.root, ui.dialog() as dlg, ui.card().classes("p-4 oy-gen-after-save"):
             ui.label(f"“{name}” saved.").classes("text-base font-semibold")
             with ui.row().classes("gap-2"):
                 ui.button("Open in Deck Builder", icon="edit_note",
@@ -682,7 +683,7 @@ class DeckGeneratorPanel:
         col = await asyncio.to_thread(persistence.load_collection, cols[0]) if cols else None
         pl = build_deck_pull_list(Deck(name=d["name"], main=d["main"], extra=d["extra"], side=d["side"]), col,
                                   getattr(self.page, "api_card_map", None))
-        with ui.dialog() as dlg, ui.card().classes("p-4 min-w-[420px] oy-gen-pull"):
+        with self.root, ui.dialog() as dlg, ui.card().classes("p-4 min-w-[420px] oy-gen-pull"):
             ui.label(f"Storage pull-list · {cols[0] if cols else 'no collection'}").classes("text-base font-semibold")
             ui.label(f"Needed {pl.total_cards_needed} · owned {pl.total_cards_owned} · missing "
                      f"{pl.total_cards_missing}").classes("text-xs")
@@ -735,7 +736,7 @@ class DeckGeneratorPanel:
 
     def compare_dialog(self) -> None:
         decks = (self.result or {}).get("decks") or []
-        with ui.dialog() as dlg, ui.card().classes("p-4 max-w-[1000px] oy-gen-compare"):
+        with self.root, ui.dialog() as dlg, ui.card().classes("p-4 max-w-[1000px] oy-gen-compare"):
             ui.label("Compare proposals (estimates)").classes("text-base font-semibold")
             rows = [("Quality (est.)", lambda d: d["quality"]["quality"]),
                     ("Synergy", lambda d: d["quality"]["synergy"]),
