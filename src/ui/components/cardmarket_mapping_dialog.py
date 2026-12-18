@@ -140,15 +140,21 @@ def open_mapping_dialog(rows: List[Any], on_changed=None) -> None:
 
     async def select(row) -> None:
         state['selected'] = row
-        await render_detail.refresh()
+        state['info'] = None
+        render_detail.refresh()
+        state['info'] = await run.io_bound(cardmarket_pricing.candidates, row.api_card, row.set_code, row.rarity)
+        render_detail.refresh()
 
     @ui.refreshable
-    async def render_detail() -> None:
+    def render_detail() -> None:
         row = state['selected']
         if row is None:
             ui.label('Select a printing on the left.').classes('text-gray-400 p-4')
             return
-        info = await run.io_bound(cardmarket_pricing.candidates, row.api_card, row.set_code, row.rarity)
+        info = state.get('info')
+        if info is None:
+            ui.spinner('dots').classes('m-4')
+            return
         mapping = cardmarket_pricing.mapping
         status = slot_status(mapping, info['slot'])
         text, color = STATUS_TEXT.get(status, (status, 'text-gray-300'))
@@ -177,7 +183,7 @@ def open_mapping_dialog(rows: List[Any], on_changed=None) -> None:
                 return
             ui.notify('Mapping saved.' if product_id else ('Automatic mapping blocked.' if block else 'Manual mapping removed.'), type='positive')
             render_list.refresh()
-            await render_detail.refresh()
+            await select(row)
             if on_changed:
                 await on_changed()
 
@@ -187,7 +193,7 @@ def open_mapping_dialog(rows: List[Any], on_changed=None) -> None:
                 ui.notify('Prices refreshed.', type='positive')
             except UpdateBusyError as busy:
                 ui.notify(str(busy), type='warning')
-            await render_detail.refresh()
+            await select(row)
 
         with ui.row().classes('gap-2 p-2'):
             if current and current.get('m') == 'manual' or info.get('blocked'):
