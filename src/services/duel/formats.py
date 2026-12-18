@@ -1,0 +1,61 @@
+"""Duel formats: engine rule flags, starting values, deck limits and banlists.
+
+Engine duel-option bits mirror ocgcore's documented API constants.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Dict, Optional
+
+DUEL_ATTACK_FIRST_TURN = 0x2
+DUEL_PSEUDO_SHUFFLE = 0x10
+MR5 = 0x800 | 0x2000 | 0x4000 | 0x8000 | 0x20000
+MR1 = 0x100 | 0x200 | 0x400 | 0x40000 | 0x10000 | 0x80000
+MR2 = 0x200 | 0x400 | 0x40000 | 0x10000 | 0x80000
+MR3 = 0x800 | 0x1000 | 0x40000 | 0x10000 | 0x80000
+MR4 = 0x800 | 0x2000 | 0x40000 | 0x10000 | 0x80000
+TCG_SEGOC = 0x100000000 | 0x200000000 | 0x400000000
+
+
+@dataclass(frozen=True)
+class DuelFormat:
+    key: str
+    label: str
+    flags: int
+    banlist_prefix: Optional[str]
+    script_set: str = "official"
+    lp: int = 8000
+    hand: int = 5
+    draw: int = 1
+    main_min: int = 40
+    main_max: int = 60
+    extra_max: int = 15
+    side_max: int = 15
+    max_copies: int = 3
+    status: str = "supported"
+    note: str = ""
+
+
+FORMATS: Dict[str, DuelFormat] = {
+    "tcg": DuelFormat("tcg", "TCG (Master Rule, TCG banlist)", MR5 | TCG_SEGOC, "TCG"),
+    "ocg": DuelFormat("ocg", "OCG (Master Rule, OCG banlist)", MR5, "OCG"),
+    "casual": DuelFormat("casual", "Casual (Master Rule, no banlist)", MR5 | TCG_SEGOC, None,
+                         main_min=20, main_max=60, max_copies=3,
+                         note="No banlist; reduced minimum deck size for practice."),
+    "unrestricted": DuelFormat("unrestricted", "Unrestricted test (any cards, any count)", MR5 | TCG_SEGOC, None,
+                               main_min=1, main_max=200, extra_max=100, side_max=100, max_copies=99,
+                               status="testing", note="For testing only, e.g. Pot of Greed."),
+    "goat": DuelFormat("goat", "GOAT (experimental)", MR1, "Goat", script_set="goat",
+                       status="experimental",
+                       note="Uses Project Ignis GOAT scripts and Master Rule 1 flags. Not a complete GOAT ruleset "
+                            "(historical rulings, PSCT and errata are only partially covered)."),
+}
+
+UNSUPPORTED_FORMATS = {
+    "edison": "Edison needs historical card behaviour that the pinned CardScripts do not provide; not supported.",
+    "rush": "Rush Duels are out of scope.",
+}
+
+
+def get_format(key: str) -> DuelFormat:
+    return FORMATS.get(key) or FORMATS["tcg"]
