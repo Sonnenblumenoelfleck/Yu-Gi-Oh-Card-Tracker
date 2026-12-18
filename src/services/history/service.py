@@ -64,10 +64,19 @@ class EditionService:
         if self._index is not None:
             return self._index.meta.get("fingerprint")
         try:
+            st = os.stat(self.path)
+        except OSError:
+            return None
+        key = (st.st_size, st.st_mtime_ns)
+        if getattr(self, "_file_fp_cache", (None, None))[0] == key:
+            return self._file_fp_cache[1]
+        try:
             with gzip.open(self.path, "rt", encoding="utf-8") as fh:
-                return json.load(fh)["meta"].get("fingerprint")
+                fp = json.load(fh)["meta"].get("fingerprint")
         except (OSError, ValueError, KeyError):
             return None
+        self._file_fp_cache = (key, fp)       # avoid re-reading the file on every periodic check
+        return fp
 
     def sources_present(self) -> bool:
         p = input_paths(self.data_dir)
