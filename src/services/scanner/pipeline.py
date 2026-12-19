@@ -1,4 +1,6 @@
+import difflib
 import logging
+import threading
 import re
 import os
 import json
@@ -341,41 +343,57 @@ class CardScanner:
                 raise
         return self.yolo_cls_model
 
+    # One forward pass at a time on the classifier: the art-index build runs in a
+    # background thread next to scans, and the feature hook is per call (#613).
+    _cls_lock = threading.Lock()
+
+    @staticmethod
+    def _cls_feature_layers(model: Any) -> List[Any]:
+        """The classifier head's linear layer in every copy of the network ultralytics may run.
+
+        From the second call on, predictions run on the predictor's AutoBackend copy, not
+        on ``model.model``: a hook on ``model.model`` alone fires only once (#613).
+        """
+        predictor = getattr(model, "predictor", None)
+        roots = (getattr(getattr(predictor, "model", None), "model", None), getattr(model, "model", None))
+        layers: List[Any] = []
+        for root in roots:
+            try:
+                head = getattr(root, "model")[-1]
+            except Exception:
+                continue
+            layer = getattr(head, "linear", None)
+            if layer is None and torch is not None and isinstance(head, torch.nn.Linear):
+                layer = head
+            if layer is not None and all(layer is not known for known in layers):
+                layers.append(layer)
+        return layers
+
     def extract_yolo_features(self, image: Any, model_name: str = 'yolo26l-cls.pt') -> Optional[Any]:
         """
         Extracts feature embedding from the image using the classification model.
         Returns a numpy array (1D vector).
         """
         try:
-            model = self.get_yolo_cls(model_name)
-            features = []
-            def hook(module, input, output):
-                # input is a tuple, taking the first element
-                # Flatten it
-                feat = input[0].flatten().cpu().numpy()
-                features.append(feat)
+            with self._cls_lock:
+                model = self.get_yolo_cls(model_name)
+                features = []
 
-            # Find the linear layer
-            head = model.model.model[-1]
-            if hasattr(head, 'linear'):
-                handle = head.linear.register_forward_hook(hook)
-            else:
-                # Fallback: maybe it's just a linear layer?
-                if isinstance(head, torch.nn.Linear):
-                    handle = head.register_forward_hook(hook)
-                else:
+                def hook(module, input, output):
+                    # The input of the final linear layer is the embedding
+                    features.append(input[0].flatten().cpu().numpy())
+
+                layers = self._cls_feature_layers(model)
+                if not layers:
                     logger.error("Could not find linear layer in YOLO CLS head")
                     return None
-
-            # Run inference
-            try:
-                model(image, verbose=False)
-            finally:
-                handle.remove()
-
-            if features:
-                return features[0]
-            return None
+                handles = [layer.register_forward_hook(hook) for layer in layers]
+                try:
+                    model(image, verbose=False)
+                finally:
+                    for handle in handles:
+                        handle.remove()
+                return features[0] if features else None
 
         except Exception as e:
             logger.error(f"Error extracting YOLO features: {e}")
@@ -868,19 +886,42 @@ class CardScanner:
 
         return raw_text_list, confidences, raw_result
 
+    FUZZY_NAME_CUTOFF = 0.88
+
     def _match_card_name_texts(self, texts: List[str]) -> Optional[str]:
         """Matches extracted name-ROI text lines against normalized DB card names."""
+        return self._match_card_name_detail(texts)[0]
+
+    def _match_card_name_detail(self, texts: List[str]) -> Tuple[Optional[str], bool, List[str]]:
+        """``(name, fuzzy, alternatives)`` for the name-ROI text lines.
+
+        An exact normalized match wins. Otherwise a fuzzy fallback catches one or two
+        misread letters ("loyous" for "Joyous"): only long names and a strict ratio, so
+        short noise never turns into a card name. A fuzzy match is reported as such, with
+        every other real name within the same threshold as ``alternatives`` (e.g.
+        "Cosmo Neos" / "Chaos Neos"), so callers can score it lower and flag it ambiguous.
+        """
         self.ensure_validation_data()
         if not texts:
-            return None
+            return None, False, []
         candidates = [" ".join(texts).strip()] + [t.strip() for t in texts if t and t.strip()]
         for cand in candidates:
             if len(cand) < 3:
                 continue
             norm = self._normalize_card_name(cand)
             if norm in self.valid_card_names_norm:
-                return self.valid_card_names_norm[norm]
-        return None
+                return self.valid_card_names_norm[norm], False, []
+        for cand in candidates:
+            norm = self._normalize_card_name(cand)
+            if len(norm) < 8:
+                continue
+            close = difflib.get_close_matches(norm, self.valid_card_names_norm.keys(), n=4,
+                                              cutoff=self.FUZZY_NAME_CUTOFF)
+            if close:
+                names = [self.valid_card_names_norm[c] for c in close]
+                others = [n for n in dict.fromkeys(names[1:]) if n != names[0]]
+                return names[0], True, others
+        return None, False, []
 
     def ocr_scan_rois(
         self,
@@ -937,10 +978,11 @@ class CardScanner:
             )
 
         card_name = None
+        name_fuzzy, name_alternatives = False, []
         if engine == 'doctr' and name_raw is not None:
             card_name = self._parse_card_name(name_raw, engine='doctr', scope='roi')
         if not card_name:
-            card_name = self._match_card_name_texts(name_texts)
+            card_name, name_fuzzy, name_alternatives = self._match_card_name_detail(name_texts)
 
         atk, def_val = self._extract_stats(full_text)
         card_type = self._detect_card_type(full_text)
@@ -960,6 +1002,8 @@ class CardScanner:
             card_type=card_type,
             roi_1st_ed_text=roi_1st_ed_text,
             roi_desc_text=roi_desc_text,
+            card_name_fuzzy=name_fuzzy,
+            card_name_alternatives=name_alternatives,
         )
 
     def ocr_scan_tier2(

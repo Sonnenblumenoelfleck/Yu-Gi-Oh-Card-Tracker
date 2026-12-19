@@ -7,6 +7,8 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
+
+from src.services.ygo_api import API_URL
 import requests
 
 from src.core.models import ApiCard
@@ -297,7 +299,9 @@ def test_konami_ids_from_misc_info_are_kept(isolated_db):
     response.json.return_value = {"data": payload}
     with patch("src.services.ygo_api.requests.get", MagicMock(return_value=response)) as get:
         asyncio.run(service.fetch_card_database("en"))
-    assert get.call_args.kwargs["params"] == {"misc": "yes", "urls": "yes"}
+    # the card download (the refresh may also fetch the set list for the catalog overlay migration)
+    card_calls = [c for c in get.call_args_list if c.args and c.args[0] == API_URL]
+    assert card_calls and card_calls[0].kwargs["params"] == {"misc": "yes", "urls": "yes"}
     card = service._cards_cache["en"][0]
     assert card.konami_id == 18916 and card.alt_ids == [100432019]
 

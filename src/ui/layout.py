@@ -18,6 +18,7 @@ NAV_ITEMS: List[Tuple[str, str]] = [
     ('Bulk Add', '/bulk_add'),
     ('Scan Cards', '/scan'),
     ('Import Tools', '/import'),
+    ('Purchases', '/purchases'),
     ('Edit Card DB', '/db_editor'),
     ('History', '/history'),
 ]
@@ -32,6 +33,7 @@ PALETTE_ROUTES: List[Tuple[str, str, str]] = [
     ('Bulk Add', '/bulk_add', 'Rapidly add cards to collections'),
     ('Scan Cards', '/scan', 'Camera card recognition'),
     ('Import Tools', '/import', 'CSV, YDK, and collection imports'),
+    ('Purchases', '/purchases', 'Orders, spend totals and cost basis'),
     ('Edit Card DB', '/db_editor', 'Inspect and edit local card database'),
     ('History', '/history', 'Audit log of every change: who, when, before and after'),
     ('Configuration', '/settings', 'App settings, language, and preferences'),
@@ -233,7 +235,9 @@ def create_layout(content_function):
             ui.label(text)
         return row
 
-    with ui.left_drawer(value=True, bordered=False).props(
+    # value=None lets Quasar decide by width: pinned open on desktop (show-if-above),
+    # closed on phones so the overlay drawer does not cover every page on load.
+    with ui.left_drawer(value=None, bordered=False).props(
         'breakpoint=1023 :width="234" show-if-above'
     ) as left_drawer:
         with ui.column().classes('h-full w-full gap-5 px-2 py-5'):
@@ -263,7 +267,8 @@ def create_layout(content_function):
         'flat round aria-label="Toggle navigation drawer"'
     ).classes('lg:hidden fixed top-2 left-2 z-50 bg-black/40 text-white min-w-[44px] min-h-[44px]')
 
-    with ui.column().classes('w-full items-start px-4 py-5 lg:px-8 lg:py-7'):
+    # pt-16 on phones keeps page titles clear of the floating menu button.
+    with ui.column().classes('w-full items-start px-4 pt-16 pb-5 lg:px-8 lg:py-7'):
         _history_health_banner()
         content_function()
 

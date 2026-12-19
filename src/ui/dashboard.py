@@ -5,6 +5,8 @@ from src.core.config import config_manager
 from src.services.pricing_service import pricing_service
 from src.services.data_services import cardmarket_pricing, valuation_history, valuation_service
 from src.services.cardmarket.catalog import METRIC_LABELS
+from src.services.purchases_service import purchases_service
+from datetime import datetime
 from src.ui.theme import CHART_COLORS, METRIC_VALUE_CLASSES, page_header
 import logging
 import math
@@ -121,6 +123,12 @@ async def load_dashboard_data(filename=None):
         else:
             stats['collection_name'] = "No Collection Selected"
 
+        try:
+            stats['spend'] = await run.io_bound(purchases_service.spend_summary)
+        except Exception as e:
+            logger.error(f"Failed to load purchase summary: {e}")
+            stats['spend'] = None
+
         return stats, files, selected_file
 
     except Exception as e:
@@ -204,6 +212,16 @@ def render_metrics(stats):
             metric_card('Stale Prices', f"{val.get('stale_qty', 0):,}", 'schedule', 'info', stale_sub)
             metric_card('Pricing Coverage', f"{val.get('coverage_pct', 0):.1f}%", 'price_check', 'info',
                         f"{val.get('priced_qty', 0):,} of {val.get('total_qty', 0):,} cards · reference prices, not per language/condition")
+
+        spend = stats.get('spend')
+        if spend and spend.get('orders'):
+            amounts = " · ".join(f"{v['total']:,.2f} {cur}" for cur, v in sorted(spend['per_currency'].items()))
+            this_month = datetime.now().strftime('%Y-%m')
+            month = spend['per_month'].get(this_month, {})
+            month_text = " · ".join(f"{v:,.2f} {cur}" for cur, v in sorted(month.items())) or "nothing"
+            with ui.link(target='/purchases').classes('no-underline flex-1 flex'):
+                metric_card('Purchases (Spend)', amounts, 'shopping_cart', 'secondary',
+                            sub_text=f"{spend['orders']} order(s) · this month: {month_text}")
 
 def value_history_option(series):
     """Line chart of daily valuation snapshots; coverage is plotted alongside the value

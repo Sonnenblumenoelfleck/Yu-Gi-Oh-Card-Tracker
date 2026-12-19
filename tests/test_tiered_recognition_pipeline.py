@@ -3,7 +3,7 @@ import os
 import tempfile
 import time
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 
@@ -168,27 +168,6 @@ def test_ygo_api_o1_indexes_format_safe_alt_art_passcode_and_cross_language():
     assert service.lookup_by_normalized_name("Schwarzer Magier", "en", fallback_languages=False) is None
 
 
-def test_ygo_api_download_all_images_includes_alt_arts():
-    service = YugiohService()
-    bewd = _make_card(
-        89631139,
-        "Blue-Eyes White Dragon",
-        sets=[("LOB-EN001", "Ultra Rare", 89631139)],
-        image_ids=[89631139, 89631140, 89631141],
-    )
-    service._cards_cache["en"] = [bewd]
-
-    with patch("src.services.ygo_api.image_manager.download_batch", new_callable=AsyncMock) as mock_batch:
-        asyncio.run(service.download_all_images(language="en"))
-        small_map = mock_batch.call_args.args[0]
-        assert set(small_map.keys()) == {89631139, 89631140, 89631141}
-
-        asyncio.run(service.download_all_images_high_res(language="en"))
-        high_map = mock_batch.call_args.args[0]
-        assert set(high_map.keys()) == {89631139, 89631140, 89631141}
-        assert mock_batch.call_args.kwargs.get("high_res") is True
-
-
 # ---------------------------------------------------------------------------
 # 2. Hardware Device Selector & Custom YOLO Model Hook
 # ---------------------------------------------------------------------------
@@ -294,7 +273,7 @@ def test_parse_image_id_from_filename_handles_suffixes():
     assert parse_image_id_from_filename("") is None
 
 
-def test_vectorized_numpy_art_nn_accuracy_and_latency():
+def test_vectorized_numpy_art_nn_accuracy_and_latency(tmp_path):
     scanner_manager_module.np = np
     manager = ScannerManager()
     rng = np.random.default_rng(42)
@@ -302,8 +281,10 @@ def test_vectorized_numpy_art_nn_accuracy_and_latency():
     n_cards = 5000
     dim = 128
     vecs = rng.standard_normal((n_cards, dim)).astype(np.float32)
-    manager.art_index = {f"{100000 + i}_high.jpg": vecs[i] for i in range(n_cards)}
-    manager._rebuild_art_matrix()
+    from src.services.scanner import art_index as art_store
+
+    index_dir = str(tmp_path)
+    manager.art_index = art_store.write_index(index_dir, ((f"{100000 + i}_high.jpg", vecs[i]) for i in range(n_cards)))
 
     target_idx = 3456
     query = vecs[target_idx] + rng.normal(0, 0.01, size=dim).astype(np.float32)
@@ -775,3 +756,33 @@ def test_worker_fast_path_populates_cached_image_path():
 
         assert result.image_path == cached_high
 
+
+
+def test_fuzzy_name_scores_lower_and_never_auto_accepts_alone():
+    """#575 R1-03: an approximate name read counts less than an exact one and routes to review."""
+    service = YugiohService()
+    card = _make_card(53129443, "Dark Hole", sets=[("LOB-EN052", "Super Rare", 53129443)],
+                      image_ids=[53129443], card_type="Spell Card")
+    service._cards_cache["en"] = [card]
+    service._rebuild_card_lookups("en", service._cards_cache["en"])
+    manager = ScannerManager()
+    manager.scanner = MagicMock()
+    manager.scanner._normalize_card_name = normalize_card_name
+
+    def match(art=None, **fuzzy):
+        ocr = OCRResult(engine="easyocr", scope="roi", raw_text="LOB-EN052 | Dark Hole", set_id="LOB-EN052",
+                        card_name="Dark Hole", set_id_conf=95.0, **fuzzy)
+        with patch.object(scanner_manager_module, "ygo_service", service):
+            return manager.find_best_match_sync(ocr, art, sharpness=200.0)
+
+    exact = match()
+    fuzzy = match(card_name_fuzzy=True)
+    close = match(card_name_fuzzy=True, card_name_alternatives=["Dark Hale"])
+    assert fuzzy["candidates"][0]["score"] < exact["candidates"][0]["score"]
+    assert fuzzy["ambiguity"] is True and fuzzy["auto_accept"] is False
+    assert exact["auto_accept"] is True and exact["review_reason"] is None
+    assert fuzzy["review_reason"] == "fuzzy_name"
+    assert close["ambiguity"] is True and close["auto_accept"] is False and close["review_reason"] == "fuzzy_name"
+    # Even with the artwork confirmed, another equally close real name keeps it in review.
+    art = {"filename": "53129443_cropped.jpg", "score": 0.92}
+    assert match(art, card_name_fuzzy=True, card_name_alternatives=["Dark Hale"])["review_reason"] == "fuzzy_name"

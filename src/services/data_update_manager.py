@@ -366,6 +366,7 @@ class DataUpdateManager:
         if legacy is not None and hasattr(legacy, "reload_if_changed"):
             legacy.reload_if_changed()
         written = 0
+        seen_points: Dict[Any, Dict[str, Any]] = {}
         per_collection: Dict[str, Any] = {}
         for filename in persistence.list_collections():
             try:
@@ -380,14 +381,14 @@ class DataUpdateManager:
                             continue
                         quote = self.cardmarket.quote(c_card.card_id, variant.set_code, variant.rarity)
                         if quote.has_price and quote.source == "cardmarket_price_guide":
-                            series = (
-                                legacy.daily_pricing.setdefault(str(c_card.card_id), {})
-                                .setdefault(str(variant.variant_id), {})
-                                .setdefault("cardmarket", {})
-                            )
-                            if series.get(snapshot_date) != quote.price:
-                                series[snapshot_date] = quote.price
-                                written += 1
+                            key = (str(c_card.card_id), str(variant.variant_id))
+                            if key not in seen_points:
+                                seen_points[key] = {
+                                    "subject": {"kind": "variant", "card_id": key[0], "variant_id": key[1]},
+                                    "source": "cardmarket-priceguide", "currency": "EUR",
+                                    "price_type": quote.metric or "trend", "observed_at": snapshot_date,
+                                    "price": quote.price,
+                                }
             valuation = self.valuation.value_collection(collection)
             per_collection[filename] = valuation.to_dict()
             if self.history is not None:
@@ -395,8 +396,21 @@ class DataUpdateManager:
                     self.history.record(filename, valuation)
                 except OSError as exc:
                     logger.warning("Could not record valuation snapshot for %s: %s", filename, exc)
-        if written and legacy is not None:
-            legacy._save_json(legacy.daily_pricing_file, legacy.daily_pricing)
+        if seen_points and legacy is not None:
+            history = getattr(legacy, "history", None)
+            if history is not None:
+                # Price history (#603) is the store of record; one point per owned printing and day.
+                result = history.add_points(list(seen_points.values()),
+                                            summary=f"Owned printings price snapshot ({len(seen_points)} prices)")
+                written = int(result.get("accepted", 0))
+            else:  # pragma: no cover - pre-#603 pricing service
+                for (cid, vid), pt in seen_points.items():
+                    series = legacy.daily_pricing.setdefault(cid, {}).setdefault(vid, {}).setdefault("cardmarket", {})
+                    if series.get(snapshot_date) != pt["price"]:
+                        series[snapshot_date] = pt["price"]
+                        written += 1
+                if written:
+                    legacy._save_json(legacy.daily_pricing_file, legacy.daily_pricing)
         totals = {
             "collections": len(per_collection),
             "history_points_written": written,

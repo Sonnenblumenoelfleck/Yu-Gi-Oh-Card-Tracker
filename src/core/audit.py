@@ -52,7 +52,7 @@ logger = logging.getLogger(__name__)
 
 SCHEMA_VERSION = 1
 AUDIT_DIR = os.path.join("data", "audit")
-SOURCES = ("ui", "api", "mcp", "import", "scan", "system")
+SOURCES = ("ui", "api", "mcp", "import", "scan", "system", "legacy")
 DEFAULT_MAX_DIFF_ITEMS = 200
 _REDACTED = "[redacted]"
 _SECRET_NAMES = frozenset({
@@ -250,6 +250,7 @@ class AuditLog:
         self._failures = 0
         self._last_error: Optional[str] = None
         self._last_failure_at: Optional[str] = None
+        self._usage_cache: Optional[Tuple[float, str, Dict[str, Any]]] = None
         self.enabled = True
 
     # -- configuration -------------------------------------------------------
@@ -382,6 +383,47 @@ class AuditLog:
         self._notify(public)
         return public
 
+    def import_entries(self, entries: List[Dict[str, Any]]) -> Dict[str, int]:
+        """Write complete entries built elsewhere (legacy conversion) into the month file
+        of their own timestamp. Entries whose id is already in the log are skipped, so
+        importing the same entries again writes nothing. Values are redacted as usual."""
+        by_month: Dict[str, List[Dict[str, Any]]] = {}
+        for entry in entries:
+            clean = dict(entry)
+            for key in ("before", "after", "metadata"):
+                if key in clean:
+                    clean[key] = redact_secrets(clean[key])
+            for key in ("entity_id", "summary"):
+                if isinstance(clean.get(key), str):
+                    clean[key] = redact_text(clean[key])
+            by_month.setdefault(clean["timestamp"][:7], []).append(clean)
+        written = skipped = 0
+        with self._lock:
+            for month, items in sorted(by_month.items()):
+                path = os.path.join(self.directory, f"{month}.jsonl")
+                present = self._ids_in_file(path)
+                fresh = []
+                for item in sorted(items, key=lambda e: (e["timestamp"], e["id"])):
+                    if item["id"] in present:
+                        skipped += 1
+                        continue
+                    present.add(item["id"])
+                    fresh.append(item)
+                if fresh:
+                    self._append_lines(path, fresh)
+                    written += len(fresh)
+        return {"written": written, "already_present": skipped}
+
+    @staticmethod
+    def _ids_in_file(path: str) -> set:
+        ids = set()
+        if not os.path.exists(path):
+            return ids
+        for raw in _read_jsonl(path):
+            if isinstance(raw, dict) and raw.get("id"):
+                ids.add(raw["id"])
+        return ids
+
     def recover(self) -> Dict[str, Any]:
         """Load the spool (e.g. at startup) and write whatever is pending."""
         with self._lock:
@@ -434,7 +476,43 @@ class AuditLog:
                 "last_error": self._last_error,
                 "last_failure_at": self._last_failure_at,
                 "oldest_pending_at": self._pending[0]["timestamp"] if pending else None,
+                "storage": self.storage_usage(),
             }
+
+    USAGE_CACHE_SECONDS = 60.0
+
+    def storage_usage(self, *, refresh: bool = False) -> Dict[str, Any]:
+        """Disk used by the history: monthly logs and full before/after blobs.
+
+        Cached for a minute (every page shows the status banner).
+        """
+        import time
+
+        now = time.monotonic()
+        cached = self._usage_cache
+        if (not refresh and cached is not None and cached[1] == self.directory
+                and now - cached[0] < self.USAGE_CACHE_SECONDS):
+            return dict(cached[2])
+        usage = {"log_files": 0, "log_bytes": 0, "blob_files": 0, "blob_bytes": 0}
+        try:
+            with os.scandir(self.directory) as entries:
+                for item in entries:
+                    if item.is_file() and item.name.endswith(".jsonl"):
+                        usage["log_files"] += 1
+                        usage["log_bytes"] += item.stat().st_size
+        except OSError:
+            pass
+        try:
+            with os.scandir(os.path.join(self.directory, BLOB_DIR_NAME)) as entries:
+                for item in entries:
+                    if item.is_file() and item.name.endswith(".json.gz"):
+                        usage["blob_files"] += 1
+                        usage["blob_bytes"] += item.stat().st_size
+        except OSError:
+            pass
+        usage["total_bytes"] = usage["log_bytes"] + usage["blob_bytes"]
+        self._usage_cache = (now, self.directory, usage)
+        return dict(usage)
 
     def _notify(self, entry: Dict[str, Any]) -> None:
         for listener in list(self._listeners):
@@ -549,7 +627,13 @@ class AuditLog:
         return False
 
     def _append_line(self, path: str, entry: Dict[str, Any]) -> None:
-        line = (json.dumps(entry, ensure_ascii=False, separators=(",", ":"), default=str) + "\n").encode("utf-8")
+        self._append_lines(path, [entry])
+
+    def _append_lines(self, path: str, entries: List[Dict[str, Any]]) -> None:
+        """Append entries with one write and one flush to disk (same guarantees as one line)."""
+        line = "".join(
+            json.dumps(entry, ensure_ascii=False, separators=(",", ":"), default=str) + "\n" for entry in entries
+        ).encode("utf-8")
         directory = os.path.dirname(path)
         os.makedirs(directory, exist_ok=True)
         created = not os.path.exists(path)

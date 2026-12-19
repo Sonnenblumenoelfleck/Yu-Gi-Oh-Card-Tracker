@@ -1019,10 +1019,10 @@ class ScanPage:
                  ui.label('DEFAULTS').classes('oy-label mr-2')
                  ui.select(['EN', 'DE', 'FR', 'IT', 'ES', 'PT', 'JP', 'KR'], label='Lang',
                            value=self.default_language,
-                           on_change=lambda e: [setattr(self, 'default_language', e.value), persistence.save_ui_state({'scan_default_lang': e.value})]).props('dense options-dense borderless').classes('w-16')
+                           on_change=lambda e: [setattr(self, 'default_language', e.value), persistence.save_ui_state({'scan_default_lang': e.value})]).props('dense options-dense borderless').classes('w-20')  # w-16 cut the value to "E"
                  ui.select(CARD_CONDITIONS, label='Cond',
                            value=self.default_condition,
-                           on_change=lambda e: [setattr(self, 'default_condition', e.value), persistence.save_ui_state({'scan_default_cond': e.value})]).props('dense options-dense borderless').classes('w-28')
+                           on_change=lambda e: [setattr(self, 'default_condition', e.value), persistence.save_ui_state({'scan_default_cond': e.value})]).props('dense options-dense borderless').classes('w-36')  # fits "Near Mint"
 
                  # Ensure value is in options to prevent ValueError on render
                  if self.default_storage not in self.target_storage_options:
@@ -1359,10 +1359,11 @@ class ScanPage:
 
     @ui.refreshable
     def render_recent_scans_header(self):
-        with ui.row().classes('w-full p-2 bg-white/[.03] border-b border-white/10 items-center justify-between gap-2 flex-nowrap overflow-x-auto'):
+        # Wraps onto a second line when narrow (it was cramped at 1024 px).
+        with ui.row().classes('w-full p-2 bg-white/[.03] border-b border-white/10 items-center justify-between gap-2 flex-wrap'):
             ui.label('Recent Scans').classes('oy-display text-base font-semibold text-white whitespace-nowrap px-2')
 
-            with ui.row().classes('items-center gap-1 flex-nowrap'):
+            with ui.row().classes('items-center gap-1 flex-wrap'):
                 # Undo
                 ui.button(icon='undo', on_click=self.undo_last_action).props('flat dense color=white').tooltip("Undo last action")
 
@@ -1378,7 +1379,7 @@ class ScanPage:
                     ui.checkbox('Storage', value=self.update_apply_storage,
                                 on_change=lambda e: [setattr(self, 'update_apply_storage', e.value), persistence.save_ui_state({'scan_update_apply_storage': e.value})]).props('dense size=xs').classes('text-[10px]')
 
-                ui.button("REMOVE ALL", on_click=self.on_remove_all_click).props('flat dense color=negative size=sm').classes('font-bold')
+                ui.button("REMOVE ALL", on_click=self.on_remove_all_click).props('flat dense color=negative size=sm').classes('font-bold whitespace-nowrap')
 
                 ui.separator().props('vertical')
 
@@ -1889,16 +1890,14 @@ class ScanPage:
             self.check_undo_add_all_availability()
             return
 
-        # Perform Undo
-        last_change = changelog_manager.undo_last_change(self.target_collection_file)
-
         try:
             target_collection = await run.io_bound(persistence.load_collection, self.target_collection_file)
 
-            # Revert on Target (Remove cards)
+            # Revert on Target (Remove cards); mark it undone only once saved (#600)
             UndoService.apply_inverse(target_collection, last_change)
             with audit.batch("Undo add from scan", source="scan"):
                 await save_collection_from_ui(target_collection, self.target_collection_file)
+            changelog_manager.undo_last_change(self.target_collection_file)
 
             # Add cards back to Recent Scans
             changes = last_change.get('changes', [])
@@ -2117,14 +2116,8 @@ class ScanPage:
                     type="", frameType="", desc=""
                 )
 
-            # We need to inject the timestamp to ensure sorting works in recent list
-            # Since CollectionEntry doesn't have a dedicated timestamp, we misuse purchase_date or similar?
-            # User agreed to "Scan: Transform ... into a full fledged collection".
-            # I will reuse purchase_date as timestamp string
-
-            # Note: CollectionEditor doesn't let us pass purchase_date directly in apply_change easily without modifying it
-            # But CollectionEditor.apply_change returns True/False.
-            # I might need to find the entry and update it.
+            # The scan timestamp goes to CollectionEntry.scanned_at (#573); purchase_date
+            # is left for real purchase data. _update_entry_timestamp sets it after apply_change.
 
             first_ed = bool(result_dict.get('first_edition', False) or self.default_first_ed)
             cond = result_dict.get('condition') or self.default_condition
@@ -2365,7 +2358,7 @@ class ScanPage:
                              if (e.condition == match_criteria.get('condition') and
                                  e.language == match_criteria.get('language') and
                                  e.first_edition == match_criteria.get('first_edition')):
-                                 e.purchase_date = timestamp
+                                 e.scanned_at = timestamp
 
     async def _ensure_global_variant_exists(self, result_dict: Dict[str, Any]):
         """Checks if the scanned variant exists in the global DB, adds it if not."""
@@ -2557,15 +2550,15 @@ class ScanPage:
                         })
                         count += entry.quantity
 
-            # Log Batch to Target
+            with audit.batch("Add scanned cards", source="scan"):
+                await save_collection_from_ui(target_collection, self.target_collection_file)
+
+            # Log Batch to Target, only once it is saved (#600)
             changelog_manager.log_batch_change(
                 self.target_collection_file,
                 "Batch Add from Scan",
                 batch_changes
             )
-
-            with audit.batch("Add scanned cards", source="scan"):
-                await save_collection_from_ui(target_collection, self.target_collection_file)
 
             ui.notify(f"Added {count} cards to {target_collection.name}", type='positive')
             if self.pending_review_count > 0:
@@ -3256,13 +3249,16 @@ def scan_page():
                     page.render_status_controls()
 
                 # RIGHT PANEL: Live Session Stats & Recent Scans Gallery
-                with ui.column().classes('w-full lg:w-1/2 h-full bg-dark border-l border-gray-800 flex flex-col overflow-hidden'):
+                # #625: the row only has a min-height, so "h-full" resolves to nothing. The panel
+                # stretches to the row instead, and the list box gets a floor and an absolutely
+                # filled scroll area (a q-scroll-area has no height of its own: "h-full" made it 0px).
+                with ui.column().classes('w-full lg:w-1/2 h-full self-stretch bg-dark border-l border-gray-800 flex flex-col overflow-hidden'):
                     with ui.column().classes('w-full p-2 border-b border-gray-800'):
                         page.render_session_stats()
                     page.render_recent_scans_header()
 
-                    with ui.column().classes('w-full flex-grow relative bg-black/20 overflow-hidden'):
-                        with ui.scroll_area().classes('w-full h-full'):
+                    with ui.column().classes('w-full flex-grow min-h-[20rem] relative bg-black/20 overflow-hidden'):
+                        with ui.scroll_area().classes('absolute inset-0').props('id="scan-recent-scroll"'):
                             page.render_live_list()
 
         # --- TAB 2: REVIEW QUEUE (Non-Blocking) ---

@@ -26,3 +26,7 @@ build/
 /failed_test.png
 /verification/*.png
 .venv/
+
+# Scanner model weights (downloaded by Ultralytics) and the art-index cache
+*.pt
+debug/scans/

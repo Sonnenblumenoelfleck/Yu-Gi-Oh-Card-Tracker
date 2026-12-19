@@ -32,7 +32,7 @@ same operation. Entries are never edited or deleted. An undo is recorded as a ne
 | `id` | Unique id, sortable in write order |
 | `timestamp` | UTC, ISO 8601 with milliseconds (`...Z`) |
 | `actor` | `{kind, name, key_id}`: `user`/`api_key`/`system`; the owner appears under the configured username (`local-user` only if none is known) |
-| `source` | `ui`, `api`, `mcp`, `import`, `scan` or `system` (an operation label such as an import can override the channel) |
+| `source` | `ui`, `api`, `mcp`, `import`, `scan`, `system` or `legacy` (an operation label such as an import can override the channel) |
 | `via` | The channel the actor used (`ui`, `api`, `system`, ...), kept even when `source` is an operation |
 | `entity_type`, `entity_id` | What changed, see the table below |
 | `action` | `create`, `update`, `delete`, `rename`, `move`, `import`, `undo`, `bulk_update`, ... |
@@ -56,7 +56,8 @@ redacted anywhere, including summaries, reasons and ids.
 | `deck` | `folder/name.ydk` | Save, import, rename, duplicate, move, delete; deck details (favorite, tags, notes, cover, format) |
 | `deck_folder` | `Tournament/2026` | Create, rename, delete (with moved or deleted decks), folder style |
 | `card` | card id | Card database edits of up to 20 cards (one entry per card, field-level before/after) |
-| `catalog` | `card_db/en` | Bulk catalog changes such as a database refresh (counts, ids, first diffs; full change in a blob) |
+| `catalog` | `card_db/en` | `refresh_failed` when a refresh is refused (damaged overlay). Bulk catalog changes such as a database refresh: counts, ids, first diffs; the blob holds a compact diff (changed fields, added/removed/changed variants, removed cards in full). Price-only changes are counted (`stats.price_only`, `price_changed_ids`), not stored |
+| `catalog_overlay` | language (`en`) | Local catalog edits kept across refreshes (`data/db/overlay.json`, see `docs/Catalog.md`), including the one-time migration |
 | `catalog_set`, `catalog_sets` | set code, `sets` | Set list (`data/db/sets.json`): names, dates, images |
 | `price` | `daily_card_pricing` | Price writes and imports (changed card/variant/source paths) |
 | `banlist` | banlist name | Banlist downloads and edits |
@@ -93,6 +94,39 @@ whose `after` is its inverse. The save that applies the inverse is recorded as a
 `update`. Both share one correlation id (operation "Undo last change"). So the history
 always shows the original change, the undo, and the compensating change.
 
+Changelog entries are written only after the change they describe is saved, and the undo
+marker only after the undo's own save succeeded (#600). A refused save (see "Concurrent
+edits") leaves the changelog as it was, so Undo Last reverts the last change that really was
+saved, and a refused undo can be retried.
+
+Setting a quantity (API `PATCH .../cards/{id}`, batch `set`, the quantity fields in the UI) is
+written as the `ADD` or `REMOVE` of the difference to the previous quantity, so undoing it
+restores the previous quantity (5 -> set 10 -> undo -> 5). The changelog format is unchanged.
+Older `SET` entries do not record the previous quantity; Undo refuses them with a message
+instead of guessing.
+
+## Legacy changelogs
+
+Changes made before the audit log exist only in `data/changelogs/*.log` and
+`data/changelogs/decks/*.log`. **Settings → Backup & restore → Import legacy changelogs**,
+`POST /api/v1/history/legacy-import` (admin) or `python -m src.cli history import-legacy`
+copies them into the history; a restore does it automatically. Every line becomes an entry with
+source `legacy`, the line's original timestamp, one correlation id per file and
+`metadata.legacy` (file, line, original id). Single changes carry `quantity_delta`; an undo
+marker's `before` is the change it undid. A legacy batch (for example "Bulk Updated 97
+stacks") stays one `bulk_update` entry with its changes in `after`; `quantity_delta` counts
+`UPDATE` changes as 0 (same copies, new properties) and `metadata.updates` lists, per updated
+card, the properties that changed (old → new) when the line recorded the old values. Ids are derived from file, line and content, so running
+it again adds nothing. The changelogs are still written next to the audit log (Undo uses them),
+so per file, lines at or after the first native history entry of that collection or deck are
+counted as `superseded` and not imported; a file without native history is imported in full.
+Because the changelog line is written at once and the history entry only after the debounced
+save, a line up to 10 seconds before that first entry also counts as `superseded`, but only when
+a history entry of the same collection or deck within 10 seconds after it names the same card(s)
+with a matching action; otherwise it is imported.
+`data/audit/legacy_import_report.json` accounts for every line (converted, already present,
+superseded, blank, unreadable with reason). The original files stay.
+
 ## Reading the history
 
 - **UI:** the **History** page (`/history`) filters by entity type, entity id (prefix),
@@ -107,7 +141,8 @@ always shows the original change, the undo, and the compensating change.
   `{items, total, limit, offset, has_more}`; `total` is `null` when the search stopped
   early, so use `has_more` for paging. Reading needs the `read` scope.
   `GET /api/v1/history/{id}` returns one entry, `GET /api/v1/history/{id}/full` its full
-  before/after, and `GET /api/v1/history/status` the spool state.
+  before/after, and `GET /api/v1/history/status` the spool state and the disk space used
+  (`storage`: log and blob files and bytes, also shown on the History page).
 
 ## For developers: recording changes
 
