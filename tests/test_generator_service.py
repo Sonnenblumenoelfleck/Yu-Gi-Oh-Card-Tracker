@@ -169,3 +169,28 @@ def test_requirement_report_explains_impossible_mechanics():
     rep = requirement_report(rules, ix, rows, np.full(rows.size, 3))
     assert rep["pendulum"]["ok"] is False and "Pendulum" in rep["pendulum"]["reason"]
     assert rep["synchro"]["ok"] is False
+
+
+def test_cancel_during_engine_post_processing_stays_cancelled(svc):
+    """A cancel that arrives after the worker finished (engine analysis / improvement phase) stops
+    that phase and is never overwritten by "done"."""
+    gen, sync, pm, data = svc
+    _collection(pm, 3)
+    started = {}
+
+    async def slow_post(job, req, res):
+        started["yes"] = True
+        await asyncio.sleep(30)                 # stands in for engine lines / improvement rounds
+
+    gen._post_process = slow_post
+
+    async def go():
+        job = gen.start("generate", {"count": 1, "effort": "fast", "engine_validation": True})
+        while "yes" not in started and job.status in ("queued", "running"):
+            await asyncio.sleep(0.01)
+        assert await gen.cancel(job.id)
+        # the job's task itself must end promptly (not after the 30 s post-processing) ...
+        await asyncio.wait_for(asyncio.shield(job.task), 5)
+        # ... and its final status stays "cancelled"
+        assert job.status == "cancelled"
+    asyncio.run(go())

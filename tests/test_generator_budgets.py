@@ -53,11 +53,13 @@ def test_independent_validator_catches_every_violation():
     assert any("banlist allows 1" in p for p in probs)
 
 
-def _summary(boss, inter=0.5, dmg=0.0, hands=20, usage=None):
+def _summary(boss, inter=0.5, dmg=0.0, hands=20, usage=None, level=None, jitter=0.3):
     p = {"hands": hands, "boss_rate": boss, "extra_avg": boss, "monsters_avg": 1.0, "interaction_avg": inter,
          "searched_avg": 0.5, "damage_avg": dmg}
+    level = boss * 5 if level is None else level
     m = {"passive": p, "interrupt": dict(p, boss_rate=boss / 2), "recovery_boss_rate": boss / 2,
-         "card_usage": usage or {}}
+         "card_usage": usage or {},
+         "hand_scores": {str(k): level + jitter * ((k * 7) % 5 - 2) / 2 for k in range(hands)}}
     return m
 
 
@@ -93,10 +95,13 @@ def test_iterative_optimisation_keeps_better_variants_only_and_explains_changes(
         return {"decks": [better if calls["n"] == 1 else worse]}
 
     async def fake_lines(d, lines, seed, deadline):
-        usage = {"4": {"drawn": 8, "used": 0}} if d is better else {}
-        summ = dict(_summary(0.6 if d is better else 0.2, usage=usage), engine_score=1.3 if d is better else 0.8)
+        is_better = d["main"] == better["main"]
+        usage = {"4": {"drawn": 8, "used": 0}} if is_better else {}
+        summ = dict(_summary(0.6 if is_better else 0.2, usage=usage), engine_score=1.3 if is_better else 0.8)
         d.setdefault("engine", {})["lines"] = summ
+        seen_seeds.add(seed)
         return summ
+    seen_seeds = set()
 
     svc._worker, svc._lines = fake_worker, fake_lines
     svc._roles = lambda d: {"starter": set(), "interaction": set(), "payoff": {2}}
@@ -120,3 +125,39 @@ def test_iterative_optimisation_keeps_better_variants_only_and_explains_changes(
     assert added["reason"] == "searched by Mon"
     # round 2 produced a worse variant: it was measured and rejected
     assert [e["accepted"] for e in res["optimization_log"]] == [True, False]
+    # adoption needed a paired advantage on the optimisation hands and a confirmation on independent hands
+    first = res["optimization_log"][0]
+    assert first["paired"]["t"] >= 1.5 and first["confirmation"]["gain"] > 0
+    assert len(seen_seeds) >= 2 and o["confirmation"]["note"].startswith("independent")
+
+
+def test_noise_level_gains_are_not_adopted(monkeypatch):
+    """A variant that is better only by noise on the optimisation hands is rejected."""
+    from src.services.generator.service import GeneratorService, Job
+
+    class Adv:
+        _index = None
+    svc = GeneratorService(sync=None, advisor_service=Adv(), edition_service=None, config_get=lambda k, d=None: d)
+    orig = {"id": "gen-1", "name": "A", "strategy_key": "arch:A", "main": [1] * 40, "extra": [], "quality": {"quality": 70},
+            "card_relevance": {}, "explanation": {"cards": []}}
+    orig["engine"] = {"lines": dict(_summary(0.3, usage={"1": {"drawn": 8, "used": 0}}, level=1.0, jitter=2.0),
+                                    engine_score=1.0)}
+    noisy = dict(orig, main=[2] * 40)
+
+    async def fake_worker(job, req, timeout):
+        return {"decks": [noisy]}
+
+    async def fake_lines(d, lines, seed, deadline):
+        # +0.05 average with large per-hand noise in the opposite direction on half the hands
+        s = _summary(0.32, level=1.05, jitter=4.0)
+        d.setdefault("engine", {})["lines"] = dict(s, engine_score=1.05)
+        return d["engine"]["lines"]
+    svc._worker, svc._lines = fake_worker, fake_lines
+    svc._roles = lambda d: {"starter": set(), "interaction": set(), "payoff": set()}
+    import src.services.generator.service as S
+    monkeypatch.setattr(S, "validate_deck", lambda ix, d, req: [])
+    svc.advisor._index = type("I", (), {"idx": staticmethod(lambda c: None), "names": []})()
+    res = {"decks": [orig]}
+    asyncio.run(svc._improve(Job("j", "generate", {}), {"seed": 1, "time_budget": 10, "avoid": []}, res,
+                             {"lines": {"hands": 20, "beam": 3, "depth": 6, "decks": 1}, "rounds": 1}, deadline=1e18))
+    assert res["decks"][0] is orig and not res["optimization_log"][0]["accepted"]

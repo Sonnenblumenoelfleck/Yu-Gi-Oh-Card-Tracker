@@ -107,6 +107,9 @@ def summarize(res: Dict[str, Any], starters: Iterable[int], names=None, goal: st
         pb = out["passive"]["boss_rate"]
         out["recovery_ratio"] = round(out["interrupt"]["boss_rate"] / pb, 2) if pb else None
     out["card_usage"] = {str(c): {"drawn": usage_drawn[c], "used": usage_used[c]} for c in usage_drawn}
+    # per-hand best-line scores on the shared seeds (paired comparisons of two decks)
+    out["hand_scores"] = {str(line["seed"]): line["best"]["score"]
+                          for line in (res.get("passive") or {}).get("lines") or []}
     out["routes_seen"] = [r for r, _ in routes.most_common(5)]
     out["goal"] = goal
     out["engine_score"] = engine_score(out, goal)
@@ -148,3 +151,16 @@ def dead_in_lines(summary: Dict[str, Any], interaction: Iterable[int], min_drawn
         if u["drawn"] >= min_drawn and u["used"] == 0 and int(c) not in inter:
             out.append(int(c))
     return sorted(out)
+
+
+def paired(a: Dict[str, Any], b: Dict[str, Any]) -> Dict[str, float]:
+    """Paired per-hand comparison of deck b against deck a on the same seeds."""
+    sa, sb = a.get("hand_scores") or {}, b.get("hand_scores") or {}
+    common = [k for k in sa if k in sb]
+    if len(common) < 4:
+        return {"n": len(common), "mean": 0.0, "se": float("inf"), "t": 0.0}
+    d = [sb[k] - sa[k] for k in common]
+    mean = sum(d) / len(d)
+    var = sum((x - mean) ** 2 for x in d) / (len(d) - 1)
+    se = (var / len(d)) ** 0.5 or 1e-9
+    return {"n": len(d), "mean": round(mean, 3), "se": round(se, 3), "t": round(mean / se, 2)}

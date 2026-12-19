@@ -223,7 +223,8 @@ class GeneratorService:
                 res["settings"] = {k: v for k, v in job.settings.items() if k not in ("prices",)}
                 await self._post_process(job, req, res)
             job.result = res
-            job.status = "cancelled" if res.get("cancelled") else "done"
+            if job.status != "cancelled":            # a cancel during post-processing stays a cancel
+                job.status = "cancelled" if res.get("cancelled") else "done"
         except asyncio.CancelledError:
             job.status = "cancelled"
         except Exception as exc:
@@ -289,6 +290,10 @@ class GeneratorService:
                 await asyncio.wait_for(job.proc.wait(), 3)
             except (asyncio.TimeoutError, ProcessLookupError):
                 job.proc.kill()
+        elif job.task is not None and not job.task.done():
+            # engine analysis / improvement phase: cancel the task; the duel workers it started
+            # are closed in their finally blocks
+            job.task.cancel()
         return True
 
     # ------------------------------------------------------------------ post-processing
@@ -423,14 +428,40 @@ class GeneratorService:
                 n = max(1, cand_sum["passive"]["hands"])
                 se = ((best_sum["passive"]["boss_rate"] * (1 - best_sum["passive"]["boss_rate"])) / n) ** 0.5
                 worse_boss = cand_sum["passive"]["boss_rate"] < best_sum["passive"]["boss_rate"] - se
-                log.append({"proposal": d["id"], "round": rnd + 1, "gain": round(gain, 3), "accepted": gain > 0.03
-                            and not worse_boss, "avoided": sorted(avoid)})
-                if gain > 0.03 and not worse_boss:
+                pair = engine_lines.paired(best_sum, cand_sum)
+                entry = {"proposal": d["id"], "round": rnd + 1, "gain": round(gain, 3), "paired": pair,
+                         "avoided": sorted(avoid), "accepted": False}
+                log.append(entry)
+                # 1. clearly better on the optimisation hands (paired, beyond noise)
+                if not (gain > 0.03 and not worse_boss and pair["t"] >= 1.5):
+                    continue
+                # 2. independent confirmation on hands neither deck was optimised on
+                if time.time() > deadline - 10:
+                    entry["note"] = "no time left for the confirmation run"
+                    continue
+                conf_seed = seed + 7777
+                orig_conf = best.get("_confirm") or await self._lines(dict(best), lines, conf_seed, deadline)
+                cand_conf = await self._lines(dict(cand), lines, conf_seed, deadline)
+                if not orig_conf or not cand_conf:
+                    continue
+                best["_confirm"] = orig_conf
+                cpair = engine_lines.paired(orig_conf, cand_conf)
+                entry["confirmation"] = {"gain": round(cand_conf["engine_score"] - orig_conf["engine_score"], 3),
+                                         "paired": cpair}
+                if cand_conf["engine_score"] > orig_conf["engine_score"] and cpair["mean"] > 0:
+                    entry["accepted"] = True
+                    cand["_confirm"] = cand_conf
                     best, best_sum = cand, cand_sum
             if best is not d:
                 best["id"], best["validation"] = d["id"], {"ok": True, "problems": []}
                 best["optimization"] = self._diff(d, best, base, best_sum)
+                best["optimization"]["confirmation"] = {
+                    "original": (d.get("_confirm") or {}).get("engine_score"),
+                    "optimized": (best.get("_confirm") or {}).get("engine_score"),
+                    "hands": lines["hands"], "note": "independent hands the optimisation never saw"}
                 decks[pos] = best
+            for x in (d, best):
+                x.pop("_confirm", None)
         if log:
             res["optimization_log"] = log
 
@@ -457,10 +488,8 @@ class GeneratorService:
             changes.append({"card_id": cid, "name": name(cid), "from": a[cid], "to": b[cid], "reason": why})
         p0, p1 = before.get("passive") or {}, after.get("passive") or {}
         n = max(1, p1.get("hands") or 1)
-        diff = p1.get("boss_rate", 0) - p0.get("boss_rate", 0)
-        se = max(1e-9, ((p0.get("boss_rate", 0) * (1 - p0.get("boss_rate", 0)) +
-                         p1.get("boss_rate", 0) * (1 - p1.get("boss_rate", 0))) / n) ** 0.5)
-        conf = "high" if diff > 2 * se else "moderate" if diff > se else "low"
+        pair = engine_lines.paired(before, after)
+        conf = "high" if pair["t"] >= 3 else "moderate" if pair["t"] >= 2 else "low"
         return {
             "original": {"main": orig["main"], "extra": orig["extra"], "quality": orig["quality"].get("quality"),
                          "engine": before},
@@ -473,9 +502,11 @@ class GeneratorService:
                             "recovery_boss_rate": round((after.get("recovery_boss_rate") or 0)
                                                         - (before.get("recovery_boss_rate") or 0), 3)},
             "confidence": conf,
+            "paired": pair,
             "limitations": (f"Both decks were measured on the same {n} seeded opening hands with the rules engine "
-                            "(first turn, bounded beam search, scripted interruption). Short lines and the "
-                            "heuristic end-state score can miss stronger lines; this is not a win rate."),
+                            "(first turn, bounded beam search, scripted interruption) and the change was confirmed "
+                            "on a second, independent set of hands. Small samples, short lines and the heuristic "
+                            "end-state score can still miss stronger lines; this is not a win rate."),
         }
 
     # ------------------------------------------------------------------ validation and saving

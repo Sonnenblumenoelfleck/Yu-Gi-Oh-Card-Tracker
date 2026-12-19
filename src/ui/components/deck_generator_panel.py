@@ -280,8 +280,10 @@ class DeckGeneratorPanel:
     async def cancel(self) -> None:
         if self.job is not None:
             await generator_service.cancel(self.job.id)
-            ui.notify("Generation cancelled.")
-            self.render_status.refresh()
+            # the button lives in the refreshed status area; use the stable panel root
+            with self.root:
+                ui.notify("Generation cancelled.")
+                self.render_status.refresh()
 
     async def _poll(self) -> None:
         job = self.job
