@@ -152,8 +152,9 @@ Duels never write to collections or decks; the browser E2E test compares file ha
 * **Room setup:** the host creates a room. The 8-character room code plus a 32-character secret guest
   token form the invitation link. The guest needs no OpenYuGi account. The host's session uses a
   separate host token.
-* **What guests can reach:** `/duel/join/<code>` (duel only, no navigation), card images of that room
-  only (`/duel/img/<code>/<token>/…`) and `/duel/licenses`. Collections, decks, prices, the API,
+* **What guests can reach:** `/duel/join/<code>` (duel only, no navigation), card images
+  (`/duel/img/<code>/<token>/…`) of their own deck and of cards visible in their own redacted view
+  only, and `/duel/licenses`. Collections, decks, prices, the API,
   settings and the image cache stay behind the login (tested: 303/401).
 * **Guest decks:** guests choose a deck the host shared for this room, or paste a YDK list. They never
   see the host's deck list.
@@ -162,7 +163,33 @@ Duels never write to collections or decks; the browser E2E test compares file ha
 * **Hidden information:** every view is redacted on the server for its seat before it is sent, so no
   hidden card ever reaches the other browser, not even in the DOM or the websocket stream. This covers
   hands, face-down cards, Set cards, the opponent's Extra Deck, deck contents and order, and selection
-  hints. This was checked by inspecting the guest's websocket frames.
+  hints. Event redaction is an explicit allow-list modelled on the YGOPro reference server:
+  * cards confirmed in the Deck go to the confirming player only;
+  * event, message, selection and effect hints go to their player only;
+  * an engine message type that is not classified is withheld (and logged), never forwarded.
+* **Security investigation (December 2026)**, after one unexplained failure of the browser check
+  "host hand never sent to guest":
+  * **Every guest-facing channel was reviewed:** the board payload and log text (both built only from
+    the seat's redacted view), prompts, DOM, websocket frames, HTTP responses, reconnects, rematches,
+    concurrent rooms, duel history and replays (admin-only).
+  * **Fixed: image-cache probing (real leak).** The image route served any cached image to a room
+    token. Both decks' images are cached at duel start, so a guest could probe card ids (200 vs 404)
+    and learn the host's deck list, as well as the owner's other cached cards. It now serves only the
+    participant's own deck and cards in their own view; anything else is a 404. Demonstrated on the old
+    code with the browser test.
+  * **Fixed: three event-filter gaps** (deck confirmations, private hints, unclassified events). They
+    never reached the browser, because the UI renders no text for those events, but they broke the
+    documented redaction boundary.
+  * **Not explained:** the original failure ("Monster Reborn" found on the guest page). No mechanism
+    was found that could cause it, and it did not recur in more than 20 full and targeted runs. The
+    browser test now records the surrounding text if it ever happens again.
+  * **Tests:** `tests/test_duel_hidden_information.py` plays 8 held-out seeds plus reconnect, rematch
+    and concurrent-room scenarios against the real engine. The host holds sentinel cards that can
+    never become public. After every step the test checks the guest view, the observer view, the exact
+    browser payload and log lines, and the image route for sentinel ids, names and image URLs; the oracle
+    is independent of the code under test. Mutation checks confirm that disabling hand or draw
+    redaction, or the deck-confirmation rule, fails the tests. A browser variant scans every websocket
+    frame, HTTP response and DOM snapshot of the guest and probes the image route.
 * **Disconnects:** a disconnected player has 90 seconds to reconnect. The same link or a page reload
   restores the seat; after that the opponent wins by disconnect. Optional turn timers (3/5/10 minutes
   per turn) end the duel when time runs out.

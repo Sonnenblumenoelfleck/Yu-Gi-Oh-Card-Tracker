@@ -26,10 +26,29 @@ def register_duel_routes() -> None:
         from src.ui.duel_page import licenses_page
         licenses_page()
 
+    def _image_allowed(room, role: str, card_id: int) -> bool:
+        from src.services.duel.manager import image_codes_for
+        session = duel_manager.get(room.session_id) if room.session_id else None
+        codes = image_codes_for(room, role, session)
+        if card_id in codes:
+            return True
+        # the board may show a localized database printing (alternate art id) of a visible code
+        from src.ui.duel_page import _api_lookup
+        for c in codes:
+            api = _api_lookup(c)
+            if api is not None and (api.id == card_id or any(img.id == card_id for img in api.card_images)):
+                return True
+        return False
+
     @app.get("/duel/img/{code}/{token}/{card_id}.jpg")
     def duel_image(code: str, token: str, card_id: str):
         room = duel_manager.room(code)
-        if room is None or room.role_for_token(token) is None or not re.fullmatch(r"\d{1,10}", card_id):
+        role = room.role_for_token(token) if room is not None else None
+        if role is None or not re.fullmatch(r"\d{1,10}", card_id):
+            return Response(status_code=404)
+        # Only cards this participant may know about (own deck, own redacted view); anything
+        # else answers exactly like a missing file, so the image cache cannot be probed.
+        if not _image_allowed(room, role, int(card_id)):
             return Response(status_code=404)
         path = os.path.join("data", "images", f"{int(card_id)}.jpg")
         if not os.path.isfile(path):

@@ -175,3 +175,35 @@ class DuelManager:
 
 
 duel_manager = DuelManager()
+
+
+def _codes_in(obj: Any, out: set) -> None:
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k in ("code", "alias") and isinstance(v, int) and v:
+                out.add(v)
+            elif k == "codes" and isinstance(v, list):
+                out.update(c for c in v if isinstance(c, int) and c)
+            elif k == "overlay" and isinstance(v, list):
+                out.update(c for c in v if isinstance(c, int) and c)
+            else:
+                _codes_in(v, out)
+    elif isinstance(obj, list):
+        for v in obj:
+            _codes_in(v, out)
+
+
+def image_codes_for(room: "Room", role: str, session: Optional[Any] = None) -> set:
+    """Card codes whose images a room participant may load: their own deck list plus every
+    card in their own redacted view. Serving anything else would let a participant probe the
+    server's image cache, which holds both decks' images (and the owner's other cards), and
+    so learn the opponent's deck list."""
+    codes: set = set()
+    deck = room.decks.get(role) or {}
+    for key in ("main", "extra", "side"):
+        codes.update(int(c) for c in deck.get(key) or [] if str(c).isdigit())
+    if session is not None:
+        seat = 0 if role == "host" else 1
+        _codes_in(session.view(seat), codes)
+    return codes
+

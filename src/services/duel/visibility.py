@@ -86,6 +86,28 @@ def _code_visible_for_move(ev: Dict[str, Any], viewer: Optional[int]) -> bool:
     return False
 
 
+# Event types that carry no hidden information (locations, counts, LP, results, and cards
+# that are public at that moment by the rules: summons, activations, revealed deck tops,
+# announced names). Everything not listed here or handled below is dropped (default deny),
+# so a new engine message can never reach an opponent unreviewed.
+PUBLIC_EVENTS = frozenset({
+    "start", "win", "new_turn", "new_phase", "chained", "chain_solving", "chain_solved", "chain_end",
+    "chain_negated", "chain_disabled", "damage", "recover", "lp_update", "pay_lp_cost", "equip", "card_target",
+    "cancel_target", "become_target", "add_counter", "remove_counter", "attack", "battle_result",
+    "attack_disabled", "damage_step_start", "damage_step_end", "toss_coin", "toss_dice", "confirm_decktop",
+    "confirm_extratop", "shuffle_deck", "reverse_deck", "deck_top", "card_hint", "player_hint", "field_disabled",
+    "shuffle_set_card", "hand_res", "card_selected", "random_selected", "rejected", "summoned", "spsummoned",
+    "flipsummoned", "chaining",
+})
+# Hint types (OCG core MSG_HINT). As in the YGOPro reference server, event/message/
+# selection/effect hints describe the deciding player's own situation and go only to them;
+# the others (opponent's selection, announced race/attribute/card/number, card/zone hints)
+# are public.
+HINT_PRIVATE_TO_PLAYER = frozenset({1, 2, 3, 5})
+HINT_PUBLIC = frozenset({4, 6, 7, 8, 9, 10, 11})
+_unknown_logged: set = set()
+
+
 def redact_event(event: Dict[str, Any], viewer: Optional[int]) -> Optional[Dict[str, Any]]:
     """Return a viewer-safe copy of an engine event, or None if it must not be sent at all."""
     t = event.get("type")
@@ -115,12 +137,28 @@ def redact_event(event: Dict[str, Any], viewer: Optional[int]) -> Optional[Dict[
             c = ev.get(k, {})
             if not card_visible(c, viewer):
                 c["code"] = 0
-    elif t in ("summoning", "flipsummoning", "spsummoning", "chaining"):
-        pass  # summons and activations are public
-    elif t == "hint":
-        # Selection hints are private to the selecting player; other hints are public.
-        if ev.get("hint") == 3 and ev.get("player") != viewer:
+    elif t in ("summoning", "spsummoning", "flipsummoning"):
+        # Summons are public, except a monster Special Summoned face-down.
+        if ev.get("pos", 0) & POS_FACEDOWN and not ev.get("pos", 0) & POS_FACEUP and ev.get("con") != viewer:
+            ev["code"] = 0
+    elif t == "confirm_cards":
+        # Confirming cards in the Deck (e.g. "look at the top 3 cards") shows them to the
+        # confirming player only; confirmed cards elsewhere (a revealed searched card,
+        # a revealed hand) are shown to everyone.
+        in_deck = any(c.get("loc", 0) & LOCATION_DECK for c in ev.get("cards", []))
+        if in_deck and ev.get("player") != viewer:
             return None
+    elif t == "hint":
+        h = ev.get("hint")
+        if h in HINT_PRIVATE_TO_PLAYER or h not in HINT_PUBLIC:
+            if ev.get("player") != viewer:
+                return None
+    elif t not in PUBLIC_EVENTS:
+        if t not in _unknown_logged:
+            _unknown_logged.add(t)
+            import logging
+            logging.getLogger(__name__).warning("duel event type %r is not classified; withheld from clients", t)
+        return None
     return ev
 
 
