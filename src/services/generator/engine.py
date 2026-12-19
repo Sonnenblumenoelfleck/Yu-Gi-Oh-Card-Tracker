@@ -136,6 +136,11 @@ def generate(ix: AdvisorIndex, req: Dict[str, Any], progress: Progress = lambda 
         usable.sort(key=lambda st: (arch not in st.archetypes, len(st.archetypes), -st.score))
         if not usable:
             notes.append(f'The selected archetype "{arch}" has too few eligible cards for a deck.')
+    if req.get("only_strategy"):
+        # variants of one proposal (iterative optimisation): keep the strategy, change the build
+        usable = [st for st in usable if st.key == req["only_strategy"]] or usable[:0]
+        if not usable:
+            notes.append("The strategy of this proposal is no longer available in the pool.")
     if req.get("mechanic"):
         mech_first = [st for st in usable if st.mechanic == req["mechanic"]]
         usable = mech_first + [st for st in usable if st not in mech_first]
@@ -228,7 +233,7 @@ def generate(ix: AdvisorIndex, req: Dict[str, Any], progress: Progress = lambda 
         q = deck_quality(pool, rel, obj, d)
         ex = explain(pool, rel, d, rec)
         used_total += d.x + d.xe + d.xs
-        results.append(_deck_result(ix, pool, d, q, ex, k, rules))
+        results.append(_deck_result(ix, pool, d, q, ex, k, rules, params.goal))
     progress(STAGES[5], 0.95, "")
     if req.get("ownership") == "suggest_missing" and req.get("upgrade_pool") is not None:
         pass  # handled by the service with a separate request (see upgrade())
@@ -244,7 +249,8 @@ def generate(ix: AdvisorIndex, req: Dict[str, Any], progress: Progress = lambda 
             "timings": timings, "candidates_built": len(decks) if not simultaneous else len(chosen)}
 
 
-def _deck_result(ix: AdvisorIndex, pool, d: Deck, q, ex, k: int, rules: MechanicRules) -> Dict[str, Any]:
+def _deck_result(ix: AdvisorIndex, pool, d: Deck, q, ex, k: int, rules: MechanicRules,
+                 goal: str = "balanced") -> Dict[str, Any]:
     main = d.card_list(pool, "main")
     extra = d.card_list(pool, "extra")
     side = d.card_list(pool, "side")
@@ -280,13 +286,15 @@ def _deck_result(ix: AdvisorIndex, pool, d: Deck, q, ex, k: int, rules: Mechanic
         "mechanics": mechanics, "quality": q, "explanation": ex, "strengths": sw["strengths"],
         "weaknesses": sw["weaknesses"] + [f"Required {m} not meaningfully supported." for m in d.unmet] + d.notes,
         "composition": _composition(d),
+        "card_relevance": ({str(pool.card_id(p)): RELEVANCE_LABELS.get(int(d.relevance[p]), "other")
+                            for p in np.flatnonzero((d.x + d.xe) > 0).tolist()} if d.relevance is not None else {}),
         "engine_graph": {k: (round(v, 3) if isinstance(v, float) else v) for k, v in (d.engine or {}).items()
                          if k != "route_paths"},
         "static_routes": [{"cards": [pool.card_id(p) for p in path],
                            "text": " → ".join(_name(ix, pool.card_id(p)) for p in path),
                            "verified": False} for path in (d.engine or {}).get("route_paths", [])],
         "incomplete": d.incomplete, "unmet_requirements": d.unmet, "missing": owned_missing,
-        "score": round(d.score, 4), "goal": GOALS.get("balanced", {}).get("label"),
+        "score": round(d.score, 4), "goal": GOALS.get(goal, {}).get("label"), "goal_key": goal,
     }
 
 

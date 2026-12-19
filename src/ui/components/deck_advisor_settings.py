@@ -231,7 +231,10 @@ def deck_generator_settings_section() -> None:
                       on_change=lambda e: _set("generator_main_size", int(e.value or 40))).classes("w-44")
             ui.select({k: v["label"] for k, v in GOALS.items()}, value=g("generator_goal"), label="Default goal",
                       on_change=lambda e: _set("generator_goal", e.value)).classes("w-60")
-            ui.select({"fast": "Fast", "balanced": "Balanced", "deep": "Deep"}, value=g("generator_effort"),
+            from src.services.generator.budgets import labels as _budget_labels
+            _bl = _budget_labels()
+            ui.select({k: v.split(" (")[0] for k, v in _bl.items() if k != "custom"},
+                      value=g("generator_effort") if g("generator_effort") in _bl else "advanced",
                       label="Optimisation effort", on_change=lambda e: _set("generator_effort", e.value)).classes("w-40")
             ui.number("Maximum generation time (s)", value=g("generator_time_budget"), min=5, max=600,
                       on_change=lambda e: _set("generator_time_budget", int(e.value or 30))).classes("w-56")

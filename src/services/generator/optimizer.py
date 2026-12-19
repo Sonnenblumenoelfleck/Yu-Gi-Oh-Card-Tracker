@@ -65,7 +65,9 @@ BASE_T = {"starter": 8, "searcher": 6, "extender": 4, "boss": 3, "interruption":
           "draw": 2}
 EFFORT = {"fast": {"local_s": 0.0, "iters": 30, "seeds": 2.0, "anneal": False},
           "balanced": {"local_s": 0.5, "iters": 400, "seeds": 3.0, "anneal": False},
-          "deep": {"local_s": 2.5, "iters": 4000, "seeds": 4.0, "anneal": True}}
+          "deep": {"local_s": 2.5, "iters": 4000, "seeds": 4.0, "anneal": True},
+          "expert": {"local_s": 6.0, "iters": 12000, "seeds": 5.0, "anneal": True}}
+EFFORT["advanced"] = EFFORT["deep"]
 COPY_DECAY = {"starter": 0.95, "searcher": 0.95, "extender": 0.9, "deck_access": 0.9, "draw": 0.85,
               "boss": 0.5, "field": 0.35, "tribute": 0.55}
 

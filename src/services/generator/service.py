@@ -23,6 +23,9 @@ from src.services.advisor.mechanics import MechanicRules
 from src.services.history.editions import REGIONS
 from src.services.history.filters import HistoryFilter, compile_filter
 from src.services.child_env import child_env
+from src.services.generator import engine_lines
+from src.services.generator.budgets import budget_for
+from src.services.generator.validate import validate_deck
 
 logger = logging.getLogger(__name__)
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -41,7 +44,7 @@ GEN_DEFAULTS: Dict[str, Any] = {
     "generator_engine_validation": True,
     "generator_memory_mb": 1536,
 }
-EFFORT_TIME = {"fast": 10, "balanced": 30, "deep": 90}
+EFFORT_TIME = {"fast": 10, "balanced": 30, "deep": 90, "advanced": 90, "expert": 240, "custom": 90}
 
 
 def _limits(mem_mb: int) -> Callable[[], None]:
@@ -164,6 +167,7 @@ class GeneratorService:
                     years[str(cid)] = int(d[:4])
         rules = MechanicRules.from_dict(settings.get("mechanics"))
         effort = settings.get("effort") or self.cfg("generator_effort")
+        budget = budget_for(effort, settings.get("custom"))
         req = {
             "index_path": os.path.join(self.advisor.dir, "index.json.gz"),
             "owned": {str(k): v for k, v in owned.items()},
@@ -176,8 +180,8 @@ class GeneratorService:
             "goal": settings.get("goal") or "balanced", "weights": settings.get("weights") or {},
             "archetype": settings.get("archetype") or None, "mechanic": settings.get("mechanic") or None,
             "count": int(settings.get("count") or 5), "diversity": settings.get("diversity") or "balanced",
-            "effort": effort, "seed": int(settings.get("seed") or 1),
-            "time_budget": float(settings.get("time_budget") or EFFORT_TIME.get(effort, 30)),
+            "effort": budget["static"], "budget": budget["name"], "seed": int(settings.get("seed") or 1),
+            "time_budget": float(settings.get("time_budget") or EFFORT_TIME.get(budget["name"], 30)),
             "simultaneous": bool(settings.get("simultaneous")), "release_year": years,
             "avoid": settings.get("avoid") or [],
         }
@@ -289,40 +293,190 @@ class GeneratorService:
 
     # ------------------------------------------------------------------ post-processing
     async def _post_process(self, job: Job, req: Dict[str, Any], res: Dict[str, Any]) -> None:
-        decks = res.get("decks") or []
         settings = job.settings
         res["collection_revision"] = job.revision
+        budget = budget_for(settings.get("effort") or self.cfg("generator_effort"), settings.get("custom"))
+        res["budget"] = {k: budget[k] for k in ("name", "label", "time", "opening", "lines", "rounds")}
         validate = settings.get("engine_validation", self.cfg("generator_engine_validation"))
-        effort = req["effort"]
-        if validate and effort in ("balanced", "deep") and decks:
-            job.stage, job.fraction = "Optional simulation", 0.9
-            top = decks if effort == "deep" else decks[:3]
-            hands = 200 if effort == "deep" else 100
-            for d in top:
-                if job.status == "cancelled":
-                    return
+        ix = self.advisor._index or self.advisor._load()
+        # 1. independent constraint validation of every final proposal (never skipped)
+        kept = []
+        for d in res.get("decks") or []:
+            problems = validate_deck(ix, d, req)
+            d["validation"] = {"ok": not problems, "problems": problems}
+            if problems:
+                res.setdefault("notes", []).append(f"{d['name']} withheld: failed independent validation "
+                                                   f"({problems[0]}).")
+                logger.error("generator produced an invalid deck: %s", problems)
+            else:
+                kept.append(d)
+        res["decks"] = decks = kept
+        deadline = job.started + float(budget["time"]) + 30
+        seed = int(req["seed"])
+        used_engine = False
+        # 2. engine opening hands (legal first actions) for the best proposals
+        if validate and decks and budget["opening"]:
+            job.stage, job.fraction = "Engine: opening hands", 0.86
+            for d in decks[:budget["opening_decks"]]:
+                if job.status == "cancelled" or time.time() > deadline:
+                    break
                 if not 40 <= len(d["main"]) <= 60:
                     continue
-                sim = await self.advisor.simulate({"main": d["main"], "extra": d["extra"]}, None, hands=hands,
-                                                  seed=int(req["seed"]))
+                sim = await self.advisor.simulate({"main": d["main"], "extra": d["extra"]}, None,
+                                                  hands=budget["opening"], seed=seed)
                 d["engine"] = sim.get("before") if sim.get("ok") else {"error": sim.get("error")}
-            if effort == "deep":
-                await self._deep_improve(job, req, res)
-        res["engine_validation"] = bool(validate and effort in ("balanced", "deep"))
+                used_engine = used_engine or bool(sim.get("ok"))
+        # 3. multi-step engine lines (advanced / expert / custom)
+        lines = budget.get("lines")
+        if validate and decks and lines:
+            job.stage, job.fraction = "Engine: multi-step lines", 0.9
+            for d in decks[:lines["decks"]]:
+                if job.status == "cancelled" or time.time() > deadline:
+                    break
+                await self._lines(d, lines, seed, deadline)
+                used_engine = used_engine or bool((d.get("engine") or {}).get("lines"))
+        # 4. iterative improvement guided by the measured lines
+        if validate and decks and lines and budget["rounds"] and used_engine:
+            await self._improve(job, req, res, budget, deadline)
+        res["engine_validation"] = used_engine
 
-    async def _deep_improve(self, job: Job, req: Dict[str, Any], res: Dict[str, Any]) -> None:
-        """Deep mode: penalise Main Deck cards the engine never found playable, re-optimise once."""
-        avoid: Set[int] = set()
-        for d in res.get("decks") or []:
-            stats = (d.get("engine") or {}).get("never_playable") or []
-            avoid.update(int(c) for c in stats)
-        if not avoid:
-            return
-        req2 = dict(req, avoid=sorted(avoid), op="generate")
-        res2 = await self._worker(job, req2, timeout=float(req["time_budget"]) + 60)
-        if res2 and res2.get("decks"):
-            res["deep_iteration"] = {"avoided": sorted(avoid), "before": [d["quality"]["quality"] for d in res["decks"]],
-                                     "after": [d["quality"]["quality"] for d in res2["decks"]]}
+    def _roles(self, d: Dict[str, Any]) -> Dict[str, Set[int]]:
+        ix = self.advisor._index
+        from src.services.advisor.recommender import DeckProfile
+        prof = DeckProfile(ix, d["main"], d["extra"])
+        out = {"starter": set(), "interaction": set(), "payoff": set(int(c) for c in d["extra"])}
+        canon = {}
+        for c in d["main"] + d["extra"]:
+            r = ix.idx(c)
+            if r is not None:
+                canon.setdefault(r, set()).add(int(c))
+        for r, roles in prof.roles.items():
+            codes = canon.get(r, {int(ix.ids[r])})
+            if "starter" in roles:
+                out["starter"] |= codes
+            if roles & {"interruption", "hand_trap"}:
+                out["interaction"] |= codes
+            if "boss" in roles:
+                out["payoff"] |= codes
+        return out
+
+    async def _lines(self, d: Dict[str, Any], lines: Dict[str, Any], seed: int, deadline: float) -> Optional[Dict]:
+        if not 40 <= len(d["main"]) <= 60:
+            return None
+        roles = self._roles(d)
+        ix = self.advisor._index
+        names = lambda c: ix.names[ix.idx(int(c))] if ix.idx(int(c)) is not None else str(c)  # noqa: E731
+        budget_s = max(10.0, min(lines["hands"] * 1.5 + 10, deadline - time.time()))
+        res = await engine_lines.explore({"main": d["main"], "extra": d["extra"]}, hands=lines["hands"],
+                                         beam=lines["beam"], depth=lines["depth"], seed=seed,
+                                         interaction=roles["interaction"], payoff=roles["payoff"],
+                                         time_limit=budget_s)
+        d.setdefault("engine", {})
+        if not res.get("ok"):
+            d["engine"]["lines_error"] = res.get("error")
+            return None
+        summary = engine_lines.summarize(res, roles["starter"], names, goal=d.get("goal_key") or "balanced")
+        summary["verified_routes"] = engine_lines.mark_verified_routes(d, res)
+        d["engine"]["lines"] = summary
+        return summary
+
+    async def _improve(self, job: Job, req: Dict[str, Any], res: Dict[str, Any], budget: Dict[str, Any],
+                       deadline: float) -> None:
+        """Iterative optimisation: rebuild the same strategy while avoiding cards the engine never used
+        (or never could play), measure the variant on the same seeds, keep it only when it is better."""
+        lines = budget["lines"]
+        seed = int(req["seed"])
+        ix = self.advisor._index
+        decks = res["decks"]
+        log: List[Dict[str, Any]] = []
+        for pos, d in enumerate(list(decks[:lines["decks"]])):
+            base = (d.get("engine") or {}).get("lines")
+            if not base or base.get("engine_score") is None or not d.get("strategy_key"):
+                continue
+            best, best_sum = d, base
+            avoid: Set[int] = set(int(c) for c in req.get("avoid") or [])
+            for rnd in range(int(budget["rounds"])):
+                if job.status == "cancelled" or time.time() > deadline - 10:
+                    break
+                roles = self._roles(best)
+                # unused in the measured first turns, but core cards of the strategy are kept (they may
+                # matter on later turns, e.g. burn or recursion) unless the engine never let them be played
+                rel_map = best.get("card_relevance") or {}
+                unused = set(engine_lines.dead_in_lines(best_sum, roles["interaction"]))
+                dead = {c for c in unused if rel_map.get(str(c)) != "core"}
+                dead |= set(int(c) for c in (best.get("engine") or {}).get("never_playable") or [])
+                dead -= roles["payoff"]
+                if not dead - avoid:
+                    break
+                avoid |= dead
+                job.stage = f"Improving proposal {pos + 1} (round {rnd + 1})"
+                req2 = dict(req, op="generate", avoid=sorted(avoid), only_strategy=best["strategy_key"], count=1,
+                            seed=seed + 101 * (rnd + 1), time_budget=min(30.0, float(req["time_budget"])))
+                res2 = await self._worker(job, req2, timeout=float(req2["time_budget"]) + 60)
+                cand = ((res2 or {}).get("decks") or [None])[0]
+                if not cand or validate_deck(ix, cand, req):
+                    continue
+                cand_sum = await self._lines(cand, lines, seed, deadline)
+                if not cand_sum or cand_sum.get("engine_score") is None:
+                    continue
+                gain = cand_sum["engine_score"] - best_sum["engine_score"]
+                n = max(1, cand_sum["passive"]["hands"])
+                se = ((best_sum["passive"]["boss_rate"] * (1 - best_sum["passive"]["boss_rate"])) / n) ** 0.5
+                worse_boss = cand_sum["passive"]["boss_rate"] < best_sum["passive"]["boss_rate"] - se
+                log.append({"proposal": d["id"], "round": rnd + 1, "gain": round(gain, 3), "accepted": gain > 0.03
+                            and not worse_boss, "avoided": sorted(avoid)})
+                if gain > 0.03 and not worse_boss:
+                    best, best_sum = cand, cand_sum
+            if best is not d:
+                best["id"], best["validation"] = d["id"], {"ok": True, "problems": []}
+                best["optimization"] = self._diff(d, best, base, best_sum)
+                decks[pos] = best
+        if log:
+            res["optimization_log"] = log
+
+    def _diff(self, orig: Dict[str, Any], new: Dict[str, Any], before: Dict[str, Any],
+              after: Dict[str, Any]) -> Dict[str, Any]:
+        from collections import Counter
+        ix = self.advisor._index
+        name = lambda c: ix.names[ix.idx(int(c))] if ix.idx(int(c)) is not None else str(c)  # noqa: E731
+        a, b = Counter(orig["main"] + orig["extra"]), Counter(new["main"] + new["extra"])
+        usage = before.get("card_usage") or {}
+        never = set(int(c) for c in (orig.get("engine") or {}).get("never_playable") or [])
+        reasons_new = {c["card_id"]: c.get("reason") for c in (new.get("explanation") or {}).get("cards") or []}
+        changes = []
+        for cid in sorted(set(a) | set(b), key=lambda c: (b[c] - a[c], name(c))):
+            if a[cid] == b[cid]:
+                continue
+            u = usage.get(str(cid)) or {}
+            if b[cid] < a[cid]:
+                why = ("never legally playable in the measured opening hands" if cid in never else
+                       f"drawn in {u.get('drawn', 0)} measured hands, used by none of the best lines"
+                       if u.get("drawn") else "replaced to make room for better-connected cards")
+            else:
+                why = reasons_new.get(cid) or "fits the strategy better in the re-optimised build"
+            changes.append({"card_id": cid, "name": name(cid), "from": a[cid], "to": b[cid], "reason": why})
+        p0, p1 = before.get("passive") or {}, after.get("passive") or {}
+        n = max(1, p1.get("hands") or 1)
+        diff = p1.get("boss_rate", 0) - p0.get("boss_rate", 0)
+        se = max(1e-9, ((p0.get("boss_rate", 0) * (1 - p0.get("boss_rate", 0)) +
+                         p1.get("boss_rate", 0) * (1 - p1.get("boss_rate", 0))) / n) ** 0.5)
+        conf = "high" if diff > 2 * se else "moderate" if diff > se else "low"
+        return {
+            "original": {"main": orig["main"], "extra": orig["extra"], "quality": orig["quality"].get("quality"),
+                         "engine": before},
+            "optimized": {"main": new["main"], "extra": new["extra"], "quality": new["quality"].get("quality"),
+                          "engine": after},
+            "changes": changes,
+            "improvement": {"engine_score": round((after.get("engine_score") or 0) - (before.get("engine_score") or 0), 3),
+                            **{k: round(p1.get(k, 0) - p0.get(k, 0), 3) for k in
+                               ("boss_rate", "extra_avg", "monsters_avg", "interaction_avg", "searched_avg")},
+                            "recovery_boss_rate": round((after.get("recovery_boss_rate") or 0)
+                                                        - (before.get("recovery_boss_rate") or 0), 3)},
+            "confidence": conf,
+            "limitations": (f"Both decks were measured on the same {n} seeded opening hands with the rules engine "
+                            "(first turn, bounded beam search, scripted interruption). Short lines and the "
+                            "heuristic end-state score can miss stronger lines; this is not a win rate."),
+        }
 
     # ------------------------------------------------------------------ validation and saving
     def revalidate(self, deck: Dict[str, Any], settings: Dict[str, Any]) -> Dict[str, Any]:

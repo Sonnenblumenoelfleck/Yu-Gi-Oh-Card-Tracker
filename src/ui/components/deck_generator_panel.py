@@ -10,6 +10,7 @@ Nothing is saved or changed without an explicit confirmation; collections are ne
 from __future__ import annotations
 
 import asyncio
+import time
 import logging
 from collections import Counter
 from typing import Any, Dict, List, Optional
@@ -20,6 +21,7 @@ from nicegui import ui
 from src.core.config import config_manager
 from src.core.persistence import persistence
 from src.services.advisor.mechanics import ADVANCED, CLASS_LABELS, CLASSES, FOCUS
+from src.services.generator.budgets import labels as budget_labels
 from src.services.advisor.runtime import generator_service, index_sync
 from src.services.advisor.service import advisor_service
 from src.services.banlist_service import banlist_service
@@ -33,8 +35,7 @@ logger = logging.getLogger(__name__)
 
 DIVERSITY_LABELS = {"quality": "Highest estimated quality", "balanced": "Balanced diversity",
                     "max": "Maximum strategic diversity", "variants": "Optimised variants of one archetype"}
-EFFORT_LABELS = {"fast": "Fast (static analysis only)", "balanced": "Balanced (+ engine opening hands for the best)",
-                 "deep": "Deep (more search + engine-guided improvement)"}
+EFFORT_LABELS = budget_labels()
 OWNERSHIP_LABELS = {"owned": "Only cards I own", "owned_suggest": "Owned decks + missing-card suggestions",
                     "any": "Any eligible cards (unowned allowed)"}
 STAGE_ORDER = ["Preparing card pool", "Discovering strategies", "Constructing candidate decks",
@@ -218,9 +219,11 @@ class DeckGeneratorPanel:
                     ui.select(DIVERSITY_LABELS, value=s["diversity"], label="Diversity",
                               on_change=lambda e: s.__setitem__("diversity", e.value)).props(
                         "dense options-dense outlined dark").classes("w-full sm:w-64")
-                    ui.select(EFFORT_LABELS, value=s["effort"], label="Optimisation effort",
-                              on_change=lambda e: s.__setitem__("effort", e.value)).props(
+                    ui.select(EFFORT_LABELS, value=s["effort"] if s["effort"] in EFFORT_LABELS else "advanced",
+                              label="Optimisation budget",
+                              on_change=lambda e: (s.__setitem__("effort", e.value), self.custom_fields.refresh())).props(
                         "dense options-dense outlined dark").classes("w-full sm:w-80 oy-gen-effort")
+                    self.custom_fields()
                     ui.number("Time limit (s)", value=s["time_budget"], min=5, max=600,
                               on_change=lambda e: s.__setitem__("time_budget", int(e.value or 30))).props(
                         "dense outlined dark").classes("w-full sm:w-32")
@@ -479,11 +482,14 @@ class DeckGeneratorPanel:
             if eng:
                 if eng.get("error"):
                     ui.label(f"Engine validation unavailable: {eng['error']}").classes("text-[11px] text-amber-300")
-                else:
+                elif eng.get("hands"):
                     ui.label(f"Measured with the rules engine ({eng['hands']} hands, going first): legal play "
                              f"{eng['any_legal_play']}% · starter usable {eng['starter_legal_play']}% · no legal play "
-                             f"{eng['no_legal_play']}%. Only first legal actions were inspected, not full combos.")\
+                             f"{eng['no_legal_play']}% (first legal actions).")\
                         .classes("text-[11px] oy-text-green oy-gen-engine")
+                self.render_lines(eng.get("lines"))
+            if d.get("optimization"):
+                self.render_optimization(d["optimization"])
             if v.get("short"):
                 with ui.row().classes("items-baseline gap-1 flex-wrap"):
                     ui.label("Not owned right now:").classes("text-xs text-red-400")
@@ -509,6 +515,49 @@ class DeckGeneratorPanel:
                             ui.label(f"−{rm['copies']}").classes("text-xs text-red-400")
                             self.link(rm["card_id"], "text-xs")
             self.render_actions(d)
+
+    def render_lines(self, m: Optional[Dict[str, Any]]) -> None:
+        if not m:
+            return
+        p, i = m.get("passive") or {}, m.get("interrupt") or {}
+
+        def pct(v):
+            return f"{round(100 * (v or 0))}%"
+        with ui.column().classes("gap-0 oy-gen-lines"):
+            ui.label(f"Engine-explored lines ({m.get('hands')} hands, {m.get('scope')}, beam {m.get('beam')}, "
+                     f"up to {m.get('depth')} actions):").classes("text-[11px] oy-text-green")
+            ui.label(f"No interruption: boss monster reached {pct(p.get('boss_rate'))} · starter executed "
+                     f"{pct(p.get('starter_executed_rate'))} · searched {p.get('searched_avg')} card(s) · "
+                     f"{p.get('extra_avg')} Extra Deck summon(s) · {p.get('monsters_avg')} monster(s) on board · "
+                     f"{p.get('interaction_avg')} interaction held · {p.get('resources_avg')} cards left in hand · "
+                     f"{p.get('alt_endings_avg')} different boss endings").classes("text-[11px]")
+            if i:
+                ui.label(f"Opponent interrupts once (hand trap): boss reached {pct(i.get('boss_rate'))} · "
+                         f"{i.get('monsters_avg')} monster(s) · searched {i.get('searched_avg')}"
+                         + (f" · recovery {pct(m.get('recovery_ratio'))} of the uninterrupted rate"
+                            if m.get("recovery_ratio") is not None else "")).classes("text-[11px]")
+            ui.label("Legal lines found by the rules engine within the budget; not proof of the strongest line and "
+                     "not a win rate.").classes("text-[10px] oy-text-faint")
+
+    def render_optimization(self, o: Dict[str, Any]) -> None:
+        imp = o.get("improvement") or {}
+        with ui.expansion(f"Optimised by engine feedback (engine score {imp.get('engine_score', 0):+.3f}, "
+                          f"confidence {o.get('confidence')})", icon="trending_up") \
+                .classes("w-full text-xs oy-gen-optimization").props("dense"):
+            ui.label(f"Boss reached {imp.get('boss_rate', 0):+.0%} · Extra Deck summons {imp.get('extra_avg', 0):+} · "
+                     f"monsters {imp.get('monsters_avg', 0):+} · interaction {imp.get('interaction_avg', 0):+} · "
+                     f"after interruption {imp.get('recovery_boss_rate', 0):+.0%}").classes("text-[11px]")
+            for c in o.get("changes") or []:
+                with ui.row().classes("items-baseline gap-1 flex-nowrap"):
+                    delta = c["to"] - c["from"]
+                    ui.label(f"{delta:+d}").classes("text-[11px] " + ("oy-text-green" if delta > 0 else "text-red-400"))
+                    self.link(int(c["card_id"]), "text-[11px]")
+                    ui.label(f"({c['from']} → {c['to']}): {c['reason']}").classes("text-[11px] oy-text-muted")
+            ui.label(o.get("limitations", "")).classes("text-[10px] oy-text-faint")
+            orig = o.get("original") or {}
+            ui.button("Show original deck", icon="history", on_click=lambda: self.preview_dialog(
+                {"name": "Original (before optimisation)", "main": orig.get("main", []),
+                 "extra": orig.get("extra", []), "side": []})).props("dense flat no-caps color=grey-4")
 
     def render_lists(self, d: Dict[str, Any]) -> None:
         reasons = {c["card_id"]: c for c in d["explanation"]["cards"]}
@@ -540,6 +589,19 @@ class DeckGeneratorPanel:
                     self.link(int(p["card"]), "text-[11px]")
                 else:
                     ui.label(str(p)).classes("inline")
+
+    @ui.refreshable
+    def custom_fields(self) -> None:
+        if self.s.get("effort") != "custom":
+            return
+        c = self.s.setdefault("custom", {"time": 300, "hands": 20, "beam": 3, "depth": 6, "rounds": 2, "decks": 3})
+        with ui.row().classes("items-end gap-2 flex-wrap oy-gen-custom"):
+            for key, label, lo, hi in (("time", "Time limit (s)", 10, 1800), ("hands", "Engine hands", 4, 60),
+                                       ("beam", "Beam width", 1, 6), ("depth", "Actions per line", 2, 10),
+                                       ("rounds", "Improvement rounds", 0, 5), ("decks", "Decks analysed", 1, 10)):
+                ui.number(label, value=c.get(key), min=lo, max=hi, step=1,
+                          on_change=lambda e, k=key: c.__setitem__(k, int(e.value or 0))).props(
+                    "dense outlined dark").classes("w-32")
 
     def render_strategy(self, d: Dict[str, Any]) -> None:
         n = d["explanation"]["narrative"]
@@ -674,10 +736,12 @@ class DeckGeneratorPanel:
         if not 40 <= len(d["main"]) <= 60:
             ui.notify("Opening-hand tests need a 40–60 card Main Deck.", type="warning")
             return
-        ui.notify("Dealing 200 opening hands with the duel engine…")
+        ui.notify("Dealing 200 opening hands and exploring 20 first turns with the duel engine…")
         sim = await advisor_service.simulate({"main": d["main"], "extra": d["extra"]}, None, hands=200)
         if sim.get("ok"):
             d["engine"] = sim["before"]
+            # multi-step lines in the background worker (never blocks the server)
+            await generator_service._lines(d, {"hands": 20, "beam": 3, "depth": 6, "decks": 1}, 1, time.time() + 90)
         else:
             d["engine"] = {"error": sim.get("error")}
         self.render_results.refresh()
@@ -716,10 +780,10 @@ class DeckGeneratorPanel:
         dlg.open()
 
     async def optimise(self, d: Dict[str, Any]) -> None:
-        self.s.update({"effort": "deep", "archetype": d.get("primary_archetype") or self.s["archetype"],
+        self.s.update({"effort": "advanced", "archetype": d.get("primary_archetype") or self.s["archetype"],
                        "count": max(3, self.s["count"]), "diversity": "variants",
                        "time_budget": max(60, self.s["time_budget"])})
-        ui.notify("Optimising further (deep effort, variants of this strategy)…")
+        ui.notify("Optimising further (advanced budget: engine-measured lines, variants of this strategy)…")
         await self.run("generate")
 
     async def alternative(self, d: Dict[str, Any]) -> None:
