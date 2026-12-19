@@ -25,7 +25,7 @@ from src.services.advisor import vocab as V
 from src.services.advisor.mechanics import CLASS_BITS, CLASS_LABELS, MechanicRules, classes_of, requirement_report
 from src.services.advisor.recommender import Options, Recommender
 
-from .optimizer import EFFORT, GOALS, Builder, Cancelled, Deck, Params, select_diverse
+from .optimizer import EFFORT, GOALS, RELEVANCE_LABELS, Builder, Cancelled, Deck, Params, select_diverse
 from .quality import deck_quality, explain, strengths_weaknesses
 from .relations import POOL_CAP, build_pool, build_relations, reduce_pool
 from .strategies import Strategy, discover
@@ -145,6 +145,25 @@ def generate(ix: AdvisorIndex, req: Dict[str, Any], progress: Progress = lambda 
                            np.argsort(-rel.degree).tolist()[:12], 0.1, True, ["no stronger strategy found"])]
     n_cand = max(count, int(round(count * EFFORT.get(effort, EFFORT["balanced"])["seeds"])))
     builder = Builder(pool, rel, params, cancel)
+    # A strategy must be able to meet the required mechanics with its own eligible cards
+    # (core, support, generic, filler) - never by borrowing another engine.
+    if rules.required() and usable:
+        feasible, dropped = [], []
+        for st in usable:
+            builder.obj.set_strategy(st.members or st.core, st.archetypes if st.kind == "mixed" else None, st.kind)
+            ok_rows = pool.idx[builder.obj.allowed]
+            rep = requirement_report(rules, ix, ok_rows, pool.avail[builder.obj.allowed].astype(np.int32))
+            bad = [m for m, info in rep.items() if not info.get("ok")]
+            if bad:
+                dropped.append(f'{st.name}: cannot meet required {", ".join(CLASS_LABELS[m] for m in bad)} '
+                               "with its own cards")
+            else:
+                feasible.append(st)
+        if feasible:
+            usable = feasible
+        if dropped:
+            notes.append("Strategies skipped because of required mechanics: " + "; ".join(dropped[:4]) +
+                         ("…" if len(dropped) > 4 else ""))
     cap = pool.avail.astype(np.int16).copy()
     decks: List[Deck] = []
     progress(STAGES[2], 0.3, f"{len(usable)} buildable strategies")
@@ -259,10 +278,27 @@ def _deck_result(ix: AdvisorIndex, pool, d: Deck, q, ex, k: int, rules: Mechanic
         "main": main, "extra": extra, "side": side, "sizes": {"main": len(main), "extra": len(extra),
                                                               "side": len(side)},
         "mechanics": mechanics, "quality": q, "explanation": ex, "strengths": sw["strengths"],
-        "weaknesses": sw["weaknesses"] + [f"Required {m} not meaningfully supported." for m in d.unmet],
+        "weaknesses": sw["weaknesses"] + [f"Required {m} not meaningfully supported." for m in d.unmet] + d.notes,
+        "composition": _composition(d),
+        "engine_graph": {k: (round(v, 3) if isinstance(v, float) else v) for k, v in (d.engine or {}).items()
+                         if k != "route_paths"},
+        "static_routes": [{"cards": [pool.card_id(p) for p in path],
+                           "text": " → ".join(_name(ix, pool.card_id(p)) for p in path),
+                           "verified": False} for path in (d.engine or {}).get("route_paths", [])],
         "incomplete": d.incomplete, "unmet_requirements": d.unmet, "missing": owned_missing,
         "score": round(d.score, 4), "goal": GOALS.get("balanced", {}).get("label"),
     }
+
+
+def _composition(d: Deck) -> Dict[str, int]:
+    """Main + Extra copies by relevance to the strategy (core, support, generic interaction, filler)."""
+    if d.relevance is None:
+        return {}
+    out: Dict[str, int] = {}
+    for p in np.flatnonzero((d.x + d.xe) > 0).tolist():
+        label = RELEVANCE_LABELS.get(int(d.relevance[p]), "other")
+        out[label] = out.get(label, 0) + int(d.x[p] + d.xe[p])
+    return out
 
 
 def upgrade(ix: AdvisorIndex, req: Dict[str, Any], deck: Dict[str, Any], cancel=lambda: False) -> Dict[str, Any]:

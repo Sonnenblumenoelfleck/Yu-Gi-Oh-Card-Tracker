@@ -563,6 +563,21 @@ class DeckGeneratorPanel:
                 with ui.row().classes("items-baseline gap-1"):
                     ui.label("Resource loop:").classes("text-[11px] oy-adv-crit")
                     self.cards_inline(loop, 2)
+            comp = d.get("composition") or {}
+            if comp:
+                ui.label("Composition: " + " · ".join(f"{v} {k}" for k, v in comp.items())).classes(
+                    "text-[11px] oy-text-muted oy-gen-composition")
+            for r in (d.get("static_routes") or [])[:6]:
+                with ui.row().classes("items-baseline gap-1 flex-wrap oy-gen-route"):
+                    ui.label("Engine route (static):").classes("text-[11px] oy-adv-crit")
+                    for i, cid in enumerate(r["cards"]):
+                        if i:
+                            ui.label("→").classes("text-[11px]")
+                        self.link(int(cid), "text-[11px]")
+            measured = (d.get("engine") or {}).get("lines") or {}
+            if measured.get("routes_seen"):
+                ui.label("Routes reproduced by the rules engine: " + "; ".join(measured["routes_seen"][:4])).classes(
+                    "text-[11px] oy-gen-route-verified")
             for c in n.get("combos") or []:
                 with ui.row().classes("items-baseline gap-1"):
                     ui.label("Suggested combination (unverified):").classes("text-[11px] oy-adv-crit")

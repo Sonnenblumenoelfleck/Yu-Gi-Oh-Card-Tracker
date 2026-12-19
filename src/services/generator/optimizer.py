@@ -55,7 +55,12 @@ GOALS: Dict[str, Dict[str, Any]] = {
     "mechanic": {"label": "Selected summoning mechanic"},
 }
 BASE_W = {"syn": 1.0, "roles": 0.6, "cons": 0.6, "coh": 0.4, "dead": 1.2, "conf": 1.0, "extra": 0.6, "req": 2.5,
-          "util": 0.0, "cost": 0.0, "age": 0.0, "focus": 0.5, "strat": 1.4}
+          "util": 0.0, "cost": 0.0, "age": 0.0, "focus": 0.5, "strat": 1.4, "engine": 0.9, "alt": 0.3,
+          "ns": 0.8, "filler": 1.0}
+# Relevance of a card to the strategy being built (see Objective.set_strategy).
+MEMBER, SUPPORT, GENERIC, NEUTRAL, FOREIGN = 4, 3, 2, 1, 0
+RELEVANCE_LABELS = {MEMBER: "core", SUPPORT: "support", GENERIC: "generic interaction", NEUTRAL: "filler",
+                    FOREIGN: "other engine"}
 BASE_T = {"starter": 8, "searcher": 6, "extender": 4, "boss": 3, "interruption": 6, "removal": 4, "protection": 1,
           "draw": 2}
 EFFORT = {"fast": {"local_s": 0.0, "iters": 30, "seeds": 2.0, "anneal": False},
@@ -172,36 +177,196 @@ class Objective:
                 if pr[0] == "p" and (pr[1] or pr[2]) and not ix.a_opp[row]:   # refers to a specific engine
                     locked[p] = True
                     break
-        self.generic = roles_generic & ~locked        # interaction that works in any deck
+        # Generic interaction works in any deck: interaction roles, not locked to an engine, and
+        # either no archetype or an archetype that is itself a family of staples (e.g. Trap Holes),
+        # not one interaction card of a real engine (e.g. a Blackwing quick effect).
+        arch_cards: Dict[int, List[int]] = {}
+        for p, r in enumerate(pool.idx.tolist()):
+            for a in ix.card_arch[int(r)]:
+                arch_cards.setdefault(a, []).append(p)
+        staple_family = {a for a, ps in arch_cards.items()
+                         if len(ps) >= 2 and np.mean([bool(roles_generic[q] and not locked[q]) for q in ps]) >= 0.7}
+        arch_ok = np.asarray([not ix.card_arch[int(r)] or bool(set(ix.card_arch[int(r)]) & staple_family)
+                              for r in pool.idx.tolist()], dtype=bool)
+        self.generic = roles_generic & ~locked & arch_ok
+        self.arch_cards = arch_cards
+        self.locked = locked
+        self.has_arch = np.asarray([bool(ix.card_arch[int(r)]) for r in pool.idx.tolist()], dtype=bool)
+        # material edges: main monster a can be material for Extra Deck monster e
+        self.mat_of = np.zeros((self.n, self.n), dtype=bool) if self.n <= 4000 else None
+        # narrow material requirements only (e.g. "a Blackwing Tuner"), for strategy membership;
+        # "1+ non-Tuner monsters" matches almost everything and says nothing about strategy
+        self.mat_specific = np.zeros((self.n, self.n), dtype=bool) if self.n <= 4000 else None
+        n_main_mon = max(1, int((self.monster & ~self.is_extra).sum()))
+        if self.mat_of is not None:
+            for e, _need, mask in rel.mat_rows:
+                m = np.asarray(mask) > 0
+                self.mat_of[:, e] |= m
+                if m.sum() <= 0.3 * n_main_mon:
+                    self.mat_specific[:, e] |= m
+        self.payoff = (rel.R[:, RI["boss"]] > 0) | self.is_extra
+        # Normal-Summon-dependent starters: monster starters that cannot bring themselves out
+        self.ns_starter = self.starter & self.monster & ~self.is_extra & (rel.R[:, RI["extender"]] <= 0) & \
+            ((pool.ix.flags[pool.idx] & V.F_CANNOT_NS) == 0)
+        self.relevance = np.full(self.n, NEUTRAL, dtype=np.int8)
+        self.allowed = np.ones(self.n, dtype=bool)
+        self.filler = np.zeros(self.n, dtype=bool)
         self.syn_factor = np.ones(self.n, dtype=np.float32)
         self.role_factor = np.ones(self.n, dtype=np.float32)
         self.starter_eff = self.starter
 
-    def set_strategy(self, members) -> None:
-        """Adherence to the deck's strategy: members 1.0, direct supporters 0.6, generic interaction 0.45."""
-        b = np.where(self.generic, 0.45, 0.0).astype(np.float32)
+    def set_strategy(self, members, mixed_archs=None, kind: str = "archetype") -> None:
+        """Classify every card for this strategy and derive its adherence.
+
+        core (the strategy's members) > support (relates to at least 25 % of the members, or a member
+        searches/summons it, it searches/summons a member, or it is material for a member's Extra
+        Deck monster) > generic interaction (hand traps, removal, draw usable by any deck) > filler
+        (no relation, no other engine) > other engine (a card of, or locked to, an unrelated named
+        engine). Other-engine cards are not eligible at all: a strategy never borrows an unrelated
+        archetype to reach the deck size. Filler is only used when nothing else is left and is
+        reported as such."""
+        ix = self.pool.ix
+        rel_cls = np.where(self.generic, GENERIC, NEUTRAL).astype(np.int8)
         if members:
             mem = np.asarray(sorted(set(members)), dtype=np.int64)
             frac = (self.rel.M[:, mem] >= 0.2).mean(axis=1)        # share of members a card relates to
-            sup = np.where(frac >= 0.25, 1.0, 0.0)
-            b = np.maximum(b, np.where(frac >= 0.25, 0.6, np.where(frac >= 0.12, 0.3, 0.0)).astype(np.float32))
-            # members of another named engine compete with this strategy unless they directly support it
-            ix = self.pool.ix
-            own_archs = {a for p in mem.tolist() for a in ix.card_arch[int(self.pool.idx[p])]}
+            direct = self.rel.T[:, mem].any(axis=1) | self.rel.T[mem].any(axis=0)
+            Ts = self.rel.Ts if self.rel.Ts is not None else self.rel.T
+            # a card that specifically searches/summons/needs a member supports the strategy; a card
+            # merely targeted by one member (e.g. one supporter card naming another engine) does not
+            # turn that whole engine into support - at least two members must point at it
+            specific = Ts[:, mem].any(axis=1) | (Ts[mem].sum(axis=0) >= 2)
+            ms = self.mat_specific
+            mat = ms[:, mem].any(axis=1) if ms is not None else np.zeros(self.n, bool)
+            supports_mem = ms[mem].any(axis=0) if ms is not None else np.zeros(self.n, bool)
+            mat_link = mat | (supports_mem & self.is_extra)
+            # loose evidence (type-based search targets, shared relations) is enough for cards
+            # without an engine of their own; a card of another engine needs specific evidence
+            support_loose = (frac >= 0.25) | direct | mat_link
+            support_strict = (frac >= 0.5) | specific | mat_link
+            arch_count: Dict[int, int] = {}
+            # pieces that make a mechanic work: Tuners, Extra Deck monsters, and enablers whose
+            # targets are Extra Deck monsters (Fusion/Ritual spells, contact summoners)
+            core_piece = self.tuner | self.is_extra | (self.rel.needs_target & self.rel.T[:, self.is_extra].any(axis=1))
+            for p in mem.tolist():
+                if kind == "mechanic" and not core_piece[p]:
+                    continue        # non-Tuner bodies of a mechanic deck do not bring their archetype along
+                for a in ix.card_arch[int(self.pool.idx[p])]:
+                    arch_count[a] = arch_count.get(a, 0) + 1
+            # An archetype strategy owns its archetypes. Other strategies (type, attribute, theme,
+            # mechanic) only own archetypes that form a real part of them (3+ distinct members);
+            # a single member does not open the door to its whole archetype.
+            own_archs = set(arch_count) if kind == "archetype" else {a for a, c in arch_count.items() if c >= 3}
+            own_archs |= {ix.arch_index[a] for a in (mixed_archs or []) if a in ix.arch_index}
+            # Another engine = an archetype with at least 3 different cards in the pool that this
+            # strategy does not own. A lone card of some archetype (e.g. one Tri-Brigade monster
+            # used as material) is not another engine.
+            engines = {a for a, ps in self.arch_cards.items() if len(ps) >= 3}
+            other_engine = np.zeros(self.n, dtype=bool)
             for p in range(self.n):
-                archs = ix.card_arch[int(self.pool.idx[p])]
-                if archs and not (set(archs) & own_archs) and sup[p] < 0.5 and not self.generic[p]:
-                    b[p] = -0.3
-            b[mem] = 1.0
+                archs = set(ix.card_arch[int(self.pool.idx[p])]) & engines
+                if archs and not (archs & own_archs):
+                    other_engine[p] = True
+            other_engine |= self.locked & self.has_arch & ~np.isin(np.arange(self.n), mem)
+            other_engine &= np.asarray([bool(set(ix.card_arch[int(r)]) & engines) or not self.has_arch[q]
+                                        for q, r in enumerate(self.pool.idx.tolist())], dtype=bool)
+            support = np.where(other_engine, support_strict, support_loose)
+            rel_cls = np.where(support, SUPPORT, rel_cls)
+            rel_cls = np.where(other_engine & ~support & ~self.generic, FOREIGN, rel_cls)
+            rel_cls[mem] = MEMBER
+            b = np.select([rel_cls == MEMBER, rel_cls == SUPPORT, rel_cls == GENERIC, rel_cls == FOREIGN],
+                          [1.0, np.where(frac >= 0.25, 0.6, 0.4), 0.45, -0.3], 0.0).astype(np.float32)
         else:
-            b[:] = 0.5
+            b = np.full(self.n, 0.5, dtype=np.float32)
+            rel_cls[:] = SUPPORT
         if self.p.avoid is not None and self.p.avoid.size:
             b[self.p.avoid] = -1.0                       # never legally playable in measured hands
+        self.relevance = rel_cls
+        self.allowed = rel_cls != FOREIGN
         self.strat = b
         # synergy only counts fully for on-strategy cards (keeps proposals strategically distinct)
         self.syn_factor = (0.4 + 0.6 * np.clip(b, 0.0, 1.0)).astype(np.float32)
         self.role_factor = np.where(b > 0, 1.0, 0.3).astype(np.float32)
         self.starter_eff = self.starter & (b > 0)
+        self.filler = rel_cls == NEUTRAL
+
+    def routes(self, x: np.ndarray, xe: np.ndarray, limit: int = 6, depth: int = 3) -> List[List[int]]:
+        """Static starter -> ... -> payoff paths inside the deck (pool positions), shortest first."""
+        sel = np.flatnonzero((x > 0) | (xe > 0))
+        selset = set(sel.tolist())
+        starters = [p for p in sel.tolist() if self.starter_eff[p] and x[p] > 0]
+        payoff = {p for p in sel.tolist() if self.payoff[p]}
+        out: List[List[int]] = []
+        seen_pairs = set()
+
+        def nexts(a: int) -> List[int]:
+            nb = [b for b in np.flatnonzero(self.rel.T[a]).tolist() if b in selset]
+            if self.mat_of is not None:
+                nb += [e for e in np.flatnonzero(self.mat_of[a]).tolist() if e in selset and xe[e] > 0]
+            return nb
+
+        for st in sorted(starters, key=lambda p: -int(x[p])):
+            frontier = [[st]]
+            for _ in range(depth):
+                nxt = []
+                for path in frontier:
+                    for b in nexts(path[-1]):
+                        if b in path:
+                            continue
+                        np_ = path + [b]
+                        if b in payoff and (st, b) not in seen_pairs:
+                            seen_pairs.add((st, b))
+                            out.append(np_)
+                        nxt.append(np_)
+                frontier = nxt[:60]
+            if len(out) >= limit * 8:
+                break
+        # diverse and informative: multi-step routes first, at most two per starter
+        out.sort(key=lambda path: -len(path))
+        picked: List[List[int]] = []
+        per_start: Dict[int, int] = {}
+        for path in out:
+            if per_start.get(path[0], 0) >= 2:
+                continue
+            per_start[path[0]] = per_start.get(path[0], 0) + 1
+            picked.append(path)
+            if len(picked) >= limit:
+                break
+        return picked
+
+    def engine_graph(self, x: np.ndarray, xe: np.ndarray) -> Dict[str, float]:
+        """Static engine structure of a complete deck (access + material graph inside the deck).
+
+        A route is a path of up to three steps from a starter over "searches/summons" and
+        "is material for" edges to a payoff (boss or Extra Deck monster). Static only: it says
+        the cards connect, not that the line is legal in every situation (see engine analysis)."""
+        sel = np.flatnonzero((x > 0) | (xe > 0))
+        if sel.size == 0:
+            return {"engine": 0.0, "alt": 0.0, "ns": 0.0, "routes": 0, "payoffs_reached": 0}
+        G = self.rel.T[np.ix_(sel, sel)].copy()
+        if self.mat_of is not None:
+            G |= self.mat_of[np.ix_(sel, sel)] & (xe[sel] > 0)[None, :]
+        Gf = G.astype(np.float32)
+        reach = Gf.copy()
+        step = Gf
+        for _ in range(2):
+            step = np.minimum(1.0, step @ Gf)
+            reach = np.maximum(reach, step)
+        pay = self.payoff[sel] & ((x[sel] > 0) | (xe[sel] > 0))
+        st = self.starter_eff[sel] & (x[sel] > 0)
+        if not st.any() or not pay.any():
+            return {"engine": 0.0, "alt": 0.0, "ns": 0.0, "routes": 0, "payoffs_reached": 0}
+        hits = reach[np.ix_(st, pay)] > 0                    # starters x payoffs
+        st_ok = hits.any(axis=1)
+        copies = x[sel][st].astype(np.float32)
+        engine = float((copies * st_ok).sum() / max(1.0, copies.sum()))
+        reached = int(hits.any(axis=0).sum())
+        alt = float(hits.sum(axis=0)[hits.any(axis=0)].mean() / 3.0) if reached else 0.0
+        ns_dep = self.ns_starter[sel] & (x[sel] > 0)
+        ns_copies = float(x[sel][ns_dep].sum())
+        ns = max(0.0, ns_copies - 0.6 * float(copies.sum()) - 3) / max(1, int(x.sum()))
+        return {"engine": engine * min(1.0, reached / 2.0), "alt": min(1.0, alt), "ns": ns,
+                "routes": int(hits.sum()), "payoffs_reached": reached}
 
     # ------------------------------------------------------------------ exact
     def extra_fit(self, x: np.ndarray) -> np.ndarray:
@@ -272,12 +437,16 @@ class Objective:
         comp["age"] = float((self.age[main_sel] * k).sum() / n_main)
         comp["focus"] = float((self.focus_bonus[main_sel] * k).sum() / n_main)
         comp["strat"] = float((self.strat[main_sel] * k).sum() / n_main)
+        eg = self.engine_graph(x, xe)
+        comp["engine"], comp["alt"], comp["ns"] = eg["engine"], eg["alt"], eg["ns"]
+        comp["filler"] = float((k * self.filler[main_sel]).sum() / n_main)
         w = self.w
         f = (w["syn"] * comp["syn"] + w["roles"] * comp["roles"] + w["cons"] * comp["cons"] + w["coh"] * comp["coh"]
              - w["dead"] * comp["dead"] - w["conf"] * comp["conf"] + w["extra"] * comp["extra"]
              - 0.3 * comp["extra_dead"] / 15 - w["req"] * comp["req"] + w["util"] * comp["util"]
              - w["cost"] * comp["cost"] + w["age"] * comp["age"] + w["focus"] * comp["focus"]
-             + w["strat"] * comp["strat"])
+             + w["strat"] * comp["strat"] + w["engine"] * comp["engine"] + w["alt"] * comp["alt"]
+             - w["ns"] * comp["ns"] - w["filler"] * comp["filler"])
         return f, comp
 
     def unmet(self, x: np.ndarray, xe: np.ndarray, fit: Optional[np.ndarray] = None) -> List[str]:
@@ -352,6 +521,7 @@ class Objective:
             g -= self.w["conf"] * conf * 4 / n
         g += self.w["focus"] * self.focus_bonus / n + self.w["util"] * self.owned_frac / n + self.w["age"] * self.age / n
         g += self.w["strat"] * self.strat / n
+        g -= self.w["filler"] * self.filler / n
         if self.w["cost"]:
             price = np.nan_to_num(self.pool.price, nan=2.0)
             g -= self.w["cost"] * np.where(x + xe >= self.pool.owned, price, 0) / 50.0
@@ -369,6 +539,10 @@ class Deck:
     incomplete: List[str] = field(default_factory=list)
     unmet: List[str] = field(default_factory=list)
     log: List[str] = field(default_factory=list)
+    filler: int = 0
+    notes: List[str] = field(default_factory=list)
+    relevance: Optional[np.ndarray] = None
+    engine: Dict[str, Any] = field(default_factory=dict)
 
     def card_list(self, pool: Pool, which: str = "main") -> List[int]:
         arr = {"main": self.x, "extra": self.xe, "side": self.xs}[which]
@@ -451,7 +625,11 @@ class Builder:
         xs = np.zeros(n, dtype=np.int16)
         target = self.p.main_size
         log: List[str] = []
-        self.obj.set_strategy(getattr(strategy, "members", None) or (strategy.core if strategy else None))
+        self.obj.set_strategy(getattr(strategy, "members", None) or (strategy.core if strategy else None),
+                              getattr(strategy, "archetypes", None) if getattr(strategy, "kind", "") == "mixed" else None,
+                              getattr(strategy, "kind", "archetype") or "archetype")
+        # other engines are not eligible for this strategy (never used to reach the deck size)
+        cap = np.where(self.obj.allowed, cap, 0).astype(cap.dtype)
         # seed with the core (central cards first), respecting availability
         core = [p for p in (strategy.core if strategy else []) if self.main_ok[p] and cap[p] > 0][:12]
         for p in core:
@@ -476,8 +654,16 @@ class Builder:
         score, comp = self.obj.evaluate(x, xe)
         deck = Deck(x, xe, xs, score, comp, strategy, log=log)
         if int(x.sum()) < target:
-            deck.incomplete.append(f"Main Deck has {int(x.sum())} of {target} cards: the eligible pool has no more "
-                                   "usable copies.")
+            deck.incomplete.append(f"Main Deck has {int(x.sum())} of {target} cards: the collection has no more "
+                                   "cards that fit this strategy (cards of unrelated engines are never used).")
+        n_fill = int(x[self.obj.filler].sum())
+        deck.relevance = self.obj.relevance.copy()
+        deck.engine = self.obj.engine_graph(x, xe)
+        deck.engine["route_paths"] = self.obj.routes(x, xe)
+        if n_fill:
+            deck.filler = n_fill
+            deck.notes.append(f"{n_fill} filler card(s) without a strategic role: the collection has no more "
+                              "cards for this strategy.")
         deck.unmet = self.obj.unmet(x, xe)
         return deck
 

@@ -72,6 +72,7 @@ class Relations:
     mat_rows: List[Tuple[int, int, np.ndarray]]   # (extra pool pos, min count, mask over pool)
     degree: np.ndarray               # summed relevance to the whole pool (for strategy discovery)
     arch_members: Dict[int, np.ndarray]
+    Ts: Optional[np.ndarray] = None  # specific links only: named / archetype access or requirement, mentions
 
 
 def build_pool(ix: AdvisorIndex, owned: Dict[int, int], eligible: Optional[set], banlist: Dict[str, str],
@@ -180,6 +181,7 @@ def build_relations(pool: Pool) -> Relations:
     n = pool.n
     W = np.zeros((n, n), dtype=np.float32)
     T = np.zeros((n, n), dtype=bool)
+    Ts = np.zeros((n, n), dtype=bool)
     C = np.zeros((n, n), dtype=np.float32)
     needs = np.zeros(n, dtype=bool)
     R = np.zeros((n, len(ROLES)), dtype=np.float32)
@@ -215,7 +217,9 @@ def build_relations(pool: Pool) -> Relations:
             if code in MAIN_DECK_CODES:
                 hits &= ~is_extra
             specific = named or (p[0] == "p" and bool(p[2]))     # names or archetypes
-            gating = code in ACCESS and (spec >= 0.3 or named) or (code in REQUIRES and specific)
+            # a requirement on a narrow group (names, an archetype, or e.g. "a Winged Beast monster",
+            # specificity >= 0.3) makes the card dead in a deck without such cards
+            gating = code in ACCESS and (spec >= 0.3 or named) or (code in REQUIRES and (specific or spec >= 0.3))
             if not hits.any():
                 if gating:
                     needs[a] = True
@@ -226,6 +230,8 @@ def build_relations(pool: Pool) -> Relations:
             if gating:
                 needs[a] = True
                 T[a, hits] = True
+                if specific:
+                    Ts[a, hits] = True
         # explicit mentions
         for target, _src in ix.mentions.get(r, ()):
             t = ix.idx(target)
@@ -233,6 +239,7 @@ def build_relations(pool: Pool) -> Relations:
             if b is not None and b != a:
                 W[a, b] += 0.8
                 W[b, a] += 0.4
+                Ts[a, b] = True
         # roles
         roles = card_roles(ix, r, codes)
         k = int(ix.kind[r])
@@ -300,7 +307,7 @@ def build_relations(pool: Pool) -> Relations:
                 W[hits, e] += 0.25 * spec
     M = W + W.T
     degree = M.sum(axis=1)
-    return Relations(W, M, T, needs, C, R, mat_rows, degree, arch_members)
+    return Relations(W, M, T, needs, C, R, mat_rows, degree, arch_members, Ts)
 
 
 def interaction_codes() -> set:

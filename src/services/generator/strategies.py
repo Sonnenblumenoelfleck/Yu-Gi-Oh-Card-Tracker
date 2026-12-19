@@ -143,16 +143,22 @@ def discover(pool: Pool, rel: Relations, rules: MechanicRules, goal: str = "bala
             continue
         prefer = 3.0 if goal_arch and name == goal_arch else 1.0
         add(f"arch:{name}", f'"{name}"', "archetype", mm, prefer, archs=[name])
-    # ---- Types / Attributes (generic strategies that need no named archetype)
+    # ---- Types / Attributes (generic strategies that need no named archetype). Cards of an
+    # archetype that forms its own engine in this pool belong to that archetype's strategy, not
+    # to a type pile (otherwise "Winged Beast monsters" would silently merge two engines).
     race = ix.race[pool.idx]
     attr = ix.attr[pool.idx]
+    engine_archs = {ai for ai, members in rel.arch_members.items()
+                    if ix.arch_members[ai].size <= 400 and int(main[members].sum()) >= MIN_DISTINCT}
+    in_engine = np.asarray([bool(set(ix.card_arch[int(r)]) & engine_archs) for r in pool.idx.tolist()], dtype=bool)
+    type_ok = ~in_engine
     for bit, rname in V.RACE_NAMES.items():
-        mem = np.flatnonzero(monster & main & ((race & bit) != 0))
+        mem = np.flatnonzero(monster & main & type_ok & ((race & bit) != 0))
         if pool.avail[mem].sum() < 12:
             continue
         add(f"race:{rname}", f"{rname} monsters", "type", mem, 0.9)
     for bit, aname in V.ATTRIBUTE_NAMES.items():
-        mem = np.flatnonzero(monster & main & ((attr & bit) != 0))
+        mem = np.flatnonzero(monster & main & type_ok & ((attr & bit) != 0))
         if pool.avail[mem].sum() < 14:
             continue
         add(f"attr:{aname}", f"{aname} monsters", "attribute", mem, 0.8)
@@ -173,8 +179,18 @@ def discover(pool: Pool, rel: Relations, rules: MechanicRules, goal: str = "bala
         syn = np.flatnonzero((kind & V.SYNCHRO) != 0)
         if tuners.size and syn.size:
             non = np.flatnonzero(monster & main & ((kind & V.TUNER) == 0) & (level <= 4) & (level > 0))
-            link_to = rel.M[np.ix_(non, np.concatenate([tuners, syn]))].sum(axis=1) if non.size else non
-            non = non[np.argsort(-link_to, kind="stable")][:12]   # non-Tuners the Tuners / Synchros work with
+            ts = np.concatenate([tuners, syn])
+            link_to = rel.M[np.ix_(non, ts)].sum(axis=1) if non.size else non
+            Ts = rel.Ts if rel.Ts is not None else rel.T
+            spec = (Ts[np.ix_(non, ts)].any(axis=1) | Ts[np.ix_(ts, non)].any(axis=0)) if non.size else non.astype(bool)
+            ts_archs = {a for p in ts.tolist() for a in ix.card_arch[int(pool.idx[p])]}
+            same_arch = np.asarray([bool(set(ix.card_arch[int(pool.idx[p])]) & ts_archs) for p in non.tolist()], bool)
+            no_arch = np.asarray([not ix.card_arch[int(pool.idx[p])] for p in non.tolist()], bool)
+            # non-Tuners that belong with these Tuners / Synchros: a specific link, the same
+            # archetype, or an archetype-free body with a real relation - not another engine's monsters
+            ok = spec | same_arch | (no_arch & (link_to >= 0.3))
+            order = np.argsort(-link_to, kind="stable")
+            non = non[order][ok[order]][:12]
             add("mech:synchro", "Synchro", "mechanic", np.concatenate([tuners, syn, non]),
                 1.6 if mechanic == "synchro" or rules.states["synchro"] == "required" else 1.0, mech="synchro",
                 reasons=[f"{int(pool.avail[tuners].sum())} Tuner copies, {syn.size} Synchro Monsters"],
@@ -207,20 +223,20 @@ def discover(pool: Pool, rel: Relations, rules: MechanicRules, goal: str = "bala
             add("mech:pendulum", "Pendulum", "mechanic", pend,
                 1.5 if mechanic == "pendulum" or rules.states["pendulum"] == "required" else 0.9, mech="pendulum")
     # ---- themes
-    tribute = np.flatnonzero(_role(rel, "tribute") & main)
+    tribute = np.flatnonzero(_role(rel, "tribute") & main & type_ok)
     if pool.avail[tribute].sum() >= 5:
         fodder = np.flatnonzero(monster & main & (level <= 4) & (level > 0))
         link_to = rel.M[np.ix_(fodder, tribute)].sum(axis=1) if fodder.size else fodder
-        fodder = fodder[link_to > 0.2][:16]          # only monsters that interact with the Tribute monsters
+        fodder = fodder[(link_to > 0.2) & type_ok[fodder]][:16]   # monsters that interact with the Tribute monsters
         add("theme:tribute", "Tribute Summon", "theme", np.concatenate([tribute, fodder]),
             1.5 if "tribute" in rules.focus else 0.8)
-    normals = np.flatnonzero(_role(rel, "normal") & main)
+    normals = np.flatnonzero(_role(rel, "normal") & main & type_ok)
     if pool.avail[normals].sum() >= 10:
         sup = np.flatnonzero(rel.M[:, normals].sum(axis=1) > 0.6)
         add("theme:normal", "Normal Monster beatdown", "theme", np.concatenate([normals, sup]), 0.8)
     for role, name, pref_goal in (("burn", "Burn", "burn"), ("graveyard", "Graveyard", None),
                                   ("interruption", "Control / Trap", "control")):
-        mem = np.flatnonzero(_role(rel, role) & main)
+        mem = np.flatnonzero(_role(rel, role) & main & type_ok)
         if pool.avail[mem].sum() >= 10:
             add(f"theme:{role}", name, "theme", mem, 1.6 if goal == pref_goal else 0.7)
     # ---- mixed: the two most compatible archetypes
@@ -228,12 +244,19 @@ def discover(pool: Pool, rel: Relations, rules: MechanicRules, goal: str = "bala
     archs.sort(key=lambda s: -s.score)
     for i, a in enumerate(archs[:6]):
         for b in archs[i + 1:6]:
-            A = np.asarray(a.core[:12])
-            B = np.asarray(b.core[:12])
-            cross = float(rel.M[np.ix_(A, B)].sum())
-            if cross >= 1.5:
-                add(f"mixed:{a.key}+{b.key}", f"{a.name} + {b.name}", "mixed", np.concatenate([A, B]),
-                    1.4 if goal == "mixed" else 0.85, archs=a.archetypes + b.archetypes)
+            A = np.asarray(a.members or a.core)
+            B = np.asarray(b.members or b.core)
+            # A shared strategy needs real cross-links: cards of one engine search, summon, need
+            # or are material for cards of the other. Similarity alone (same Type, Attribute,
+            # Level) does not justify merging two engines.
+            links = int(rel.T[np.ix_(A, B)].sum() + rel.T[np.ix_(B, A)].sum())
+            strong = int((rel.M[np.ix_(A, B)] >= 0.6).sum())
+            if links >= 2 or (links >= 1 and strong >= 3):
+                add(f"mixed:{a.key}+{b.key}", f"{a.name} + {b.name}", "mixed",
+                    np.concatenate([np.asarray(a.core[:12]), np.asarray(b.core[:12])]),
+                    1.4 if goal == "mixed" else 0.85, archs=a.archetypes + b.archetypes,
+                    reasons=[f"{links} search/summon/requirement link(s) and {strong} strong relation(s) "
+                             "between the two engines"])
     # goal / mechanic preferences
     for s in out:
         if mechanic and s.mechanic == mechanic:
