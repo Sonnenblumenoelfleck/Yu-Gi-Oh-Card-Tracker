@@ -237,8 +237,13 @@ def discover(pool: Pool, rel: Relations, rules: MechanicRules, goal: str = "bala
     for role, name, pref_goal in (("burn", "Burn", "burn"), ("graveyard", "Graveyard", None),
                                   ("interruption", "Control / Trap", "control")):
         mem = np.flatnonzero(_role(rel, role) & main & type_ok)
+        # a theme needs a way to win: enough real monsters among its members (hand traps don't count)
+        bodies = mem[monster[mem] & ~_role(rel, "hand_trap")[mem]]
         if pool.avail[mem].sum() >= 10:
-            add(f"theme:{role}", name, "theme", mem, 1.6 if goal == pref_goal else 0.7)
+            add(f"theme:{role}", name, "theme", mem, 1.6 if goal == pref_goal else 0.7,
+                force_ok=bool(pool.avail[bodies].sum() >= 10 or (role == "burn" and goal == "burn")),
+                reasons=None if pool.avail[bodies].sum() >= 10 else
+                [f"only {int(pool.avail[bodies].sum())} monster copies: no way to win with this theme alone"])
     # ---- mixed: the two most compatible archetypes
     archs = [s for s in out if s.kind == "archetype" and s.buildable]
     archs.sort(key=lambda s: -s.score)

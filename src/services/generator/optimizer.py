@@ -563,6 +563,9 @@ class Builder:
         self.main_ok = ~pool.is_extra
         self.extra_ok = pool.is_extra.copy()
 
+    def is_extra_mask(self) -> np.ndarray:
+        return self.pool.is_extra
+
     def _check(self):
         if self.cancel():
             raise Cancelled()
@@ -658,6 +661,13 @@ class Builder:
         if int(x.sum()) < target:
             deck.incomplete.append(f"Main Deck has {int(x.sum())} of {target} cards: the collection has no more "
                                    "cards that fit this strategy (cards of unrelated engines are never used).")
+        # a deck needs a win condition: monsters to attack with, or real burn
+        mon_copies = int(x[self.obj.monster & ~self.is_extra_mask()].sum())
+        burn_copies = int(x[self.rel.R[:, RI["burn"]] > 0].sum()) if "burn" in RI else 0
+        if mon_copies < 8 and burn_copies < 6:
+            deck.notes.append(f"Only {mon_copies} monsters and {burn_copies} burn cards: this deck has no reliable "
+                              "way to win.")
+            deck.score = score * 0.5 if score > 0 else score * 1.5
         n_fill = int(x[self.obj.filler].sum())
         deck.relevance = self.obj.relevance.copy()
         deck.engine = self.obj.engine_graph(x, xe)
