@@ -470,3 +470,27 @@ def test_overlap_and_diversity_helpers(fix_ix):
     st = discover(pool, rel, rules)
     d1 = b.build(st[0], pool.avail.copy(), 1e12)
     assert overlap(d1, d1) == 1.0
+
+
+@real_only
+def test_staged_candidate_selection_keeps_engines_whole(real):
+    """Large pools: engines enter the dense pool as complete neighbourhoods (members plus named
+    dependencies); a selected niche archetype is always complete; far more complete engines than
+    the previous connectivity-only selection."""
+    from src.services.generator.relations import _engine_neighbourhoods, reduce_pool, reduce_pool_connectivity
+    ix, names, ban = real
+    owned = {int(ix.ids[r]): 3 for r in range(ix.n) if ix.is_canonical(r) and not ix.kind[r] & V.TOKEN}
+    pool = build_pool(ix, owned, None, {}, MechanicRules().allowed_mask)
+    hoods = _engine_neighbourhoods(pool)
+
+    def complete(sub):
+        kept = set(sub.idx.tolist())
+        return sum(1 for nb in hoods.values() if all(int(pool.idx[p]) in kept for p in nb))
+    new, _ = reduce_pool(pool, 3000)
+    old, _ = reduce_pool_connectivity(pool, 3000)
+    assert new.n == old.n == 3000
+    assert complete(new) >= complete(old) + 50
+    niche = min((a for a, nb in hoods.items() if 4 <= len(nb) <= 8), key=lambda a: ix.arch_names[a])
+    sel, _ = reduce_pool(pool, 3000, keep_archetype=ix.arch_names[niche])
+    kept = set(sel.idx.tolist())
+    assert all(int(pool.idx[p]) in kept for p in hoods[niche])

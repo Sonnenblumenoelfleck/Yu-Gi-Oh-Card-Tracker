@@ -125,9 +125,9 @@ def build_pool(ix: AdvisorIndex, owned: Dict[int, int], eligible: Optional[set],
 POOL_CAP = 3000      # dense n x n matrices: 3,000 cards ~ 110 MB; 8,000 would need ~1 GB
 
 
-def reduce_pool(pool: Pool, cap: int = POOL_CAP, keep_archetype: Optional[str] = None,
+def reduce_pool_connectivity(pool: Pool, cap: int = POOL_CAP, keep_archetype: Optional[str] = None,
                 keep_kind_bits: int = 0, keep_ids: Optional[set] = None) -> Tuple[Pool, int]:
-    """Bound the dense optimisation to the ``cap`` most strategy-relevant cards.
+    """Previous selection (kept for benchmarks): the ``cap`` most connected cards.
 
     Relevance (cheap, sparse): the size of the card's largest archetype inside the pool, card
     mentions between pool cards in either direction, and owned copies. Members of the selected
@@ -170,6 +170,84 @@ def reduce_pool(pool: Pool, cap: int = POOL_CAP, keep_archetype: Optional[str] =
         must |= np.fromiter((int(ix.ids[r]) in keep_ids for r in rows), dtype=bool, count=n)
     score[must] += 100.0
     keep = np.sort(np.argsort(-score, kind="stable")[:cap])
+    sub = Pool(ix, pool.idx[keep], pool.avail[keep], pool.owned[keep], pool.limit[keep], pool.price[keep],
+               pool.missing_ok)
+    sub.pos = {int(r): p for p, r in enumerate(sub.idx.tolist())}
+    return sub, n - int(keep.size)
+
+
+def _engine_neighbourhoods(pool: Pool) -> Dict[int, set]:
+    """Archetype engines in the pool (3+ different cards) and their neighbourhoods: members, cards
+    the members name, cards that name members, and Extra Deck monsters of the archetype."""
+    ix = pool.ix
+    rows = pool.idx.tolist()
+    members: Dict[int, List[int]] = {}
+    for p, r in enumerate(rows):
+        for a in ix.card_arch[r]:
+            members.setdefault(a, []).append(p)
+    out: Dict[int, set] = {}
+    for a, ps in members.items():
+        if len(ps) < 3 or ix.arch_members[a].size > 400:
+            continue
+        nb = set(ps)
+        for p in ps:
+            r = rows[p]
+            for target, _src in ix.mentions.get(r, ()):
+                t = ix.idx(target)
+                q = pool.pos.get(t) if t is not None else None
+                if q is not None:
+                    nb.add(q)
+            for src in ix.mentioned_by.get(int(ix.ids[r]), ()):
+                q = pool.pos.get(int(src))
+                if q is not None:
+                    nb.add(q)
+        out[a] = nb
+    return out
+
+
+def reduce_pool(pool: Pool, cap: int = POOL_CAP, keep_archetype: Optional[str] = None,
+                keep_kind_bits: int = 0, keep_ids: Optional[set] = None) -> Tuple[Pool, int]:
+    """Bound the dense optimisation to ``cap`` cards with staged, strategy-specific retrieval.
+
+    1. protected: the selected archetype's neighbourhood, monsters of required mechanics (and
+       Tuners for Synchro), explicitly kept cards;
+    2. complete engine neighbourhoods (members, named dependencies in both directions, the
+       archetype's Extra Deck monsters), engines ranked by size and owned copies - a niche engine
+       enters whole or not at all, so its combo pieces are never cut apart;
+    3. the remaining slots by connectivity (archetype mass, card references, owned copies).
+    Returns the reduced pool and the number of cards dropped (0 = unchanged)."""
+    n = pool.n
+    if n <= cap:
+        return pool, 0
+    ix = pool.ix
+    rows = pool.idx.tolist()
+    chosen: set = set()
+    hoods = _engine_neighbourhoods(pool)
+    must = set()
+    if keep_archetype and keep_archetype in ix.arch_index:
+        ai = ix.arch_index[keep_archetype]
+        must |= hoods.get(ai, set()) or {p for p, r in enumerate(rows) if ai in ix.card_arch[r]}
+    if keep_kind_bits:
+        must |= set(np.flatnonzero((pool.kind & keep_kind_bits) != 0).tolist())
+    if keep_ids:
+        must |= {p for p, r in enumerate(rows) if int(ix.ids[r]) in keep_ids}
+    chosen |= set(sorted(must)[:cap])
+    # engines: whole neighbourhoods, largest / best owned first
+    ranked = sorted(hoods.items(), key=lambda kv: -(sum(int(pool.avail[p]) for p in kv[1]) + 2 * min(len(kv[1]), 15)))
+    for _a, nb in ranked:
+        if len(chosen | nb) > cap:
+            continue
+        chosen |= nb
+        if len(chosen) >= cap * 0.85:
+            break
+    # remaining slots: connectivity (as before)
+    if len(chosen) < cap:
+        rest, _ = reduce_pool_connectivity(pool, cap)
+        for r in rest.idx.tolist():
+            if len(chosen) >= cap:
+                break
+            chosen.add(pool.pos[int(r)])
+    keep = np.asarray(sorted(chosen)[:cap], dtype=np.int64)
     sub = Pool(ix, pool.idx[keep], pool.avail[keep], pool.owned[keep], pool.limit[keep], pool.price[keep],
                pool.missing_ok)
     sub.pos = {int(r): p for p, r in enumerate(sub.idx.tolist())}
