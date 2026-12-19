@@ -20,7 +20,7 @@ import time
 import traceback
 from typing import Any, Dict, Optional
 
-from .analysis import opening_hands
+from .analysis import explore_lines, opening_hands
 from .duel import DuelError, DuelRunner, replay
 from .native import CardDatabase, EngineError, ScriptStore, library_version, load_library
 from .resources import PROTOCOL_VERSION, bundle_paths, load_system_strings
@@ -115,6 +115,15 @@ class Worker:
                 raise DuelError("already_started", "this worker hosts a duel")
             return opening_hands(self.lib, self.cards, self.scripts, self.strings, req.get("deck") or {},
                                  req.get("seeds") or [], req.get("flags"), int(req.get("hand", 5)))
+        if op == "explore_lines":
+            if self.runner is not None:
+                raise DuelError("already_started", "this worker hosts a duel")
+            return explore_lines(self.lib, self.cards, self.scripts, self.strings, req.get("deck") or {},
+                                 req.get("seeds") or [], beam=int(req.get("beam", 3)), depth=int(req.get("depth", 6)),
+                                 max_branch=int(req.get("max_branch", 10)), opponent=str(req.get("opponent", "passive")),
+                                 interrupts=int(req.get("interrupts", 1)), interaction=req.get("interaction") or (),
+                                 payoff=req.get("payoff") or (), flags=req.get("flags"), hand=int(req.get("hand", 5)),
+                                 time_limit=float(req.get("time_limit", 60)))
         if op == "ping":
             return {"pong": True}
         raise DuelError("unknown_op", f"unknown operation {op!r}")
