@@ -196,6 +196,8 @@ class DeckAdvisorPanel:
     def schedule(self, delay: float = 0.6, force: bool = False) -> None:
         """Called on every deck change; recomputes (debounced) when the panel is visible."""
         self.dirty = True
+        if getattr(self, "_batch", False):
+            return          # a multi-copy add is in progress: one recomputation afterwards
         if not force and self.page.state.get("active_right_tab") != "advisor":
             return
         if not force and not config_manager.get_value("advisor_auto_refresh", True):
@@ -274,9 +276,17 @@ class DeckAdvisorPanel:
         if card is None or not self.deck():
             ui.notify("Select a deck first.", type="warning")
             return
-        for _ in range(max(1, copies)):
-            await self.page.quick_add_card(card, requested_zone=zone, card_id_override=int(cid))
+        # Adding n copies changes the deck n times; computing a recommendation for every
+        # intermediate deck would run several computations concurrently (threads cannot be
+        # cancelled), so the panel recomputes once for the final deck.
+        self._batch = True
+        try:
+            for _ in range(max(1, copies)):
+                await self.page.quick_add_card(card, requested_zone=zone, card_id_override=int(cid))
+        finally:
+            self._batch = False
         ui.notify(f"Added {card.name} to the {zone} deck.", type="positive")
+        self.schedule(0.05)
 
     def dismiss(self, cid: int) -> None:
         self.dismissed.add(int(cid))
