@@ -228,13 +228,17 @@ Unmet requirements are shown on the deck and in the notes; they are never ignore
 
 The eligible pool is analysed for:
 * **named archetypes** (engine setcodes, CardScripts metadata, names);
-* **Type and Attribute strategies** (e.g. Warrior, Dragon, FIRE);
+* **Type and Attribute strategies** (e.g. Warrior, Dragon, FIRE), built from cards *without* an
+  engine of their own; archetypes that form an engine in the pool belong to their own strategy;
 * **Level / Rank** (Rank N Xyz);
-* **mechanics:** Synchro (Tuners, Synchros and the non-Tuners they work with), Fusion and Ritual
-  (enablers and the monsters they can summon), Link, Pendulum;
-* **themes:** Tribute Summon (high-Level monsters and the monsters that interact with them),
-  Normal Monster beatdown, burn, control / Traps, Graveyard;
-* **mixed engines:** the two archetypes with the strongest cross-relationships.
+* **mechanics:** Synchro (Tuners, Synchros and the non-Tuners that belong with them: a specific
+  link, the same archetype, or an archetype-free body), Fusion and Ritual (enablers and the
+  monsters they can summon), Link, Pendulum;
+* **themes:** Tribute Summon, Normal Monster beatdown, burn, control / Traps, Graveyard. A theme
+  needs a way to win: at least 10 monster copies among its members (hand traps don't count);
+* **mixed engines:** two archetypes only when they genuinely share a strategy, i.e. at least two
+  search / summon / requirement links between them (or one link plus three strong relations).
+  Sharing a Type, Attribute or Level is not enough.
 
 Strategies are ranked by:
 * available core copies;
@@ -244,8 +248,35 @@ Strategies are ranked by:
 * conflicts and dead cards inside the core;
 * named cards the core references but you don't own.
 
-Old collections without modern archetypes still produce Warrior, Monarch-style Tribute or
-generic Rank 4 strategies.
+If mechanics are required, a strategy must meet them **with its own eligible cards**; other
+strategies are skipped with a note ("cannot meet required Synchro with its own cards").
+
+### Strategy-first eligibility (no unrelated engines)
+
+For every strategy each card of the pool gets one class:
+
+| Class | Meaning | Used |
+|---|---|---|
+| core | the strategy's members | always |
+| support | relates to ≥ 25 % of the members, or a member searches / summons / needs it, it searches / summons / needs a member, or it is narrow Extra Deck material for a member | yes |
+| generic interaction | hand traps, removal, draw usable by any deck (no archetype, or a staple family such as Trap Holes) | yes |
+| filler | no relation and no engine of its own | only when nothing else is left; reported |
+| other engine | a card of another archetype with ≥ 3 cards in the pool (or locked to one) without specific support evidence | **never** |
+
+* **Support for cards of another engine needs specific evidence:** a named or archetype-specific
+  search / summon / requirement, narrow material requirements, or at least two members pointing at
+  it. Type-based search targets ("a Winged Beast monster") and generic material requirements
+  ("1+ non-Tuner monsters") are not enough. A lone card of some archetype is not another engine.
+* **Requirements on narrow groups** (e.g. tributing a Winged Beast) make a card dead in a deck
+  without such monsters.
+* **No padding:** when a strategy cannot reach 40 cards with eligible cards, the deck is reported
+  as incomplete, or with labelled filler. It never borrows an unrelated archetype.
+* **Win condition:** a deck with fewer than 8 monsters and fewer than 6 burn cards gets a note and a
+  halved score.
+
+Every proposal shows its **composition** (copies per class) and **static engine routes**:
+starter → searched / summoned card → payoff, up to three steps over search, summon and material
+links, marked *unverified* until the engine reproduces one.
 
 ### Optimisation (hybrid, bounded)
 
@@ -254,9 +285,14 @@ interaction-heavy objective, and most collections contain a few hundred to a few
 distinct cards, so a hybrid of seeded greedy construction and bounded local search gave the best
 quality per second on 2 vCPUs.
 
-1. **Pool matrices** over the eligible pool only (n distinct cards, at most 3,000: larger pools
-   keep the most connected cards, the selected archetype and the required mechanics), built from
-   the existing index:
+1. **Pool matrices** over the eligible pool only (n distinct cards, at most 3,000), built from the
+   existing index. Larger pools use **staged, engine-aware selection**:
+   * the selected archetype's neighbourhood and the required mechanics first;
+   * then complete engine neighbourhoods (members, the cards they name, the cards naming them, the
+     archetype's Extra Deck monsters), so an engine is kept whole or not at all;
+   * then the remaining slots by connectivity.
+
+   The matrices:
    * `W[a,b]`: synergy;
    * `T[a,b]`: search / Summon targets and specific requirements (an archetype-specific discard
      or banish cost, "if you control a …");
@@ -272,7 +308,12 @@ quality per second on 2 vCPUs.
    * Extra Deck material fit (Synchro Levels must be reachable; Fusion Monsters need an
      enabler);
    * optional terms: collection utilisation, nostalgia (older first release), cost of missing
-     copies.
+     copies;
+   * **engine graph of the complete deck:**
+     * the share of starter copies with a route to a payoff, and how many payoffs are reachable;
+     * alternative routes;
+     * competition for the Normal Summon (too many starters that need it);
+     * a filler penalty.
 
    Off-strategy cards count only partly for synergy and roles, which keeps proposals distinct.
 3. **Construction:**
@@ -329,72 +370,227 @@ Each deck reports:
 
 These depend on the heuristic role classification and are **not win probabilities**.
 
-**Engine validation** (optional; needs the duel engine):
+**Independent validation.** Every final proposal is re-checked by a validator that does not use
+the optimiser: ownership, historical pool, classifications, banlist, sizes and copy limits.
+A proposal that fails is withheld and logged.
 
-| Effort | What runs |
-|---|---|
-| Fast | static analysis only |
-| Balanced | the best three proposals: 100 engine-dealt opening hands each, going first, on identical seeds |
-| Deep | all proposals: 200 hands each; Main Deck cards that were drawn but never legally playable are collected, the optimisation runs once more while avoiding them, and the comparison (before / after quality, avoided cards) is reported; the proposals shown are not replaced automatically |
+### Budgets and engine analysis (optional; needs the duel engine)
 
-Only first legal actions (Normal / Special Summon, activation, Set) are inspected; full combo
-lines are not validated, and suggested combinations stay marked *unverified*. Basic AI win rates
-are never used as an objective. Without the engine, the generator works fully on static
-analysis.
+| Budget | Static search | Engine | Improvement | Time limit |
+|---|---|---|---|---|
+| Fast | greedy | – | – | 10 s |
+| Balanced | + local search | opening hands (100) for the best 3 | – | 30 s |
+| Advanced | + annealing | opening hands; multi-step lines for the best 3 (12 hands, beam 3, 6 actions) | 1 round | 150 s |
+| Expert | longer annealing | 200 opening hands; lines for the best 5 (30 hands, beam 4, 8 actions) | up to 3 rounds | 600 s |
+| Custom | your time, hands, beam, depth, rounds, decks | | | 10–1800 s |
 
-## Comparison against baselines
+Everything runs in the background worker and can be cancelled. Longer budgets are only used when
+selected; *Test opening hands* on a proposal runs 200 hands plus 20 explored first turns.
 
-Same pool and same evaluation, for 8 real collections (each archetype plus generic staples plus
-unrelated Warrior and Blue-Eyes cards as noise). Results for the generator, for random legal
-decks, for archetype-only decks (all archetype copies, filled randomly) and for the Deck
-Advisor's independent ranking (top cards by individual score, no re-evaluation) are in the table
-below. Generated with `OPENYUGI_BASELINE_REPORT=… pytest tests/test_generator.py -k baselines`.
+**Multi-step lines.**
+* **How:** the duel worker explores the first player's turn with the real rules engine. It runs a
+  beam search over the player's own Main Phase decisions; every branch is a deterministic replay of
+  the decisions so far from the same seed, because duels cannot be cloned. Targets, zones and
+  positions follow a fixed policy.
+* **Measured per deck:**
+  * boss monster reached (a payoff, an Extra Deck monster or ATK ≥ 2500 on the field);
+  * starters executed;
+  * cards searched;
+  * Extra Deck summons and monsters on the board;
+  * set and held interaction;
+  * cards left in hand;
+  * damage dealt;
+  * different boss endings (alternative routes).
+* **Recovery:** the same hands are replayed against an opponent holding hand traps (Ash Blossom,
+  Effect Veiler, Ghost Ogre, Ghost Belle) that answers the first response window.
+* **Engine score:** depends on the goal (combo, control, burn, defensive, aggressive, …).
 
-| Collection | Method | Objective | Linked share | Dead cards | Starter in 5 | Synergy |
-|---|---|---|---|---|---|---|
-| volcanic | Generator | 2.90 | 78% | 3 | 82% | 0.64 |
-|  | Random | 1.31 | 40% | 3 | 34% | 0.27 |
-|  | Archetype-only | 2.44 | 55% | 4 | 82% | 0.48 |
-|  | Independent ranking | 2.59 | 68% | 8 | 82% | 0.58 |
-| salamangreat | Generator | 2.62 | 57% | 5 | 69% | 0.53 |
-|  | Random | 0.81 | 18% | 3 | 0% | 0.13 |
-|  | Archetype-only | 2.35 | 57% | 6 | 69% | 0.53 |
-|  | Independent ranking | 2.40 | 62% | 5 | 69% | 0.55 |
-| synchron | Generator | 1.98 | 55% | 0 | 51% | 0.29 |
-|  | Random | 1.19 | 28% | 1 | 34% | 0.15 |
-|  | Archetype-only | 1.12 | 20% | 2 | 24% | 0.13 |
-|  | Independent ranking | 1.37 | 20% | 5 | 51% | 0.14 |
-| blackwing | Generator | 2.42 | 88% | 0 | 43% | 0.49 |
-|  | Random | 0.83 | 20% | 4 | 12% | 0.10 |
-|  | Archetype-only | 1.53 | 15% | 1 | 24% | 0.23 |
-|  | Independent ranking | 2.12 | 52% | 0 | 43% | 0.37 |
-| hero | Generator | 2.55 | 62% | 5 | 95% | 0.50 |
-|  | Random | 1.00 | 25% | 3 | 43% | 0.13 |
-|  | Archetype-only | 1.87 | 42% | 6 | 82% | 0.35 |
-|  | Independent ranking | 1.88 | 48% | 13 | 96% | 0.46 |
-| gladiator | Generator | 2.93 | 82% | 2 | 99% | 0.65 |
-|  | Random | 1.47 | 32% | 2 | 69% | 0.22 |
-|  | Archetype-only | 2.44 | 52% | 1 | 96% | 0.50 |
-|  | Independent ranking | 2.74 | 62% | 0 | 98% | 0.56 |
-| monarch | Generator | 1.93 | 65% | 0 | 34% | 0.34 |
-|  | Random | 0.65 | 10% | 2 | 0% | 0.05 |
-|  | Archetype-only | 1.54 | 42% | 2 | 34% | 0.26 |
-|  | Independent ranking | 1.64 | 28% | 0 | 34% | 0.20 |
-| darkmagician | Generator | 2.57 | 65% | 2 | 78% | 0.46 |
-|  | Random | 1.25 | 20% | 3 | 43% | 0.17 |
-|  | Archetype-only | 1.65 | 35% | 1 | 51% | 0.26 |
-|  | Independent ranking | 2.22 | 75% | 6 | 74% | 0.47 |
-| **Mean** | | | | | | |
-| | Generator | 2.49 | 69% | 2.1 | | |
-| | Random | 1.06 | 24% | 2.6 | | |
-| | Archetype-only | 1.87 | 40% | 2.9 | | |
-| | Independent ranking | 2.12 | 52% | 4.6 | | |
+Scope: first turn, going first, bounded beam. It shows legal lines the engine executed within the
+budget; it is **not** proof of the strongest line and not a win rate. Basic AI win rates are never
+used.
 
-* The generator always reaches the highest objective, and its share of cards linked to ≥2 other
-  deck cards is far above random.
-* Independent ranking picks strong individual cards but misses copy counts, materials and
-  conflicts.
-* Archetype-only decks include dead or conflicting cards and fill the remainder at random.
+**Iterative optimisation (Advanced and above).**
+1. The best proposals are rebuilt with the same strategy while avoiding cards that were drawn
+   repeatedly but used by no measured best line, or that were never legally playable. Core cards
+   are kept unless never playable.
+2. Each variant is measured on the same seeds.
+3. A variant replaces the proposal only if the goal-specific engine score improves by more than
+   0.03 without a boss-rate drop beyond one standard error.
+
+The proposal then shows:
+* the original deck (*Show original deck*);
+* changed cards and quantities with reasons;
+* improvement metrics, confidence and limitations.
+
+The search keeps the best result so far, uses reproducible seeds, respects the time limit and can
+be cancelled.
+
+## Independent evaluation against the previous version
+
+**Setup.**
+* **Versions:** this branch against the first published version (`3400447`), in a separate worktree.
+* **Scenarios:**
+  * historical 5DS3 + Synchro;
+  * a Duel Monsters era pool;
+  * Synchro (Synchron + Blackwing);
+  * Fusion (HERO);
+  * modern combo (Branded / Despia);
+  * control (Gladiator Beast + traps);
+  * burn (Volcanic);
+  * no Extra Deck (Monarch);
+  * a collection with four unrelated engines.
+* **Seeds:** held-out generation seeds (9201+) not used during development.
+* **Same requests for both versions.**
+* **Measurement:** every deck of every version is measured by the *same* code:
+  * the independent validator;
+  * 100 engine-dealt opening hands;
+  * multi-step engine lines on 48 hands against both opponents.
+
+  The measurement seed differs from every seed the Advanced optimisation used, so optimised decks
+  are measured on hands they were not tuned on.
+* **Units:** values are means over decks ± standard error. "Engines mixed" counts decks that contain
+  ≥ 4 copies of each of two archetype families that share no card and do not name each other.
+
+| Metric (per deck, mean ± SE) | 3400447 | new, Balanced | new, Advanced |
+|---|---|---|---|
+| constraint violations | 0.00 ± 0.00 (n=17) | 0.00 ± 0.00 (n=16) | 0.00 ± 0.00 (n=17) |
+| decks mixing ≥2 unrelated engines | 59% ± 12% (n=17) | 19% ± 10% (n=16) | 18% ± 10% (n=17) |
+| legal opening play % (100 hands) | 97.53 ± 1.07 (n=17) | 97.44 ± 1.13 (n=16) | 95.76 ± 1.96 (n=17) |
+| starter executed | 64% ± 8% (n=17) | 61% ± 8% (n=16) | 59% ± 8% (n=17) |
+| boss monster reached | 25% ± 8% (n=17) | 25% ± 8% (n=16) | 26% ± 7% (n=17) |
+| boss reached after interruption | 21% ± 7% (n=17) | 21% ± 7% (n=16) | 22% ± 7% (n=17) |
+| Extra Deck summons | 0.23 ± 0.08 (n=17) | 0.26 ± 0.09 (n=16) | 0.26 ± 0.08 (n=17) |
+| monsters on board | 1.29 ± 0.05 (n=17) | 1.26 ± 0.07 (n=16) | 1.21 ± 0.08 (n=17) |
+| interaction held | 1.85 ± 0.24 (n=17) | 2.11 ± 0.22 (n=16) | 2.25 ± 0.24 (n=17) |
+| cards left in hand | 3.33 ± 0.11 (n=17) | 3.38 ± 0.13 (n=16) | 3.26 ± 0.13 (n=17) |
+| cards searched | 0.51 ± 0.11 (n=17) | 0.53 ± 0.12 (n=16) | 0.52 ± 0.11 (n=17) |
+| different boss endings | 0.35 ± 0.13 (n=17) | 0.38 ± 0.14 (n=16) | 0.38 ± 0.13 (n=17) |
+| cards unused in all measured lines | 1.59 ± 0.36 (n=17) | 1.25 ± 0.34 (n=16) | 1.12 ± 0.32 (n=17) |
+| never playable cards | 1.24 ± 0.29 (n=17) | 0.94 ± 0.28 (n=16) | 1.00 ± 0.27 (n=17) |
+| goal-specific engine score | 0.94 ± 0.14 (n=17) | 1.00 ± 0.15 (n=16) | 1.01 ± 0.14 (n=17) |
+| diversity: mean pairwise card overlap (lower = more diverse) | 0.34 ± 0.04 (n=15 pairs) | 0.25 ± 0.03 (n=14 pairs) | 0.27 ± 0.04 (n=15 pairs) |
+| generation time per scenario | 0.3 s, peak RSS 79.4 MB | 0.2 s, peak RSS 81.3 MB | 40.9 s |
+
+| Scenario | Version | Decks | Engines mixed | Boss reached | After interruption | Starter executed | Engine score | Unused cards |
+|---|---|---|---|---|---|---|---|---|
+| historical 5DS3 cut-off, Synchro required, Xyz/Pendulum/Link forbidden | 3400447 | 3 | 3 | 8% | 8% | 65% | 0.50 | 1.67 |
+|  | new, Balanced | 3 | 1 | 6% | 6% | 40% | 0.51 | 1.67 |
+|  | new, Advanced | 3 | 1 | 17% | 17% | 46% | 0.73 | 1.67 |
+| classic Duel Monsters era (to 2005-07-31) | 3400447 | 2 | 0 | 6% | 1% | 15% | 0.63 | 1.00 |
+|  | new, Balanced | 1 | 0 | 0% | 0% | 19% | 0.39 | 2.00 |
+|  | new, Advanced | 1 | 0 | 4% | 2% | 19% | 0.43 | 1.00 |
+| Synchro (Synchron + Blackwing), Synchro required | 3400447 | 2 | 2 | 22% | 22% | 32% | 0.89 | 1.50 |
+|  | new, Balanced | 2 | 1 | 28% | 30% | 34% | 1.00 | 1.50 |
+|  | new, Advanced | 2 | 1 | 28% | 30% | 34% | 1.00 | 1.50 |
+| Fusion (HERO) | 3400447 | 1 | 0 | 67% | 50% | 88% | 1.71 | 0.00 |
+|  | new, Balanced | 1 | 0 | 58% | 38% | 85% | 1.60 | 0.00 |
+|  | new, Advanced | 1 | 0 | 58% | 38% | 85% | 1.60 | 0.00 |
+| modern combo (Branded / Despia), goal combo | 3400447 | 1 | 0 | 35% | 21% | 90% | 1.13 | 0.00 |
+|  | new, Balanced | 1 | 0 | 19% | 12% | 83% | 0.80 | 0.00 |
+|  | new, Advanced | 1 | 0 | 12% | 8% | 83% | 0.68 | 0.00 |
+| control (Gladiator Beast + traps), goal control | 3400447 | 1 | 0 | 0% | 0% | 98% | 0.93 | 0.00 |
+|  | new, Balanced | 1 | 0 | 0% | 0% | 100% | 0.98 | 0.00 |
+|  | new, Advanced | 1 | 0 | 0% | 0% | 100% | 0.98 | 0.00 |
+| burn (Volcanic), goal burn | 3400447 | 1 | 0 | 17% | 10% | 83% | 0.84 | 0.00 |
+|  | new, Balanced | 1 | 0 | 8% | 2% | 81% | 0.78 | 1.00 |
+|  | new, Advanced | 1 | 0 | 12% | 8% | 81% | 0.80 | 1.00 |
+| no Extra Deck (Monarch) | 3400447 | 1 | 0 | 0% | 0% | 12% | 0.71 | 3.00 |
+|  | new, Balanced | 1 | 0 | 0% | 0% | 25% | 0.68 | 4.00 |
+|  | new, Advanced | 2 | 0 | 0% | 0% | 12% | 0.70 | 2.00 |
+| four unrelated engines in one collection | 3400447 | 5 | 5 | 44% | 40% | 87% | 1.24 | 2.80 |
+|  | new, Balanced | 5 | 1 | 49% | 43% | 80% | 1.44 | 1.00 |
+|  | new, Advanced | 5 | 1 | 49% | 42% | 79% | 1.43 | 1.00 |
+
+
+**Findings.**
+* **Hard constraints:** no violations in any version.
+* **Strategic coherence:** clearly better. Decks mixing unrelated engines drop from 59 % to 19 %. The
+  remaining cases are a validated FIRE strategy (Salamangreat + Volcanic, linked by FIRE-specific
+  searches and materials) and Synchro mechanic decks (Blackwing + Junk Synchron).
+* **More diverse** (card overlap 0.34 → 0.25), with **fewer unused and never-playable cards**.
+* **Engine-measured strength (boss reached, starters executed, recovery):** no significant overall
+  difference. The heuristic objective improved strategic coherence, not measured first-turn power.
+  * Per scenario, differences go both ways: four engines 44 → 49 %, Synchro 22 → 28 %, 5DS3 with
+    Advanced 8 → 17 %; modern combo 35 → 19 %, burn 17 → 8 %.
+  * Per-deck results rest on 48 hands (SE ≈ 7 percentage points), so most single-scenario
+    differences are within noise.
+  * The modern-combo drop has a concrete cause. The new staple choice includes Pot of Duality, which
+    forbids Special Summons for the turn, and the static conflict model does not yet capture that
+    restriction.
+* **Advanced:** after the change to confirmed adoption it replaced 1 of 9 proposals. An earlier,
+  laxer rule (adopt at +0.03 on 12 hands) overfitted its own hands and made two decks worse on
+  independent hands. That rule was replaced by a paired test plus an independent confirmation run.
+
+**Example decks** (the first two proposals; all lists are generated, nothing is hand-written):
+
+### Historical 5DS3, Synchro required
+
+**3400447 – Gladiator / Gladiator Beast** (strategy "Gladiator"; engines in deck: Blackwing, Gladiator Beast; boss 2 %, after interruption 2 %)
+* Main (40): 3× Blackwing - Kalut the Moon Shadow; 3× Gladiator Beast Bestiari; 3× Gladiator Beast Laquari; 3× Gladiator Beast War Chariot; 2× Black Whirlwind; 2× Blackwing - Gale the Whirlwind; 2× Gearfried the Iron Knight; 2× Gladiator Beast Darius; 2× Gladiator Beast Equeste; 2× Gladiator Beast Hoplomus; 2× Gladiator Beast Murmillo; 2× Gladiator Beast Secutor; 2× Gladiator Proving Ground; 2× Icarus Attack; 2× Test Tiger; 1× Blackwing - Vayu the Emblem of Honor; 1× Dark Hole; 1× Debris Dragon; 1× Exiled Force; 1× Gladiator Beast Andal; 1× Gladiator Beast Retiari
+* Extra (8): 2× Gladiator Beast Gyzarus; 1× Black Rose Dragon; 1× Black-Winged Dragon; 1× Blackwing Armed Wing; 1× Blackwing Armor Master; 1× Gladiator Beast Heraklinos; 1× Stardust Dragon
+
+**3400447 – Blackwing / Gladiator** (strategy Synchro; engines in deck: Blackwing, Gladiator Beast, Warrior; boss 21 %, after interruption 21 %)
+* Main (40): 3× Blackwing - Bora the Spear; 3× Blackwing - Gale the Whirlwind; 3× Blackwing - Kalut the Moon Shadow; 3× Junk Synchron; 3× Marauding Captain; 2× Black Whirlwind; 2× Blackwing - Blizzard the Far North; 2× Blackwing - Shura the Blue Flame; 2× Delta Crow - Anti Reverse; 2× Gearfried the Iron Knight; 2× Gladiator Beast Bestiari; 2× Gladiator Beast Hoplomus; 2× Gladiator Beast Murmillo; 2× Gladiator Proving Ground; 1× Blackwing - Vayu the Emblem of Honor; 1× Command Knight; 1× D.D. Warrior Lady; 1× Debris Dragon; 1× Gladiator Beast Retiari; 1× Reinforcement of the Army; 1× Warrior Dai Grepher
+* Extra (9): 2× Junk Warrior; 2× Stardust Dragon; 1× Black Rose Dragon; 1× Black-Winged Dragon; 1× Blackwing Armed Wing; 1× Blackwing Armor Master; 1× Gladiator Beast Gyzarus
+
+**this version (Balanced) – Gladiator / Gladiator Beast** (strategy "Gladiator"; engines in deck: Gladiator Beast; boss 0 %, after interruption 0 %)
+* Main (40): 3× Gladiator Beast Bestiari; 3× Gladiator Beast Laquari; 3× Gladiator Beast War Chariot; 2× Gearfried the Iron Knight; 2× Gladiator Beast Darius; 2× Gladiator Beast Equeste; 2× Gladiator Beast Hoplomus; 2× Gladiator Beast Murmillo; 2× Gladiator Beast Secutor; 2× Gladiator Proving Ground; 2× Mirror Force; 2× Mystical Space Typhoon; 2× Test Tiger; 2× Torrential Tribute; 1× Compulsory Evacuation Device; 1× Debris Dragon; 1× Exiled Force; 1× Gladiator Beast Andal; 1× Gladiator Beast Retiari; 1× Icarus Attack; 1× Junk Synchron; 1× Raigeki; 1× Reinforcement of the Army
+* Extra (6): 2× Gladiator Beast Gyzarus; 1× Black Rose Dragon; 1× Black-Winged Dragon; 1× Gladiator Beast Heraklinos; 1× Stardust Dragon
+
+**this version (Balanced) – Blackwing / Junk** (strategy Synchro; engines in deck: Blackwing, Warrior; boss 17 %, after interruption 17 %)
+* Main (40): 3× Blackwing - Bora the Spear; 3× Blackwing - Gale the Whirlwind; 3× Blackwing - Kalut the Moon Shadow; 3× Junk Synchron; 3× Marauding Captain; 2× Black Whirlwind; 2× Blackwing - Blizzard the Far North; 2× Blackwing - Shura the Blue Flame; 2× Card Trooper; 2× Gearfried the Iron Knight; 2× Quillbolt Hedgehog; 2× Test Tiger; 2× Tuningware; 2× Warrior Dai Grepher; 1× Blackwing - Vayu the Emblem of Honor; 1× Debris Dragon; 1× Delta Crow - Anti Reverse; 1× Exiled Force; 1× Icarus Attack; 1× Indomitable Fighter Lei Lei; 1× Reinforcement of the Army
+* Extra (8): 2× Junk Warrior; 2× Stardust Dragon; 1× Black Rose Dragon; 1× Black-Winged Dragon; 1× Blackwing Armed Wing; 1× Blackwing Armor Master
+
+**this version (Advanced) – Gladiator / Gladiator Beast** (strategy "Gladiator"; engines in deck: Gladiator Beast; boss 0 %, after interruption 0 %)
+* Main (40): 3× Gladiator Beast Bestiari; 3× Gladiator Beast Laquari; 3× Gladiator Beast War Chariot; 3× Mirror Force; 2× Gearfried the Iron Knight; 2× Gladiator Beast Darius; 2× Gladiator Beast Equeste; 2× Gladiator Beast Hoplomus; 2× Gladiator Beast Murmillo; 2× Gladiator Beast Secutor; 2× Gladiator Proving Ground; 2× Mystical Space Typhoon; 2× Test Tiger; 1× Compulsory Evacuation Device; 1× Debris Dragon; 1× Exiled Force; 1× Gladiator Beast Andal; 1× Gladiator Beast Retiari; 1× Icarus Attack; 1× Junk Synchron; 1× Raigeki; 1× Reinforcement of the Army; 1× Torrential Tribute
+* Extra (6): 2× Gladiator Beast Gyzarus; 1× Black Rose Dragon; 1× Black-Winged Dragon; 1× Gladiator Beast Heraklinos; 1× Stardust Dragon
+
+**this version (Advanced) – Blackwing / Junk** (strategy Synchro; engines in deck: Blackwing, Warrior; boss 17 %, after interruption 17 %)
+* Main (40): 3× Blackwing - Bora the Spear; 3× Blackwing - Gale the Whirlwind; 3× Blackwing - Kalut the Moon Shadow; 3× Junk Synchron; 3× Marauding Captain; 2× Black Whirlwind; 2× Blackwing - Blizzard the Far North; 2× Blackwing - Shura the Blue Flame; 2× Gearfried the Iron Knight; 2× Indomitable Fighter Lei Lei; 2× Quillbolt Hedgehog; 2× Test Tiger; 2× Tuningware; 2× Warrior Dai Grepher; 1× Blackwing - Vayu the Emblem of Honor; 1× Card Trooper; 1× Debris Dragon; 1× Delta Crow - Anti Reverse; 1× Exiled Force; 1× Icarus Attack; 1× Reinforcement of the Army
+* Extra (8): 2× Junk Warrior; 2× Stardust Dragon; 1× Black Rose Dragon; 1× Black-Winged Dragon; 1× Blackwing Armed Wing; 1× Blackwing Armor Master
+
+### Four unrelated engines
+
+**3400447 – Volcanic / Blackwing – Volcanic Doomfire** (strategy "Volcanic" + "Blackwing"; engines in deck: Blackwing, Volcanic; boss 19 %, after interruption 19 %)
+* Main (40): 3× Blackwing - Bora the Spear; 3× Blackwing - Gale the Whirlwind; 3× Blackwing - Kalut the Moon Shadow; 3× Volcanic Rocket; 3× Volcanic Trooper; 2× Black Whirlwind; 2× Blackwing - Blizzard the Far North; 2× Blackwing - Shura the Blue Flame; 2× Blaze Accelerator Reload; 2× Volcanic Blaze Accelerator; 2× Volcanic Emperor; 2× Volcanic Rimfire; 2× Volcanic Scattershot; 2× Volcanic Slicer; 1× Blackwing - Elphin the Raven; 1× Blackwing - Sirocco the Dawn; 1× Blackwing - Vayu the Emblem of Honor; 1× Delta Crow - Anti Reverse; 1× Volcanic Doomfire; 1× Volcanic Inferno; 1× Volcanic Recharge
+* Extra (7): 1× Black-Winged Dragon; 1× Blackwing Armed Wing; 1× Blackwing Armor Master; 1× Salamangreat Heatleo; 1× Salamangreat Raging Phoenix; 1× Salamangreat Sunlight Wolf; 1× Stardust Dragon
+
+**3400447 – Salamangreat / Volcanic – Volcanic Doomfire** (strategy "Salamangreat" + "Volcanic"; engines in deck: Salamangreat, Volcanic; boss 92 %, after interruption 77 %)
+* Main (40): 3× Salamangreat Foxy; 3× Salamangreat Gazelle; 3× Salamangreat of Fire; 3× Volcanic Rocket; 3× Volcanic Trooper; 2× Blaze Accelerator Reload; 2× Salamangreat Circle; 2× Salamangreat Fowl; 2× Salamangreat Meer; 2× Salamangreat Spinny; 2× Volcanic Blaze Accelerator; 2× Volcanic Emperor; 2× Volcanic Rimfire; 2× Volcanic Scattershot; 1× Salamangreat Jack Jaguar; 1× Salamangreat Rage; 1× Salamangreat Sanctuary; 1× Volcanic Doomfire; 1× Volcanic Inferno; 1× Volcanic Recharge; 1× Volcanic Slicer
+* Extra (3): 1× Salamangreat Balelynx; 1× Salamangreat Raging Phoenix; 1× Salamangreat Sunlight Wolf
+
+**this version (Balanced) – Salamangreat / Volcanic – Volcanic Doomfire** (strategy Link; engines in deck: Salamangreat, Volcanic; boss 90 %, after interruption 77 %)
+* Main (40): 3× Ash Blossom & Joyous Spring; 3× Salamangreat Foxy; 3× Salamangreat Gazelle; 3× Salamangreat of Fire; 3× Volcanic Rocket; 3× Volcanic Trooper; 2× Blaze Accelerator Reload; 2× Salamangreat Circle; 2× Salamangreat Fowl; 2× Salamangreat Meer; 2× Salamangreat Spinny; 2× Volcanic Emperor; 2× Volcanic Rimfire; 2× Volcanic Scattershot; 1× Salamangreat Jack Jaguar; 1× Salamangreat Rage; 1× Salamangreat Sanctuary; 1× Volcanic Doomfire; 1× Volcanic Inferno; 1× Volcanic Slicer
+* Extra (5): 1× Black-Winged Dragon; 1× Salamangreat Balelynx; 1× Salamangreat Raging Phoenix; 1× Salamangreat Sunlight Wolf; 1× Stardust Dragon
+
+**this version (Balanced) – Volcanic / Blaze Accelerator – Volcanic Doomfire** (strategy "Volcanic"; engines in deck: Volcanic; boss 27 %, after interruption 15 %)
+* Main (40): 3× Blaze Accelerator Reload; 3× Effect Veiler; 3× Infinite Impermanence; 3× Volcanic Rocket; 3× Volcanic Shell; 3× Volcanic Trooper; 2× Mirror Force; 2× Twin Twisters; 2× Volcanic Blaze Accelerator; 2× Volcanic Emperor; 2× Volcanic Rimfire; 2× Volcanic Scattershot; 2× Volcanic Slicer; 1× Blaze Accelerator; 1× Compulsory Evacuation Device; 1× Night Beam; 1× Torrential Tribute; 1× Tri-Blaze Accelerator; 1× Volcanic Doomfire; 1× Volcanic Inferno; 1× Volcanic Recharge
+* Extra (4): 1× Black-Winged Dragon; 1× Salamangreat Raging Phoenix; 1× Salamangreat Sunlight Wolf; 1× Stardust Dragon
+
+**this version (Advanced) – Salamangreat / Volcanic – Volcanic Doomfire** (strategy Link; engines in deck: Salamangreat, Volcanic; boss 90 %, after interruption 77 %)
+* Main (40): 3× Ash Blossom & Joyous Spring; 3× Salamangreat Foxy; 3× Salamangreat Gazelle; 3× Salamangreat of Fire; 3× Volcanic Rocket; 3× Volcanic Trooper; 2× Blaze Accelerator Reload; 2× Salamangreat Circle; 2× Salamangreat Fowl; 2× Salamangreat Meer; 2× Salamangreat Spinny; 2× Volcanic Emperor; 2× Volcanic Rimfire; 2× Volcanic Scattershot; 1× Salamangreat Jack Jaguar; 1× Salamangreat Rage; 1× Salamangreat Sanctuary; 1× Volcanic Doomfire; 1× Volcanic Inferno; 1× Volcanic Slicer
+* Extra (5): 1× Black-Winged Dragon; 1× Salamangreat Balelynx; 1× Salamangreat Raging Phoenix; 1× Salamangreat Sunlight Wolf; 1× Stardust Dragon
+
+**this version (Advanced) – Volcanic / Blaze Accelerator – Volcanic Doomfire** (strategy "Volcanic"; engines in deck: Volcanic; boss 31 %, after interruption 17 %)
+* Main (40): 3× Blaze Accelerator Reload; 3× Effect Veiler; 3× Mirror Force; 3× Volcanic Rocket; 3× Volcanic Shell; 3× Volcanic Trooper; 2× Twin Twisters; 2× Volcanic Blaze Accelerator; 2× Volcanic Emperor; 2× Volcanic Rimfire; 2× Volcanic Scattershot; 2× Volcanic Slicer; 1× Blaze Accelerator; 1× Compulsory Evacuation Device; 1× Cosmic Cyclone; 1× Mystical Space Typhoon; 1× Night Beam; 1× Raigeki; 1× Tri-Blaze Accelerator; 1× Volcanic Doomfire; 1× Volcanic Inferno; 1× Volcanic Recharge
+* Extra (4): 1× Black-Winged Dragon; 1× Salamangreat Raging Phoenix; 1× Salamangreat Sunlight Wolf; 1× Stardust Dragon
+
+### Modern combo (Branded)
+
+**3400447 – Branded / Despia** (strategy Fusion; engines in deck: Branded; boss 35 %, after interruption 21 %)
+* Main (40): 3× Aluber the Jester of Despia; 3× Ash Blossom & Joyous Spring; 3× Fallen of Albaz; 3× Infinite Impermanence; 3× Mystical Space Typhoon; 2× Bottomless Trap Hole; 2× Call of the Haunted; 2× Cosmic Cyclone; 2× Despian Tragedy; 2× Effect Veiler; 2× Twin Twisters; 1× Branded Banishment; 1× Branded Fusion; 1× Branded Lost; 1× Branded Opening; 1× Branded Retribution; 1× Branded in High Spirits; 1× Branded in Red; 1× Compulsory Evacuation Device; 1× Dark Hole; 1× Night Beam; 1× Raigeki; 1× Torrential Tribute; 1× Tri-Brigade Mercourier
+* Extra (1): 1× Lubellion the Searing Dragon
+
+**this version (Balanced) – Branded / Despia** (strategy Fusion; engines in deck: Branded; boss 19 %, after interruption 12 %)
+* Main (40): 3× Aluber the Jester of Despia; 3× Fallen of Albaz; 3× Infinite Impermanence; 3× Mystical Space Typhoon; 2× Cosmic Cyclone; 2× Despian Tragedy; 2× Effect Veiler; 2× Pot of Duality; 2× Sakuretsu Armor; 2× Smashing Ground; 2× Twin Twisters; 1× Branded Banishment; 1× Branded Fusion; 1× Branded Lost; 1× Branded Opening; 1× Branded Retribution; 1× Branded in High Spirits; 1× Branded in Red; 1× Call of the Haunted; 1× Compulsory Evacuation Device; 1× Dark Hole; 1× Night Beam; 1× Raigeki; 1× Torrential Tribute; 1× Tri-Brigade Mercourier
+* Extra (1): 1× Lubellion the Searing Dragon
+
+**this version (Advanced) – Branded / Despia** (strategy Fusion; engines in deck: Branded; boss 12 %, after interruption 8 %)
+* Main (40): 3× Aluber the Jester of Despia; 3× Fallen of Albaz; 3× Infinite Impermanence; 3× Mystical Space Typhoon; 2× Book of Moon; 2× Cosmic Cyclone; 2× Despian Tragedy; 2× Effect Veiler; 2× Pot of Duality; 2× Twin Twisters; 1× Book of Eclipse; 1× Branded Banishment; 1× Branded Fusion; 1× Branded Lost; 1× Branded Opening; 1× Branded Retribution; 1× Branded in High Spirits; 1× Branded in Red; 1× Compulsory Evacuation Device; 1× Dimensional Prison; 1× Monster Reborn; 1× Night Beam; 1× Raigeki; 1× Torrential Tribute; 1× Tri-Brigade Mercourier; 1× Upstart Goblin
+* Extra (1): 1× Lubellion the Searing Dragon
+
+
+
 
 ## Automatic index synchronisation
 
@@ -444,6 +640,15 @@ Engine validation needs the compiled duel engine and was measured separately on 
 | Deep + engine validation (5 × 200 hands + re-optimisation), host | 109 | 82 s | engine worker |
 | Fast, 5 decks, while the relationship and edition indexes rebuild | 1,983 | 2.3 s | – |
 
+Engine budgets (host, duel engine installed; the engine bundle is built for the host, so this part
+was not measured in the container):
+
+| Budget | Collection | Time (whole job) |
+|---|---|---|
+| Advanced (lines for the best 3, one improvement round with confirmation) | 38–87 cards (9 scenarios) | 12–87 s, mean 41 s |
+| Multi-step lines, 20 hands × 2 opponents, beam 3, 6 actions | one deck | 6–16 s |
+| Advanced, 3 proposals (UI, browser test) | 134 cards | 70 s |
+
 Index synchronisation (server process, 10,000 owned cards in 3 collections):
 
 | Operation | Time |
@@ -482,3 +687,18 @@ matrices and exceeded the worker's 1.5 GB address-space limit.
 * Engine validation inspects legal first actions only.
 * Very small collections produce few, possibly mixed, proposals by design.
 * Mobile was verified with Chromium iPhone 13 emulation, not on a physical device.
+* **Engine analysis scope:**
+  * It explores only the first turn, going first, with a bounded beam and a fixed policy for
+    targets and positions.
+  * Strategies that need battles or later turns score low: for example, Gladiator Beast contact
+    fusions need a battle, so these decks never reach a boss in the first turn.
+  * The interrupting opponent only holds hand traps.
+* **Static vs. engine strength:** the static objective does not yet model every self-restriction.
+  For example, Pot of Duality forbids Special Summons for the turn, which cost a combo deck measured
+  power in the evaluation.
+* **Advanced optimisation is deliberately conservative:** a variant must be better in a paired test
+  and on independent hands. With 12–30 hands only clear improvements pass, so most runs keep the
+  original proposal.
+* **Large collections:** above 3,000 distinct cards, complete engine neighbourhoods are chosen by
+  size and owned copies. In a collection with every card, 100 of 666 engines fit completely. A
+  selected archetype is always complete.

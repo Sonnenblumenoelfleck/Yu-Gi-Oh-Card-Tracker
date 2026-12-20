@@ -433,17 +433,48 @@ background index maintenance, set `OPENYUGI_ADVISOR_AUTOBUILD=0`.
 
 # Upgrade to the Deck Generator (`feature/automatic-deck-generator`)
 
-This branch contains everything from `feature/intelligent-deck-advisor`, upstream changes up to
-`17910fd` (API coverage, stale-save merging, API keys, change history) and the Deck Generator with
-historical card pools and automatic index synchronisation ([DeckGenerator.md](DeckGenerator.md)).
+This branch contains:
+* everything from `feature/intelligent-deck-advisor`;
+* upstream up to `0bc4d84`:
+  * catalog overlay #591;
+  * backup / restore #602;
+  * price history and purchases #603;
+  * scan API #606;
+  * MCP server #607;
+  * image sync #623;
+  * fixes #596, #599, #604, #614, #616, #620, #627, #630;
+* the Deck Generator ([DeckGenerator.md](DeckGenerator.md)) with:
+  * historical card pools and index synchronisation;
+  * strategy-first construction;
+  * engine-measured lines and engine-guided optimisation;
+* the multiplayer hidden-information fixes ([DuelEngine.md](DuelEngine.md#multiplayer-and-security)).
+
 The duel engine is **not** rebuilt: existing `data/duel` bundles are reused.
+
+**First start after the upgrade (one-time, automatic):**
+* **Catalog overlay migration (#591):**
+  * Each language database is compared once with a fresh YGOPRODeck download, so that local catalog
+    edits move into `data/db/overlay.json`.
+  * Languages are migrated one after another, each needing about 400 MB above normal while it runs.
+  * YAML Yugi printings and cards are *not* treated as local edits.
+  * To run it later, set `Environment=OPENYUGI_OVERLAY_MIGRATION=defer` in the unit. A refresh, or
+    `POST /api/v1/db/overlay/migration`, starts it then.
+* **Price history (#603):**
+  * `data/prices/daily_card_pricing.json` and the offers file are imported once into
+    `data/prices/price_history.json` and kept unchanged as a backup.
+  * New prices, including the nightly owned-printing snapshot, go only to the price history.
+* **Backups:** bundles from *Settings → Backup* no longer contain `data/duel`, `data/sources` or the
+  generated Deck Advisor / Generator indexes. A restore keeps the installed engine and sources.
 
 Requirements (measured with 2 vCPU / 4 GB, see DeckGenerator.md → Performance):
 * No new system or Python packages.
 * Disk: about 10 MB more in `data/` (release sources ~6 MB, edition index ~2 MB, sync state).
-* RAM: the generator runs in a separate worker process (memory limit 1.5 GB by default, about
-  80–200 MB in practice), one at a time by default. Release sources are downloaded once a week
-  (~57 MB transfer, reduced to ~6 MB on disk).
+* RAM:
+  * The generator runs in a separate worker process (memory limit 1.5 GB by default, about
+    80–200 MB in practice), one at a time by default.
+  * Engine line analysis runs in duel worker processes, one at a time.
+  * Release sources are downloaded once a week (~57 MB transfer, reduced to ~6 MB on disk).
+* Optional: `pip install -r requirements-mcp.txt` only if you want the MCP server for agents.
 
 ```bash
 APP=/opt/openyugi; VENV=$APP/.venv; SVC=openyugi.service; PORT=8080
@@ -498,6 +529,12 @@ if [ -n "$OLDBRANCH" ]; then as_app git -C $APP switch "$OLDBRANCH"; else as_app
 as_app git -C $APP log --oneline -1          # must equal $OLD
 systemctl start $SVC; sleep 15
 curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$PORT/login
+# Notes for a rollback past the upstream merge (to the previous branch or to 3400447):
+# - older versions ignore data/db/overlay.json; the card databases themselves stay as they are;
+# - older versions read prices from the legacy daily/offers files, which the price history no
+#   longer updates: prices recorded after the upgrade are only in data/prices/price_history.json.
+# The published checkpoint of the first Deck Generator version is commit 3400447 (local tag
+# checkpoint-deck-generator-v1); the tested upstream-merge checkpoint is 6f4a5e1.
 # optional cleanup (older versions ignore these files):
 # rm -f $APP/data/advisor/editions.json.gz $APP/data/advisor/sync_state.json; rm -rf $APP/data/sources/history
 ```

@@ -67,3 +67,46 @@ The correlation id comes from the API. Every mutating request made with an API k
 ## Tests
 
 `tests/test_mcp_server.py` drives every tool through an MCP client. Routes on main run against the real app in-process (auth middleware, scopes, history), using test keys. Routes from open PRs run against a fake API that records the requests.
+
+## Fork notes: MCP and the Deck Advisor / Generator (assessment, December 2026)
+
+**What it exposes.** About 60 tools over the REST API (table above):
+* catalog read and admin (with overlay edits);
+* collections and storage;
+* decks, including `deck_ownership`;
+* history;
+* settings and keys (key values are never shown);
+* prices (`prices_record` writes price-history points with source and URL) and purchases;
+* scan (`scan_photo`, `scan_commit`);
+* images and backup export.
+
+**Authentication.**
+* One OpenYuGi API key per server process (`OPENYUGI_API_KEY`), with read / write / admin scopes
+  enforced by the server, not by the MCP layer.
+* Every change is recorded in the history with the key name as actor, source `mcp` and a
+  correlation id.
+* The streamable HTTP transport has no authentication of its own and listens on 127.0.0.1 only.
+  Use stdio, or an HTTPS reverse proxy when the key crosses a network.
+
+**Interaction with this fork.**
+* All collection changes made through MCP go through the REST API and `persistence`. They notify
+  the change feed, so Deck Advisor and Generator data stay current, and a new collection revision
+  appears in Settings.
+* Price points recorded by agents land in the price history; the Deck Advisor's price filters
+  pick them up.
+
+**Usefulness for deck analysis and automation.**
+* The Deck Advisor and the Deck Generator have no REST routes yet, so MCP cannot call them.
+* Agents can already:
+  * read collections and decks;
+  * check ownership (`deck_ownership`);
+  * import or save decks (`deck_import`, `deck_save`) for a human to analyse in the UI.
+* A natural next step would be read-only routes and tools:
+  * `generator_analyze` (the collection analysis);
+  * `generator_generate` (a job id, polled for progress, cancellable, the same budgets as the UI);
+  * `advisor_recommend` for a deck.
+
+  All of them would run under the read or write scope. Saving would stay an explicit, separate
+  call (`deck_save`), so an agent can never overwrite decks or change collections as a side effect
+  of analysis.
+* This is not implemented in this branch.
