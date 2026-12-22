@@ -91,10 +91,11 @@ def review_rows(book: Any, collections: Iterable[Tuple[str, Any]], kinds: Sequen
     return rows
 
 
-def _key(row_or_ref: Any) -> str:
+def _key(row: Any) -> str:
+    """The same key as ``PUT /api/v1/prices/links`` for this item (with its artwork), so the API can take it back."""
     from src.services.market_values import CardRef
 
-    return CardRef(row_or_ref.card_id, row_or_ref.set_code, row_or_ref.rarity).key
+    return CardRef(row.card_id, row.set_code, row.rarity, row.image_id).key
 
 
 def confirm(book: Any, row: ReviewRow, product: int, note: str = "") -> None:

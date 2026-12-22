@@ -135,3 +135,16 @@ def test_lists_show_the_value_of_the_day_and_unknown_is_not_zero(world, monkeypa
     assert page.get_display_price_for_variant(card, "de", "MIX-DE003", "Secret Rare") == 50.0  # same number
     assert page.get_display_price_for_variant(card, "x", "NOT-EN003", "Rare") is None
     assert page.price_text(None) == "–" and page.price_text(2.5) == "€2.50"
+
+
+def test_decisions_of_the_review_and_printing_statements_can_be_taken_back_through_the_api(world):  # noqa: F811
+    from src.services import price_review
+
+    run(world)
+    rows = price_review.review_rows(world.book, [("mine.json", mine((5, "secret5", "MIX-EN005", "Secret Rare", 1)))])
+    price_review.confirm(world.book, rows[0], 3005)
+    assert world.api.delete("/api/v1/prices/links", params={"item": "card:5/secret5"}).status_code == 200
+    assert certainty(world.book.values([CardRef(5, "MIX-EN005", "Secret Rare")])[0]) == "estimated"
+    world.book.record_link(CardRef(5, "MIX-EN005", "Secret Rare").key, {"cardmarket": 3005, "source": "owner"}, "test")
+    assert world.api.delete("/api/v1/prices/links", params={"item": "card:5/secret5"}).status_code == 200
+    assert world.book.recorded() == {}
