@@ -1046,7 +1046,21 @@ class SingleCardView:
                         # Initial render
                         render_chart()
 
-                        self._render_available_sets(card, on_select=lambda c, r: (input_state.get('_choose_printing') or (lambda *_: None))(c, r))
+                        def select_printing(code: str, rarity_now: str) -> None:
+                            """A printing clicked in the list: with selection fields they follow, else the shown
+                            printing changes directly (the chosen language stays)."""
+                            chooser = input_state.get('_choose_printing')
+                            if chooser is not None:
+                                chooser(code, rarity_now)
+                                return
+                            chosen_set = next((s for s in card.card_sets if s.set_code == code and s.set_rarity == rarity_now), None)
+                            input_state['set_base_code'] = code
+                            input_state['rarity'] = rarity_now
+                            if chosen_set is not None and chosen_set.image_id is not None:
+                                input_state['image_id'] = chosen_set.image_id
+                            update_display_stats()
+
+                        self._render_available_sets(card, on_select=select_printing)
 
         except Exception as e:
             logger.error(f"ERROR in render_collectors_single_view: {e}", exc_info=True)

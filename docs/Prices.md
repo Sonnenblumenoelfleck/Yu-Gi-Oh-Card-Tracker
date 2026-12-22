@@ -103,6 +103,19 @@ undone there or with `DELETE /api/v1/prices/links`.
 rarity and certainty, and with `--collections` the share of owned copies and printings. It reads `data/` and writes
 nothing; only numbers are printed.
 
+## Performance
+
+Measured on 22 December 2026 with a real catalog (14,239 English and 14,156 German cards) and every source:
+- **First collection, one job at a time.** Cardmarket, rates, TCGplayer products (662 sets), TCGplayer prices,
+  TCGTracking (623 sets at one request per second, about 12 minutes) and values: about 35 minutes. The server
+  process peaked at 1.4 GB during upstream's price collection and settled at about 660 MB.
+- **Values job.** 5.6 s and about 400 MB in a process of its own. The cross references add about 2 MB and no
+  measurable time.
+- **Weekly TCGTracking run.** Only sets whose products changed are asked again.
+- **Lists and totals.** They read one indexed bulk file, built once per version, so a collection page no longer
+  costs a file read per card.
+- **Card screen.** The price panel and the list of printings load off the event loop.
+
 ## API
 
 | Call | Answer |
