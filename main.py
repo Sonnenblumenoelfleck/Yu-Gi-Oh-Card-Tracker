@@ -83,7 +83,9 @@ app.on_startup(audit.start_retry_worker)
 # One-time: move catalog edits made before the overlay existed into it (retries while offline).
 from src.services.ygo_api import ygo_service as _ygo_service
 app.on_startup(_ygo_service.start_overlay_migration)
-from src.services.updates import update_scheduler
+from src.services.updates import localized_data, update_scheduler
+# Localized printings from YAML Yugi are added to every catalog download and refresh (local copy only).
+app.on_startup(localized_data.install)
 app.on_startup(update_scheduler.start)
 # Save edits still waiting for their delayed save, then stop the updates; the history worker stops last.
 from src.services.app_shutdown import save_then_stop

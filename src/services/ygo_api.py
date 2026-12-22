@@ -76,13 +76,22 @@ def migration_deferred_by_setting() -> bool:
 
 
 def _download_upstream_cards(params: Dict[str, str]) -> List[ApiCard]:
-    """The upstream cards with printings; the response body is dropped before returning."""
-    response = fetch(API_URL, params)
+    """The upstream cards with printings; the response body is dropped before returning.
+
+    ``misc=yes`` adds the official Konami database ID (used to bridge sources) and ``urls=yes`` a
+    card-level Cardmarket link (official expansion names); every card is tagged with its source."""
+    response = fetch(API_URL, {**params, "misc": "yes", "urls": "yes"})
     if response.status_code != 200:
         raise RuntimeError(f"API Error: {response.status_code}")
     raw = response.json().get("data", [])
     del response
-    return [c for c in parse_cards_data(_drained(raw)) if c.card_sets]
+    if not isinstance(raw, list):
+        raise RuntimeError("YGOPRODeck API returned an unexpected payload")
+    _extract_misc_identifiers(raw)
+    cards = [c for c in parse_cards_data(_drained(raw)) if c.card_sets]
+    for card in cards:
+        card.source = card.source or "ygoprodeck"
+    return cards
 
 
 def _read_cards_file(path: str) -> List[ApiCard]:
@@ -141,6 +150,41 @@ def parse_cards_data(data: Iterable[dict]) -> List[ApiCard]:
     return cards
 
 
+def _extract_misc_identifiers(raw_cards: List[dict]) -> None:
+    """Move verified identifiers from YGOPRODeck ``misc_info`` onto the card dict.
+
+    ``misc_info`` (requested with ``misc=yes``) carries the official Konami
+    database ID and, for prerelease cards, the beta password. Everything else
+    in ``misc_info`` (views, votes, ...) is dropped to keep the database small.
+    """
+    for raw in raw_cards:
+        if not isinstance(raw, dict):
+            continue
+        ref_url = raw.pop("cardmarket_url", None)
+        if isinstance(ref_url, str) and ref_url and not raw.get("cardmarket_ref_url"):
+            raw["cardmarket_ref_url"] = ref_url
+        raw.pop("tcgplayer_url", None)
+        misc = raw.pop("misc_info", None)
+        if not misc or not isinstance(misc, list) or not isinstance(misc[0], dict):
+            continue
+        info = misc[0]
+        konami = info.get("konami_id")
+        if isinstance(konami, int) and raw.get("konami_id") is None:
+            raw["konami_id"] = konami
+        beta = info.get("beta_id")
+        if isinstance(beta, int) and beta != raw.get("id"):
+            raw["alt_ids"] = sorted({*(raw.get("alt_ids") or []), beta})
+
+
+# Reject a downloaded database that is drastically smaller than the local one
+# (truncated responses, API outages returning partial data, ...).
+MIN_RETAINED_FRACTION = 0.8
+MIN_GUARDED_CARDS = 20
+YGOPRODECK_TIMEOUT = (15, 300)
+YGOPRODECK_RETRIES = 2
+BACKUPS_TO_KEEP = 3
+
+
 def _parse_json_bytes(raw: bytes) -> Any:
     if HAS_ORJSON:
         return orjson.loads(raw)
@@ -151,6 +195,22 @@ def _serialize_cards(cards: Iterable[ApiCard]) -> List[dict]:
     # Only the keys a card has: a load-and-save round trip keeps the file byte for byte (#637).
     return [c.model_dump(mode='json', by_alias=True, exclude_unset=True) for c in cards]
 
+SUPPLEMENT_SOURCES = frozenset({"yaml_yugi"})
+
+
+def _without_supplements(cards: List[ApiCard]) -> List[ApiCard]:
+    """Copies of ``cards`` without supplement-only cards and printings (overlay migration)."""
+    out: List[ApiCard] = []
+    for card in cards:
+        if card.source in SUPPLEMENT_SOURCES:
+            continue
+        sets = [s for s in card.card_sets if s.source not in SUPPLEMENT_SOURCES]
+        if len(sets) != len(card.card_sets):
+            card = card.model_copy(update={"card_sets": sets})
+        out.append(card)
+    return out
+
+
 class YugiohService:
     def __init__(self):
         self._cards_cache: Dict[str, List[ApiCard]] = {}
@@ -159,11 +219,18 @@ class YugiohService:
         self._cards_by_name: Dict[str, Dict[str, ApiCard]] = {}
         self._cards_by_normalized_name: Dict[str, Dict[str, ApiCard]] = {}
         self._cards_by_passcode: Dict[str, Dict[str, ApiCard]] = {}
+        self._cards_by_konami: Dict[str, Dict[int, ApiCard]] = {}
         self._variants_by_exact_set_code: Dict[str, Dict[str, List[Tuple[ApiCard, ApiCardSet]]]] = {}
         self._variants_by_format_safe_set_code: Dict[str, Dict[str, List[Tuple[ApiCard, ApiCardSet]]]] = {}
         self._set_card_counts: Dict[str, Dict[str, int]] = {}
         self._filter_metadata: Dict[str, Dict[str, List[str]]] = {}
         self._sets_cache: Dict[str, Dict[str, Any]] = {} # set_code_prefix -> {name, code, image, date, count}
+        # Optional post-merge hook (language, cards) -> cards, installed at app
+        # startup by the multi-source updater to supplement localized data.
+        self._post_merge_hook: Optional[Callable[[str, List[ApiCard]], List[ApiCard]]] = None
+        # Incremented whenever a language database is replaced, so dependent
+        # caches (search, pricing map, valuation) can invalidate themselves.
+        self.generation: Dict[str, int] = {}
         self._set_registry: Dict[str, Dict[str, Any]] = {}  # set id -> set, with the source's prefix (catalog_sets)
         self._all_sets: List[Dict[str, Any]] = []  # every set, local prefix renames applied
         self._write_locks: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, Dict[str, asyncio.Lock]]" = (
@@ -173,6 +240,19 @@ class YugiohService:
         self.overlay_error: Optional[str] = None
         self._migration_tasks: Dict[str, "asyncio.Task[Any]"] = {}
         self._migrate_old_db_files()
+
+    def unload_language(self, language: str) -> None:
+        """Drop a language database from memory (reloaded from disk on demand)."""
+        for cache in (
+            self._cards_cache, self._cards_by_id, self._cards_by_name, self._cards_by_normalized_name,
+            self._cards_by_passcode, self._cards_by_konami, self._variants_by_exact_set_code,
+            self._variants_by_format_safe_set_code,
+            self._set_card_counts, self._filter_metadata,
+        ):
+            cache.pop(language, None)
+
+    def set_post_merge_hook(self, hook: Optional[Callable[[str, List[ApiCard]], List[ApiCard]]]) -> None:
+        self._post_merge_hook = hook
 
     # ------------------------------------------------------------------ catalog writes
 
@@ -282,6 +362,7 @@ class YugiohService:
         cards_by_name: Dict[str, ApiCard] = {}
         cards_by_normalized_name: Dict[str, ApiCard] = {}
         cards_by_passcode: Dict[str, ApiCard] = {}
+        cards_by_konami: Dict[int, ApiCard] = {}
         variants_by_exact_set_code: Dict[str, List[Tuple[ApiCard, ApiCardSet]]] = {}
         variants_by_format_safe_set_code: Dict[str, List[Tuple[ApiCard, ApiCardSet]]] = {}
 
@@ -322,8 +403,22 @@ class YugiohService:
                 for card_set in card.card_sets:
                     if card_set.image_id is not None:
                         cards_by_id.setdefault(card_set.image_id, card)
+            # Verified alternative identifiers (beta/fake passwords)
+            for alt in card.alt_ids:
+                cards_by_id.setdefault(alt, card)
+                if alt >= 0:
+                    cards_by_passcode.setdefault(f"{alt:08d}", card)
+            # English names of localized entries (lower precedence than localized names)
+            if card.name_en:
+                cards_by_name.setdefault(card.name_en.lower(), card)
+                norm_en = normalize_card_name(card.name_en)
+                if norm_en:
+                    cards_by_normalized_name.setdefault(norm_en, card)
+            if card.konami_id is not None:
+                cards_by_konami.setdefault(card.konami_id, card)
 
         self._cards_by_id[language] = cards_by_id
+        self._cards_by_konami[language] = cards_by_konami
         self._cards_by_name[language] = cards_by_name
         self._cards_by_normalized_name[language] = cards_by_normalized_name
         self._cards_by_passcode[language] = cards_by_passcode
@@ -337,6 +432,7 @@ class YugiohService:
             or language not in self._variants_by_format_safe_set_code
             or language not in self._cards_by_passcode
             or language not in self._cards_by_normalized_name
+            or language not in self._cards_by_konami
         ):
             self._rebuild_card_lookups(language, self._cards_cache[language])
 
@@ -416,10 +512,14 @@ class YugiohService:
 
     @audited("Card database refresh")
     async def fetch_card_database(self, language: str = "en") -> int:
-        """Downloads the full database from the API, merges it with local data and
-        applies the catalog overlay, so local edits survive the refresh.
+        """Downloads the full database from the API, merges it with local data, adds the
+        multi-source supplements and applies the catalog overlay, so local edits survive.
 
-        Raises ``OverlayError`` (and changes nothing) if the overlay is damaged."""
+        The update is all-or-nothing: the previous database file is only replaced after
+        the download, merge, supplements (YAML Yugi localized printings) and overlay
+        succeeded and passed validation. A backup of the previous file is kept in
+        ``data/backups/card_db``. Raises ``OverlayError`` (and changes nothing) if the
+        overlay is damaged."""
         async with self._catalog_write(language):
             try:
                 return await self._fetch_card_database_locked(language)
@@ -437,6 +537,21 @@ class YugiohService:
         # ``cards`` hands on the only reference, so that the download is gone from memory when it is no longer needed.
         cards = [await self._run_off_loop(_download_upstream_cards, params)]
         logger.info(f"Fetched {len(cards[0])} cards with printings from the API.")
+        if self._post_merge_hook is not None:
+            # Multi-source supplements (YAML Yugi localized printings and cards) are part of the source
+            # data: the base file, the overlay migration and the guards all see the same cards.
+            downloaded = cards.pop()
+            try:
+                cards = [await self._run_off_loop(self._post_merge_hook, language, downloaded)]
+            except Exception as exc:  # supplements must never block the primary update
+                logger.error(f"Post-merge supplement for '{language}' failed: {exc}", exc_info=True)
+                cards = [downloaded]
+            del downloaded
+
+        # A truncated download must never reach the migration or the base file: the migration would
+        # record every card missing from it as the owner's custom card. Compare with the local cards
+        # the download should contain (not supplements, not the owner's custom cards).
+        await self._run_off_loop(self._guard_download_size, language, len(cards[0]))
 
         # One-time: move edits made before overlays existed into the overlay.
         if not await self._run_off_loop(self._is_migrated, language):
@@ -447,6 +562,34 @@ class YugiohService:
         lang_doc = (await self._run_off_loop(self._strict_overlay))["languages"].get(language)
         await self._store_refreshed(language, cards, lang_doc)
         return len(self._cards_cache[language])
+
+    async def apply_supplements(self, language: str = "en") -> int:
+        """Apply the current multi-source supplements (YAML Yugi localized printings and cards) to the
+        stored base without downloading YGOPRODeck again - for installations whose card database is
+        kept current by the reviewed automatic catalog updates. Returns the number of cards."""
+        if self._post_merge_hook is None or not os.path.exists(self._get_db_file(language)):
+            return len(self._cards_cache.get(language) or [])
+        async with self._catalog_write(language):
+            local = await self._run_off_loop(self._local_cards, language)
+            if not local:
+                return 0
+            supplemented = await self._run_off_loop(self._post_merge_hook, language, local)
+            lang_doc = (await self._run_off_loop(self._strict_overlay))["languages"].get(language)
+            await self._store_refreshed(language, [supplemented], lang_doc)
+            return len(self._cards_cache[language])
+
+    def _guard_download_size(self, language: str, downloaded: int) -> None:
+        rows = self._local_rows(language)
+        if not rows:
+            return
+        overlay_cards = (self._strict_overlay()["languages"].get(language) or {}).get("cards") or {}
+        custom_ids = {str(k) for k, v in overlay_cards.items() if isinstance(v, dict) and v.get("card")}
+        expected = sum(1 for c in rows if isinstance(c, dict) and c.get("source") in (None, "ygoprodeck")
+                       and str(c.get("id")) not in custom_ids)
+        # Truncated downloads are a large-database problem; tiny databases are left alone.
+        if expected >= MIN_GUARDED_CARDS and downloaded < expected * MIN_RETAINED_FRACTION:
+            raise RuntimeError(f"YGOPRODeck returned only {downloaded} cards for '{language}' "
+                               f"(local database has {len(rows)}); keeping the existing database.")
 
     def _local_cards(self, language: str) -> List[ApiCard]:
         return parse_cards_data(_drained(self._local_rows(language)))
@@ -522,6 +665,7 @@ class YugiohService:
                 self.overlay.unsaved.pop(language, None)
                 self._audit_catalog(language, before if existed else None, after)
 
+        await self._run_off_loop(self.backup_database_file, language)   # rollback point (Data Sources panel)
         await self._run_off_loop(swap)
         self._publish_view(language, view)
 
@@ -541,6 +685,8 @@ class YugiohService:
         self._cards_cache[language] = cards
         self._rebuild_card_lookups(language, cards)
         self._rebuild_card_metadata(language, cards)
+        # dependent caches (search, pricing map, valuation, advisor) watch this counter
+        self.generation[language] = self.generation.get(language, 0) + 1
 
     async def baked_edits(self, language: str = "en") -> Dict[str, Any]:
         """Report local edits that are also written into the base file (#643). Changes nothing; the next
@@ -551,6 +697,53 @@ class YugiohService:
         lang_doc = await self._run_off_loop(self.overlay.language, language)
         items = await self._run_off_loop(catalog_base.find_baked, base, lang_doc)
         return {"language": language, "total": len(items), "items": items[:500]}
+
+    def _backup_dir(self) -> str:
+        return os.path.join(DATA_DIR, "backups", "card_db")
+
+    def backup_database_file(self, language: str = "en") -> Optional[str]:
+        """Copy the current database file to data/backups/card_db (keeps the newest few)."""
+        import shutil
+        from datetime import datetime
+        src = self._get_db_file(language)
+        if not os.path.exists(src):
+            return None
+        backup_dir = self._backup_dir()
+        os.makedirs(backup_dir, exist_ok=True)
+        stem = os.path.splitext(os.path.basename(src))[0]
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        dst = os.path.join(backup_dir, f"{stem}.{stamp}.json")
+        shutil.copy2(src, dst)
+        backups = sorted(f for f in os.listdir(backup_dir) if f.startswith(stem + ".") and f.endswith(".json"))
+        for old in backups[:-BACKUPS_TO_KEEP]:
+            try:
+                os.remove(os.path.join(backup_dir, old))
+            except OSError:
+                pass
+        return dst
+
+    def list_database_backups(self, language: str = "en") -> List[str]:
+        backup_dir = self._backup_dir()
+        if not os.path.isdir(backup_dir):
+            return []
+        stem = os.path.splitext(os.path.basename(self._get_db_file(language)))[0]
+        return sorted(
+            (os.path.join(backup_dir, f) for f in os.listdir(backup_dir) if f.startswith(stem + ".") and f.endswith(".json")),
+            reverse=True,
+        )
+
+    async def restore_database_backup(self, language: str = "en", backup_path: Optional[str] = None) -> int:
+        """Restore the newest (or given) backup of a language database."""
+        backups = self.list_database_backups(language)
+        path = backup_path or (backups[0] if backups else None)
+        if not path or not os.path.exists(path):
+            raise FileNotFoundError(f"No backup available for '{language}'")
+        data = await self._read_json_file_async(path)
+        cards = await self._run_off_loop(parse_cards_data, data)
+        if not cards:
+            raise ValueError(f"Backup {path} contains no cards")
+        await self.save_card_database(cards, language)
+        return len(cards)
 
     # ------------------------------------------------------------------ overlay migration
 
@@ -581,6 +774,9 @@ class YugiohService:
             now = catalog_overlay.utc_now()
             migration: Dict[str, Any] = {"status": "done", "at": now, "attempts": (existing.get("migration") or {}).get("attempts", 0) + 1}
             derived = None
+            # Multi-source supplements (YAML Yugi printings and cards) are regenerated on every
+            # refresh; they are not local edits and must not be frozen into the overlay.
+            local_cards = _without_supplements(local_cards)
             if local_cards:
                 copy_path = catalog_migration.keep_pre_migration_copy(self._get_db_file(language), DB_DIR)
                 derived, items = catalog_migration.derive(local_cards, upstream_cards, set_dates, existing)
@@ -774,6 +970,15 @@ class YugiohService:
             if local_card:
                 # Use API card as base for stats/text, but merge sets
                 merged_card = api_card.model_copy() if hasattr(api_card, 'model_copy') else api_card.copy()
+                # Keep verified identifiers that only the local entry knows about.
+                if merged_card.konami_id is None and local_card.konami_id is not None:
+                    merged_card.konami_id = local_card.konami_id
+                if not merged_card.name_en and local_card.name_en:
+                    merged_card.name_en = local_card.name_en
+                if not merged_card.cardmarket_ref_url and local_card.cardmarket_ref_url:
+                    merged_card.cardmarket_ref_url = local_card.cardmarket_ref_url
+                if local_card.alt_ids:
+                    merged_card.alt_ids = sorted({*merged_card.alt_ids, *local_card.alt_ids})
 
                 # Normalize local sets in a single pass while grouping by (code, rarity).
                 # Grouping uses lists because multiple alt-art variants can share code+rarity.
@@ -818,6 +1023,8 @@ class YugiohService:
                         api_set.variant_id = generate_variant_id(
                             api_card.id, api_set.set_code, api_set.set_rarity, api_set.image_id, api_set.set_name
                         )
+                        if api_set.source is None and api_card.source:
+                            api_set.source = api_card.source
                         merged_sets.append(api_set)
 
                 # Add remaining local sets (custom or those not returned by API currently)
@@ -838,6 +1045,8 @@ class YugiohService:
                     s.variant_id = generate_variant_id(
                         api_card.id, s.set_code, s.set_rarity, s.image_id, s.set_name
                     )
+                    if s.source is None and api_card.source:
+                        s.source = api_card.source
                 merged_list.append(api_card)
 
         # Preserve any local cards that were NOT in the API (e.g. custom cards)
@@ -1981,6 +2190,24 @@ class YugiohService:
         for lang in self._iter_lookup_languages(language, fallback_languages):
             self._ensure_lookups(lang)
             card = self._cards_by_passcode.get(lang, {}).get(key)
+            if card is not None:
+                return card
+        return None
+
+    def lookup_by_konami_id(
+        self,
+        konami_id: Union[str, int],
+        language: str = "en",
+        fallback_languages: bool = True,
+    ) -> Optional[ApiCard]:
+        """O(1) lookup by official Konami database ID."""
+        try:
+            key = int(str(konami_id).strip())
+        except (TypeError, ValueError):
+            return None
+        for lang in self._iter_lookup_languages(language, fallback_languages):
+            self._ensure_lookups(lang)
+            card = self._cards_by_konami.get(lang, {}).get(key)
             if card is not None:
                 return card
         return None

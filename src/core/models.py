@@ -120,6 +120,11 @@ class ApiCardSet(BaseModel):
     set_price: Optional[str] = None
     image_id: Optional[int] = Field(None, alias='card_image_id')
     cardmarket_url: Optional[str] = None
+    # --- Multi-source provenance (all optional; absent in legacy databases) ---
+    # Origin of this printing: "ygoprodeck", "yaml_yugi", "custom" (None = legacy/unknown).
+    source: Optional[str] = None
+    # Physical print language of this printing (e.g. "DE" for LD10-DE019); None = not asserted.
+    print_language: Optional[str] = None
     # Set by the automatic update while only this source lists the printing ("yugipedia", "ygoprodeck").
     one_source: Optional[str] = None
 
@@ -150,6 +155,19 @@ class ApiCard(BaseModel):
     linkmarkers: Optional[List[str]] = None
     attribute: Optional[str] = None
     archetype: Optional[str] = None
+    # --- Cross-source identifiers (optional; absent in legacy databases) ---
+    # English name (YGOPRODeck localized responses provide "name_en").
+    name_en: Optional[str] = None
+    # Official Konami card database ID (YGOPRODeck misc_info / YAML Yugi).
+    konami_id: Optional[int] = None
+    # Additional verified identifiers: alternative passwords, beta/prerelease IDs, fake passwords.
+    alt_ids: List[int] = []
+    # Origin of the card entry itself: "ygoprodeck", "yaml_yugi", "custom" (None = legacy/unknown).
+    source: Optional[str] = None
+    # Card-level Cardmarket link from YGOPRODeck (urls=yes). It points at ONE product of
+    # the card, not necessarily the right printing; used only as evidence of Cardmarket's
+    # official expansion names, never as a price mapping.
+    cardmarket_ref_url: Optional[str] = None
     card_images: List[ApiCardImage] = []
     card_sets: List[ApiCardSet] = []
     card_prices: List[ApiCardPrice] = []

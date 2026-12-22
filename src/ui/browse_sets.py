@@ -13,6 +13,7 @@ from src.services.pending_changelog import PendingChangelog
 from src.ui.collection_saving import CollectionSaving
 from src.ui.save_conflict import save_collection_from_ui, error_text
 from src.core.utils import transform_set_code, normalize_set_code
+from src.services.card_text_match import card_identity_matches
 from src.services.catalog_sets import image_key, is_set_id, prefix_of
 import asyncio
 import logging
@@ -555,7 +556,7 @@ class BrowseSetsPage(CollectionSaving):
         # Filter Logic
         txt = self.state['detail_search'].lower()
         if txt:
-             res = [r for r in res if txt in r.api_card.name.lower()]
+             res = [r for r in res if card_identity_matches(r.api_card, txt) or txt in (getattr(r, 'set_code', '') or '').lower()]
 
         if self.state.get('filter_owned_only'):
              res = [c for c in res if c.is_owned]

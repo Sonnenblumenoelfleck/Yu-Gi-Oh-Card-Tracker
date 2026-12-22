@@ -9,7 +9,8 @@ from src.core.config import config_manager
 from src.services.ygo_api import ygo_service, ApiCard
 from src.services.image_manager import image_manager
 from src.services.collection_editor import CollectionEditor, EditError
-from src.core.utils import normalize_set_code, extract_language_code, transform_set_code, LANGUAGE_COUNTRY_MAP
+from src.services.card_text_match import card_text_matches
+from src.core.utils import generate_variant_id, normalize_set_code, extract_language_code, transform_set_code, LANGUAGE_COUNTRY_MAP
 from src.core.constants import CARD_CONDITIONS, CONDITION_ABBREVIATIONS
 from src.ui.components.filter_pane import FilterPane
 from src.ui.components.single_card_view import SingleCardView
@@ -930,8 +931,7 @@ class BulkAddPage(CollectionSaving):
 
         text = values['text']
         if text and not (
-            text in card.name.lower()
-            or text in card.desc.lower()
+            card_text_matches(card, text)
             or text in set_code.lower()
             or text in set_name.lower()
         ):
@@ -1053,8 +1053,7 @@ class BulkAddPage(CollectionSaving):
         for card in source:
             # Search first: it is normally the most selective condition.
             if text and not (
-                text in card.name.lower()
-                or text in card.desc.lower()
+                card_text_matches(card, text)
                 or any(
                     text in card_set.set_code.lower() or text in card_set.set_name.lower()
                     for card_set in card.card_sets
@@ -1177,9 +1176,8 @@ class BulkAddPage(CollectionSaving):
         for entry in source:
             card = entry.api_card
             if text and not (
-                text in card.name.lower()
+                card_text_matches(card, text)
                 or text in entry.set_code.lower()
-                or text in card.desc.lower()
             ):
                 continue
             if card_types and not any(card_type in card.type for card_type in card_types):

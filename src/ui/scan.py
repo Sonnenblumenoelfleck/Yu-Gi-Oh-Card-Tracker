@@ -4,6 +4,7 @@ from src.core.audit import io_bound as audit_io_bound
 import logging
 import sys
 from src.services.scanner.local_readers import vision, qwen
+from src.services.card_text_match import card_text_matches
 import os
 import shutil
 import asyncio
@@ -1887,9 +1888,8 @@ class ScanPage:
         txt = s['search_text'].lower()
         if txt:
             def matches(e: BulkCollectionEntry):
-                return (txt in e.api_card.name.lower() or
-                        txt in e.set_code.lower() or
-                        txt in e.api_card.desc.lower())
+                return (card_text_matches(e.api_card, txt) or
+                        txt in e.set_code.lower())
             res = [e for e in res if matches(e)]
 
         if s['filter_card_type']: res = [e for e in res if any(t in e.api_card.type for t in s['filter_card_type'])]
