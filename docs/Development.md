@@ -123,10 +123,10 @@ directory gives a fully isolated instance.
 
 | Module | Role |
 |---|---|
-| `src/services/sources/downloader.py` | conditional, validated, atomic downloads |
-| `src/services/sources/state.py` | per-source status, update lock |
-| `src/services/sources/yaml_yugi.py` | YAML Yugi parsing, validation, compact cache (child process) |
-| `src/services/sources/localized_merge.py` | identity resolution and localized merge |
+| `src/services/multisource/downloader.py` | conditional, validated, atomic downloads |
+| `src/services/multisource/state.py` | per-source status, update lock |
+| `src/services/multisource/yaml_yugi.py` | YAML Yugi parsing, validation, compact cache (child process) |
+| `src/services/multisource/localized_merge.py` | identity resolution and localized merge |
 | `src/services/card_database_updater.py` | YAML Yugi cache + post-merge hook |
 | `src/services/cardmarket/` | catalog/price guide, mapping, pricing service |
 | `src/services/valuation_service.py` | collection valuation, fallback estimate, history |

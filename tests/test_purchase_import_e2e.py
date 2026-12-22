@@ -17,9 +17,10 @@ from unittest.mock import MagicMock
 import pytest
 
 from src.core.audit import audit
+from src.core.changelog_manager import ChangelogManager
 from src.core.models import Collection, StorageDefinition
 from src.core.persistence import PersistenceManager
-from src.services import async_utils
+from src.services import async_utils, operations
 from src.services.cardmarket_parser import parse_order_meta
 from src.services.import_session import ImportSession
 from src.services.price_history import PriceHistoryStore
@@ -62,12 +63,14 @@ def env(tmp_path, monkeypatch):
     history = PriceHistoryStore(path=str(tmp_path / "price_history.json"),
                                 legacy_daily_path=str(tmp_path / "x1"), legacy_offers_path=str(tmp_path / "x2"))
     purchases = PurchasesService(str(tmp_path / "purchases"))
+    monkeypatch.setattr(operations, "operations", operations.Operations(str(tmp_path / "operations"), ledger=purchases.ledger, store=pm,
+                                                                              changelog=ChangelogManager(str(tmp_path / "changelogs"))))
     fake_run = SimpleNamespace(io_bound=_threaded)
     for module, name, value in (
         (import_tools, "persistence", pm), (save_conflict, "persistence", pm),
         (import_tools, "purchases_service", purchases), (import_tools, "pricing_service", SimpleNamespace(history=history)),
         (import_tools, "ui", MagicMock()), (save_conflict, "ui", MagicMock()), (import_tools, "run", fake_run),
-        (async_utils, "run", fake_run), (import_tools, "changelog_manager", MagicMock()),
+        (async_utils, "run", fake_run), (import_tools, "changelog_manager", ChangelogManager(str(tmp_path / "changelogs"))),
     ):
         monkeypatch.setattr(module, name, value)
 
@@ -130,7 +133,7 @@ def test_new_cards_commit_then_undo_then_delete_never_removes_cards(env):
         c.order_meta = None  # a plain import, no order
         await c.commit_import()
         before = {k: e.quantity for k, e in _entries(env.pm).items()}
-        result = delete_order_with_cards(env.purchases, env.pm, order.id, remove_cards=True, history=env.history)
+        result = delete_order_with_cards(env.purchases, order.id, remove_cards=True, history=env.history)
         assert sum(result["cards_removed"].values()) == 0
         assert {k: e.quantity for k, e in _entries(env.pm).items()} == before
 
@@ -208,7 +211,7 @@ def test_order_is_recorded_or_undone_only_after_a_successful_save(env, monkeypat
 
     real_save = import_tools.save_collection_from_ui
 
-    async def failing_save(collection, filename):
+    async def failing_save(collection, filename, **kwargs):
         raise ValueError("disk full (test)")
 
     async def flow():

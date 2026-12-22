@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 from src.core.models import ApiCard, ApiCardImage, ApiCardSet
 from src.core.utils import generate_variant_id
 from src.services.cardmarket.catalog import CatalogProduct
-from src.services.sources.yaml_yugi import load_cards_from_payload
+from src.services.multisource.yaml_yugi import load_cards_from_payload
 
 TROOPER_ID = 22411609
 TROOPER_KONAMI = 18916

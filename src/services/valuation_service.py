@@ -286,7 +286,7 @@ class ValuationHistory:
     def record(self, collection_name: str, valuation: CollectionValuation, date: Optional[str] = None) -> None:
         from datetime import timedelta
 
-        from src.services.sources.downloader import atomic_write_json
+        from src.services.multisource.downloader import atomic_write_json
 
         day = (date or datetime.now().strftime("%Y-%m-%d"))[:10]
         data = self.load()

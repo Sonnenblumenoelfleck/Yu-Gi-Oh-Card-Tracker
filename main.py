@@ -1,4 +1,12 @@
 import sys
+
+if __name__ == "__main__" and sys.argv[1:2] == ["--read-pdf"]:
+    # The packaged app starts itself to read a PDF (src/services/import_drafts/pdf.py). Before every other import.
+    from src.services.import_drafts import pdf_child
+
+    pdf_child.run(sys.argv[2:])
+    sys.exit()
+
 import os
 import multiprocessing
 from nicegui import ui, app
@@ -30,6 +38,7 @@ from src.ui.settings import settings_page
 from src.ui.history import history_page
 from src.ui.purchases import purchases_page
 from src.core.audit import audit
+from src.core.persistence import CollectionBusyError
 from src.ui.theme import install_global_styles
 from src.api.routes import router as api_router
 from src.api.auth_routes import router as api_auth_router
@@ -43,12 +52,27 @@ from src.services import data_services
 # start) supplements YGOPRODeck with YAML Yugi localized printings.
 data_services.install()
 
+
+
+@app.exception_handler(CollectionBusyError)
+async def _collection_busy(_request, exc: CollectionBusyError) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, status_code=503, headers={"Retry-After": "2"})
+
+
 app.include_router(api_router)
 app.include_router(api_auth_router)
 app.include_router(api_backup_router)
 app.include_router(build_docs_router([api_router, api_auth_router, api_backup_router]))
 # Write any history entries that were spooled because a previous write failed.
 app.on_startup(audit.recover)
+# Finish changes of several files that a crash interrupted, before any page or request sees them.
+def _recover_operations() -> None:
+    from src.services.updates import catalog_updates  # the catalog repair finishes its own part of an operation
+
+    catalog_updates.repair.operations.recover()
+
+
+app.on_startup(_recover_operations)
 
 
 def _migrate_scanner_timestamps() -> None:
@@ -66,7 +90,13 @@ app.on_startup(audit.start_retry_worker)
 # One-time: move catalog edits made before the overlay existed into it (retries while offline).
 from src.services.ygo_api import ygo_service as _ygo_service
 app.on_startup(_ygo_service.start_overlay_migration)
-app.on_shutdown(audit.stop_retry_worker)
+from src.services.updates import update_scheduler
+app.on_startup(update_scheduler.start)
+# Save edits still waiting for their delayed save, then stop the updates; the history worker stops last.
+from src.services.app_shutdown import save_then_stop
+from src.services.collection_autosave import flush_all as _flush_collection_edits
+app.on_shutdown(lambda: save_then_stop(_flush_collection_edits, update_scheduler.stop))
+app.on_shutdown(lambda: audit.stop_retry_worker())  # NiceGUI would pass the app as its timeout
 register_duel_routes()
 register_advisor_tasks()
 app.add_middleware(AuthenticationMiddleware)
@@ -208,6 +238,8 @@ if __name__ == "__main__":
         port=int(os.environ.get('OPENYUGI_PORT', '8080')),
         show=os.environ.get('OPENYUGI_SHOW_BROWSER', 'true').lower() not in {'0', 'false', 'no'},
         storage_secret=get_storage_secret(),
+        # Open event streams (/api/v1/openings/events) never end by themselves; don't wait for them.
+        timeout_graceful_shutdown=3,
         session_middleware_kwargs={
             'same_site': 'lax',
             'https_only': os.environ.get('OPENYUGI_SECURE_COOKIES', '').lower() in {'1', 'true', 'yes'},

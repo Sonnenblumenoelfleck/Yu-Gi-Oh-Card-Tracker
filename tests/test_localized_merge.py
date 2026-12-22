@@ -4,7 +4,7 @@ import copy
 
 from src.core.models import ApiCard
 from src.core.utils import generate_variant_id, transform_set_code
-from src.services.sources.localized_merge import SYNTHETIC_ID_BASE, LocalizedDatabaseMerger
+from src.services.multisource.localized_merge import SYNTHETIC_ID_BASE, LocalizedDatabaseMerger
 from tests.multisource_fixtures import (
     TROOPER_ID,
     TROOPER_KONAMI,

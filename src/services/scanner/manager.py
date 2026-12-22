@@ -1,3 +1,4 @@
+from collections import deque
 import logging
 import re
 import threading
@@ -21,9 +22,14 @@ from src.services.scanner import lazy_module
 
 cv2 = lazy_module("cv2")  # imported on first use (#613); None when not installed
 
+from src.services.scanner.previews import CapturePreviews
+from src.services.scanner.field_recording import record_result
+from src.services.scanner.title_review import read_title
+from src.services.scanner import hybrid
+from src.services.scanner.finish_evidence import catalog_rows, concrete_rarity, finish_review
 from src.services.scanner.models import (
     ScanRequest, ScanResult, ScanDebugReport, OCRResult, ScanStep, ScanEvent,
-    CandidatePrinting, FallbackSuggestion,
+    CandidatePrinting, FallbackSuggestion, require_individual_confirmation,
 )
 from src.services.scanner.fallback import FallbackRecognizer, DisabledFallbackRecognizer
 try:
@@ -66,6 +72,29 @@ def _card_scanner_class():
     return CardScanner
 
 
+def _passcode_int(value: Any) -> Optional[int]:
+    """An OCR passcode as the card id (8 digits, leading zeros allowed), else None."""
+    digits = re.sub(r"\D", "", str(value or ""))
+    return int(digits) if 6 <= len(digits) <= 9 and int(digits) > 0 else None
+
+
+PASSCODE_MAX_EDITS = 2  # OCR misreads 1-2 digits; another card within 2 edits by chance: ~0.03 %
+
+
+def passcode_agrees(passcode: Optional[int], card_id: Optional[int]) -> bool:
+    """The printed passcode (OCR, up to PASSCODE_MAX_EDITS digit errors) names ``card_id``."""
+    if passcode is None or card_id is None:
+        return False
+    a, b = f"{passcode:08d}", f"{int(card_id):08d}"
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1] <= PASSCODE_MAX_EDITS
+
+
 class _SharedScannerState:
     """Models and art index shared by the manager and its per-scan copies (``copy.copy``)."""
 
@@ -78,8 +107,11 @@ class _SharedScannerState:
         self.art_index: Optional[art_store.ArtIndex] = None
         self.art_lock = threading.Lock()
         self.art_build_thread: Optional[threading.Thread] = None
+        self.art_file_count = 0
+        self.verified_placement = None
         self.art_progress: Tuple[int, int] = (0, 0)
         self.art_checked_at = float("-inf")  # never checked
+        self.verifier: Any = None  # ArtVerifier bound to ``scanner`` (#626)
 
 from src.services.ygo_api import ygo_service
 from src.services.image_manager import image_manager
@@ -111,8 +143,58 @@ def parse_image_id_from_filename(filename: Optional[str]) -> Optional[int]:
     except ValueError:
         return None
 
+
+def _align_burst_frame(primary, extra):
+    """Correct small contour jitter before interpreting pixel changes as foil."""
+    if cv2 is None or primary.shape != extra.shape:
+        return None
+    h, w = primary.shape[:2]
+    # Compare interior artwork, excluding the common card frame. Search only
+    # small translations since both images were independently rectified.
+    if (h, w) != (875, 600):
+        return None
+    anchor = cv2.cvtColor(primary, cv2.COLOR_BGR2GRAY)
+    other = cv2.cvtColor(extra, cv2.COLOR_BGR2GRAY)
+    # Median across nine tiles tolerates a localized reflection without
+    # allowing one common logo or a shared border to identify the card.
+    tiles = []
+    for row in (190, 310, 430):
+        for col in (120, 240, 360):
+            tile = anchor[row:row + 120, col:col + 120]
+            if tile.std() < 8:
+                continue
+            search = other[row - 12:row + 132, col - 12:col + 132]
+            tiles.append(cv2.matchTemplate(search, tile, cv2.TM_CCOEFF_NORMED))
+    if len(tiles) < 5:
+        return None
+    _, peak, _, (x, y) = cv2.minMaxLoc(np.median(tiles, axis=0))
+    if peak < 0.90 or x in (0, 24) or y in (0, 24):
+        return None
+    shift = np.float32([[1, 0, 12 - x], [0, 1, 12 - y]])
+    return cv2.warpAffine(extra, shift, (w, h), borderMode=cv2.BORDER_REPLICATE)
+
+
 class ScanAborted(Exception):
     pass
+
+
+class _PageQueue(queue.Queue):
+    """Preserve FIFO per camera page without blocking on other pages."""
+
+    def get_for_page(self, page_id):
+        if not page_id:
+            return self.get_nowait()
+        with self.mutex:
+            for index, item in enumerate(self.queue):
+                owner = item.get("preview_page") if isinstance(item, dict) else item.preview_page
+                if owner and owner != page_id and CapturePreviews.active(owner):
+                    continue
+                # An unowned task or a deleted page can be drained on reopen.
+                del self.queue[index]
+                self.not_full.notify()
+                return item
+        raise queue.Empty
+
 
 class ScannerManager:
     def __init__(self):
@@ -122,13 +204,14 @@ class ScannerManager:
         # Queues
         self.scan_queue: List[ScanRequest] = []
         self.queue_lock = threading.Lock()
+        self._decisions = deque(maxlen=50)
         self.max_queue_size: int = 128
         # One scan at a time on the shared OCR/vision models and art index: taken by the
         # Scan page worker and by the scan API (src/services/scan_api.py).
         self.inference_lock = threading.Lock()
 
-        self.lookup_queue = queue.Queue() # Best result -> DB Lookup
-        self.result_queue = queue.Queue() # Finished results (ScanResult) -> UI
+        self.lookup_queue = _PageQueue() # Best result -> DB Lookup
+        self.result_queue = _PageQueue() # Finished results (ScanResult) -> UI
         self.notification_queue = queue.Queue() # Notifications -> UI
 
         self.thread: Optional[threading.Thread] = None
@@ -231,6 +314,7 @@ class ScannerManager:
             return False
         try:
             shared.scanner = None
+            shared.verifier = None
         finally:
             self.inference_lock.release()
         import gc
@@ -341,6 +425,8 @@ class ScannerManager:
             image_bytes=bytes(image_bytes),
         )
 
+        if request.options.get("field_attempt"):
+            request.options["field_request"] = request.id
         dropped_queue_len: Optional[int] = None
         max_q = getattr(self, "max_queue_size", 128)
         with self.queue_lock:
@@ -392,6 +478,8 @@ class ScannerManager:
             frames_bytes=valid_frames,
         )
 
+        if request.options.get("field_attempt"):
+            request.options["field_request"] = request.id
         dropped_queue_len: Optional[int] = None
         max_q = getattr(self, "max_queue_size", 128)
         with self.queue_lock:
@@ -505,24 +593,37 @@ class ScannerManager:
                 self.result_queue.empty() and
                 not self.is_processing)
 
+    def capture_capacity(self):
+        """Actual shared camera backlog, without serializing image requests."""
+        with self.queue_lock:
+            return len(self.scan_queue), self.max_queue_size
+
     def get_queue_snapshot(self) -> List[Dict[str, Any]]:
         with self.queue_lock:
             if SCANNER_AVAILABLE:
                 return [req.model_dump() for req in self.scan_queue]
             return []
 
-    def remove_scan_request(self, index: int):
+    def remove_scan_request(self, request_id: str):
         with self.queue_lock:
-            if 0 <= index < len(self.scan_queue):
-                removed = self.scan_queue.pop(index)
-                filepath = removed.filepath
-                if filepath and os.path.exists(filepath):
-                    try:
-                        os.remove(filepath)
-                    except OSError:
-                        pass
-                self._log_debug(f"Removed item {removed.id} from queue")
-                self._emit("status_update", {"queue_len": len(self.scan_queue)})
+            # A bypassing manual scan or a completed job may have moved
+            # every row since the UI last rendered the queue.
+            index = next((i for i, task in enumerate(self.scan_queue) if task.id == request_id), None)
+            if index is None or (index == 0 and self.is_processing):
+                return False
+            removed = self.scan_queue.pop(index)
+            remaining = len(self.scan_queue)
+        # _emit takes the queue lock to snapshot the backlog. The user
+        # can remove a waiting placement during a long model warmup.
+        if removed.filepath and os.path.exists(removed.filepath):
+            try:
+                os.remove(removed.filepath)
+            except OSError:
+                pass
+        record_result(removed.options, failure="removed")
+        self._log_debug(f"Removed item {removed.id} from queue")
+        self._emit("status_update", {"queue_len": remaining})
+        return True
 
     def get_debug_snapshot(self) -> Dict[str, Any]:
         with self.queue_lock:
@@ -543,13 +644,16 @@ class ScannerManager:
     def get_status(self) -> str:
         return self.status_message
 
-    def get_latest_result(self) -> Optional[Dict[str, Any]]:
+    def get_latest_result(self, page_id=None) -> Optional[Dict[str, Any]]:
         # Returns dict for UI consumption
         try:
-            res = self.result_queue.get_nowait()
-            if hasattr(res, 'model_dump'):
-                return res.model_dump()
-            return res
+            res = self.result_queue.get_for_page(page_id) if page_id else self.result_queue.get_nowait()
+            result = res.model_dump() if hasattr(res, "model_dump") else res
+            if page_id and getattr(res, "preview_page", None) not in (None, page_id):
+                # Never auto-add a recovered result using a different session.
+                require_individual_confirmation(result, "recovered_scan")
+                result["from_placement"] = False
+            return result
         except queue.Empty:
             return None
 
@@ -578,7 +682,9 @@ class ScannerManager:
         shared = self._state
         building = shared.art_build_thread is not None and shared.art_build_thread.is_alive()
         done, total = shared.art_progress
-        return {"ready": bool(shared.art_index), "items": len(shared.art_index or ()),
+        items = len(shared.art_index or ())
+        return {"ready": bool(shared.art_index), "items": items,
+                "partial": items < shared.art_file_count, "files": shared.art_file_count,
                 "building": building, "progress": {"done": done, "total": total}}
 
     def _art_building(self) -> bool:
@@ -631,6 +737,13 @@ class ScannerManager:
                 "image_url": f"/images/{fname}",
                 "method": "embedding",
             })
+        if top_matches:
+            # Standard and high-res files of the same art are not rivals.
+            best = top_matches[0]
+            rival = next((m for m in top_matches if m["image_id"] != best["image_id"]), None)
+            gap = best["score"] - rival["score"] if rival else 0.0
+            best["art_margin"] = gap
+            best["suggestion_only"] = best["score"] < 0.90 or gap < 0.06
         return top_matches
 
     def _save_debug_image(self, image, prefix="img") -> Optional[str]:
@@ -728,6 +841,7 @@ class ScannerManager:
             if existing:
                 shared.art_index = existing
             return
+        shared.art_file_count = len(files)
         mtimes = {f: self._mtime_ns(os.path.join(img_dir, f)) for f in files}
 
         reusable: set = set()
@@ -795,6 +909,20 @@ class ScannerManager:
         logger.info(f"Art Index complete: {len(index)} items, {done} extracted in "
                     f"{time.monotonic() - started:.0f}s ({failures} without features)")
 
+    def _next_ready_request(self):
+        """Hold live bursts during Vision warmup without occupying the inference lock."""
+        with self.queue_lock:
+            for index, request in enumerate(self.scan_queue):
+                if (request.options.get("wait_for_vision") and hybrid.vision.holding_placements
+                        and time.time() - request.timestamp < 210):
+                    continue
+                # Manual work may bypass the waiting burst. Preserve FIFO
+                # within each group and the worker's existing front removal.
+                if index:
+                    self.scan_queue.insert(0, self.scan_queue.pop(index))
+                return request
+        return None
+
     def _worker(self):
         logger.info(f"Scanner worker thread started (Manager ID: {self.instance_id})")
         while self.running:
@@ -808,15 +936,12 @@ class ScannerManager:
                     continue
 
                 # 2. Peek Queue
-                task: Optional[ScanRequest] = None
-                with self.queue_lock:
-                    if self.scan_queue:
-                        task = self.scan_queue[0] # Peek
-
+                task = self._next_ready_request()
                 if not task:
-                    if self.status_message != "Idle":
-                        self.status_message = "Idle"
-                        self._emit("status_update", {"status": "Idle"})
+                    status = "Waiting for accurate Vision" if self.capture_capacity()[0] else "Idle"
+                    if self.status_message != status:
+                        self.status_message = status
+                        self._emit("status_update", {"status": status})
                     time.sleep(0.1)
                     continue
 
@@ -833,7 +958,12 @@ class ScannerManager:
                      self._emit("status_update", {})
                      continue
 
-                self.is_processing = True
+                # A stale UI callback may have removed the selected request
+                # after peeking. Claim it atomically before decoding.
+                with self.queue_lock:
+                    if not self.scan_queue or self.scan_queue[0] is not task:
+                        continue
+                    self.is_processing = True
                 self.status_message = f"Processing: {filename}"
                 logger.info(f"Starting scan for: {filename}")
                 self._log_debug(f"Started: {filename}")
@@ -892,12 +1022,16 @@ class ScannerManager:
 
                         # Run Tiered Pipeline (including off-loop O(1) matching in worker thread)
                         with self.inference_lock:
+                            started = time.perf_counter()
+                            wait_ms = max(0, round((time.time() - task.timestamp) * 1000))
                             report = self._process_scan(
                                 frame,
                                 task.options,
                                 status_cb=update_step,
                                 extra_frames=extra_frames,
                             )
+
+                        self._record_decision(task, report, started, wait_ms)
 
                         # Merge report into debug state
                         logger.info(f"Scan Report Merged: {list(report.keys())}")
@@ -916,6 +1050,8 @@ class ScannerManager:
                                 exit_tier=0,
                                 orientation_angle=int(report.get("orientation_angle", 0)),
                             )
+                            no_card_res.preview_page = task.options.get("preview_page")
+                            record_result(task.options, no_card_res)
                             self.result_queue.put(no_card_res)
                             self._emit("result_ready", {"set_code": None, "ambiguous": False, "no_card_detected": True})
                         else:
@@ -927,6 +1063,7 @@ class ScannerManager:
                                 if not best_res:
                                     best_res = OCRResult(engine="none", raw_text="", language="EN")
 
+                                preview_key = CapturePreviews.deliver(task.options.get("preview_page"), frame)
                                 warped = report.get('warped_image_data')
                                 ambiguity_threshold = task.options.get("ambiguity_threshold", 10.0)
                                 art_threshold = task.options.get("art_match_threshold", 0.42)
@@ -960,6 +1097,12 @@ class ScannerManager:
                                         language_analysis=report.get("language_analysis"),
                                         frame_count=int(report.get("frame_count", 1)),
                                     )
+                                    result.preview_key = preview_key
+                                    result.preview_page = task.options.get("preview_page")
+                                    result.placement_index = task.options.get("placement_index")
+                                    result.retry_review_id = task.options.get("retry_review_id")
+                                    result.uploaded = task.type == "Image Upload"
+                                    result.from_placement = bool(task.options.get("hands_free"))
                                     if self.debug_state:
                                         self.debug_state.match_candidates = result.candidates
                                         self.debug_state.review_reason = result.review_reason
@@ -968,15 +1111,25 @@ class ScannerManager:
                                     needs_tier3 = (
                                         not isinstance(self.fallback_recognizer, DisabledFallbackRecognizer)
                                         and not result.auto_accept
+                                        and not match_res.get("title_review")
+                                        and not match_res.get("hybrid")
                                         and result.review_reason != "ambiguous_rarity"
                                     )
                                     if needs_tier3:
                                         self.lookup_queue.put({
                                             "precomputed_result": result,
+                                            "field_attempt": task.options.get("field_attempt"),
+                                            "field_request": task.id,
+                                            "placement_index": result.placement_index,
+                                            "retry_review_id": result.retry_review_id,
+                                            "preview_page": task.options.get("preview_page"),
+                                            "hands_free": task.options.get("hands_free"),
+                                            "preview_key": preview_key,
                                             "warped_image": warped,
                                             "ocr_result": best_res.model_dump(),
                                         })
                                     else:
+                                        record_result(task.options, result)
                                         self.result_queue.put(result)
                                         self._emit("result_ready", {
                                             "set_code": result.set_code,
@@ -987,6 +1140,12 @@ class ScannerManager:
                                 else:
                                     # Fallback path if DB cache was not yet loaded in worker thread
                                     lookup_data = {
+                                        "field_attempt": task.options.get("field_attempt"),
+                                        "field_request": task.id,
+                                        "placement_index": task.options.get("placement_index"),
+                                        "retry_review_id": task.options.get("retry_review_id"),
+                                        "preview_page": task.options.get("preview_page"),
+                                        "hands_free": task.options.get("hands_free"),
                                         "ocr_result": best_res.model_dump(),
                                         "art_match": art_match,
                                         "visual_rarity": report.get('visual_rarity', 'Common'),
@@ -994,6 +1153,12 @@ class ScannerManager:
                                         "warped_image": warped,
                                         "warped_image_url": report.get("warped_image_url"),
                                         "raw_image_path": temp_raw_path,
+                                        "capture_review": report.get("capture_review"),
+                                        "incomplete_index": report.get("incomplete_index"),
+                                        "hybrid_pending": report.get("hybrid_pending"),
+                                        "hybrid_abstain": report.get("hybrid_abstain"),
+                                        "preview_key": preview_key,
+                                        "uploaded": task.type == "Image Upload",
                                         "threshold": ambiguity_threshold,
                                         "art_threshold": art_threshold,
                                         "sharpness": report.get("sharpness"),
@@ -1027,6 +1192,7 @@ class ScannerManager:
 
                     else:
                         self._log_debug(f"Frame read failed for {filepath or filename}")
+                        record_result(task.options, failure="decode")
                         # Remove bad item
                         with self.queue_lock:
                              if self.scan_queue and self.scan_queue[0].id == task.id:
@@ -1046,6 +1212,7 @@ class ScannerManager:
                 except Exception as e:
                     logger.error(f"Task Execution Error: {e}", exc_info=True)
                     self._log_debug(f"Error: {str(e)}")
+                    record_result(task.options, failure="recognition")
                     # On error, remove to prevent infinite loop and release memory
                     with self.queue_lock:
                         if self.scan_queue and self.scan_queue[0].id == task.id:
@@ -1068,7 +1235,354 @@ class ScannerManager:
                     self._emit("status_update", {"status": "Idle"})
                 self.is_processing = False
 
-    def _process_scan(self, frame, options, status_cb=None, extra_frames=None) -> Dict[str, Any]:
+    def recent_decisions(self):
+        with self.queue_lock:
+            return list(reversed(self._decisions))[:12]
+
+    def _record_decision(self, task, report, started, wait_ms):
+        """Bounded worker diagnostics. No images, paths or recognized text."""
+        match = report.get("match_result") or {}
+        if task.options.get("hands_free"):
+            logger.info("Hands-free recognition gate=%s decision=%s work_ms=%d wait_ms=%d",
+                        task.options.get("gate_reason"),
+                        "auto" if match.get("auto_accept") else match.get("review_reason") or "review",
+                        round((time.perf_counter() - started) * 1000), wait_ms)
+        with self.queue_lock:
+            self._decisions.append({
+                "request": task.id, "gate": task.options.get("gate_reason", "manual"),
+                "wait_ms": wait_ms, "work_ms": round((time.perf_counter() - started) * 1000),
+                "outline": report.get("outline"), "frames": report.get("frame_count", 0),
+                "art": bool(match.get("identity_confident")), "strip": bool(report.get("strip_code")),
+                "decision": "auto" if match.get("auto_accept") else
+                            match.get("review_reason") or report.get("review_reason") or "review",
+            })
+
+    def _process_scan(self, frame, options, status_cb=None, extra_frames=None):
+        """Keep accepted camera placements reviewable even if recognition fails."""
+        gate = options.get("gate_reason")
+        dim = gate in ("dim_review", "dim_possible_copy") or options.get("dim_hint")
+        dim_reason = "dim_possible_copy" if gate in ("possible_copy", "dim_possible_copy") else "dim_review"
+        retain = options.get("hands_free") or dim
+        try:
+            report = self._recognize(frame, options, status_cb, extra_frames)
+        except ScanAborted:
+            raise
+        except Exception as exc:
+            if not retain:
+                raise
+            logger.warning("Camera recognition failed (%s), keeping placement for review", type(exc).__name__)
+            report = {"capture_review": "capture_error"}
+        self._review_classic_finish(report, frame, ranked_api=options.get("ranked_api"))
+        if not retain:
+            return report
+        match = report.get("match_result")
+        pending = match is None and (report.get("best_ocr") or report.get("art_match_yolo"))
+        if report.get("no_card_detected") or (not match and not pending):
+            reason = report.get("capture_review") or (dim_reason if dim else "unrecognized_capture")
+            report.update(no_card_detected=False, capture_review=reason, match_result={})
+            hybrid.require_review(report)
+            report["match_result"]["hybrid"]["signals"] = ["Camera frame"]
+        elif dim or gate == "same_card_again" or (
+                gate == "possible_copy" and not report.get("distinct_placement")):
+            reason = dim_reason if dim else gate
+            report["capture_review"] = reason
+            if (match or {}).get("hybrid"):
+                match.update(auto_accept=False, ambiguity=True, review_reason=reason)
+            else:
+                # The same manual-only constraints must survive deferred DB lookup.
+                hybrid.require_review(report)
+        if report.get("capture_review"):
+            report["review_reason"] = report["capture_review"]
+        return report
+
+    @staticmethod
+    def _review_classic_finish(report, frame, *, ranked_api=False):
+        """Check the final identity against all exact printings, even beyond the candidate cap."""
+        match = report.get("match_result") or {}
+        if match.get("hybrid") or match.get("hybrid_verified") or match.get("title_review") or not match.get("candidates"):
+            return
+        top = match["candidates"][0]
+        cid, code = top.get("card_id"), (top.get("set_code") or "").strip().upper()
+        if not cid or not code:
+            return
+        rows = catalog_rows(ygo_service._cards_cache, cid, code)
+        if len(rows) <= 1 and concrete_rarity(top.get("rarity")) and not match.get("unverified_print"):
+            return
+        read = report.get("best_ocr")
+        seen = {value.strip().upper() for value in (getattr(read, "set_id", None), report.get("strip_code"))
+                if value}
+        supported = (seen == {code} and not match.get("conflicting_evidence") and not getattr(read, "conflicting_reads", False)
+                     and match.get("review_reason") not in {"ocr_disagrees", "conflicting_evidence", "not_sure"})
+        reason = report.get("capture_review") or match.get("review_reason") or "ambiguous_variant"
+        if ranked_api:
+            # The API requires selectable ranks and never puts a scan into
+            # the interactive review queue. Preserve its candidate list.
+            match.update(auto_accept=False, ambiguity=True, rarity_auto_accept=False, review_reason=reason)
+            return
+        review = dict(auto_accept=False, ambiguity=True, review_reason=reason, candidates=[],
+                      hybrid=dict(signals=["Conventional OCR"], frames=report.get("frame_count", 1),
+                                  choices=[], codes=sorted(seen), conflict=bool(seen and not supported)),
+                      suggestion=dict(card_id=cid, name=top["name"], set_code=code if supported and rows else None))
+        if supported and rows:
+            finish_review(review, rows, frame, image_manager.images_dir)
+        report["match_result"] = review
+
+    def _read_camera_pair(self, frame, prior, evidence):
+        """Use only the selected reader with already-installed weights."""
+        from src.services.scanner.camera_read import aligned_identity, read
+        try:
+            scanner = self.scanner
+            scanner.get_doctr(local_only=True)
+            current = read(scanner, frame, evidence.catalog)
+            previous = read(scanner, prior, evidence.catalog) if prior is not None else None
+            evidence.add_camera_pair(current, previous)
+            zones, codes = current
+            if len(zones[0]) > 1 or (previous and len(previous[0][0]) > 1):
+                # A prior stack blocks verification but cannot nominate a
+                # foreground identity. Only the current rows can do that.
+                evidence.signals["Competing headings"] = {
+                    cid for key in zones[0] for cid in evidence.catalog.title_ids(key)
+                }
+                return True
+            if (not evidence.supported_ids() and len(codes) == 1 and len(evidence.codes) == 1
+                    and not evidence.print_conflict):
+                cid = aligned_identity(frame, image_manager.images_dir, evidence.catalog,
+                                       zones[0][0], next(iter(codes)))
+                if cid is not None:
+                    evidence.signals["Partial title and local artwork"] = {cid}
+                    evidence.scores[cid] += 100
+            supported = evidence.supported_ids()
+            fuzzy_only = (len(supported) == 1 and
+                          {key for key, ids in evidence.signals.items() if ids} == {"similar title"})
+            if (prior is None and len(zones[1]) == 1
+                    and (not supported or (fuzzy_only and not evidence.codes.difference(zones[1])))):
+                from src.services.scanner.camera_read import identity_from_strip
+                cid = identity_from_strip(frame, evidence.catalog, zones[1][0], image_manager.images_dir)
+                if cid is not None and cid not in supported:
+                    evidence.signals["Print fragment and local artwork"] = {cid}
+                    evidence.scores[cid] += 100
+            if not evidence.supported_ids() and not evidence.codes and not evidence._prior_codes:
+                from src.services.scanner.camera_read import recover_heading
+                cid = recover_heading(scanner, frame, evidence.catalog, zones[0][0], image_manager.images_dir)
+                if cid is not None:
+                    evidence.signals["Partial title and local artwork"] = {cid}
+                    evidence.scores[cid] += 100
+            if prior is not None and not evidence.supported_ids():
+                from src.services.scanner.camera_read import recover_pair_identity
+                recovery = recover_pair_identity(scanner, frame, evidence.catalog, image_manager.images_dir)
+                if recovery:
+                    cid, signal, *locales = recovery
+                    if locales:
+                        evidence.title_languages.update(locales[0])
+                        evidence.headings.add(cid)
+                    evidence.signals[signal] = {cid}
+                    evidence.scores[cid] += 100
+                    evidence.allow_auto = False
+                    evidence.print_supported = False
+            return True
+        except Exception as exc:
+            evidence.allow_auto = False
+            logger.debug("Local camera strip unavailable (%s)", type(exc).__name__)
+            return False
+
+    def _recognize(self, frame, options, status_cb=None, extra_frames=None):
+        classic_frames = extra_frames
+
+        def classic():
+            return self._classic_scan(frame, options, status_cb, classic_frames)
+
+        def fallback():
+            report = classic()
+            hybrid.require_review(report)
+            return report
+
+        if self.paused:
+            raise ScanAborted()
+        if not options.get("hybrid_scan"):
+            return classic()
+        camera_reader = (options.get("hands_free") and options.get("camera_title_review")
+                         and (options.get("tracks") or [None])[0] == "doctr")
+        # A prior can belong to a different placement. Keep even the
+        # conventional error path primary-only until both checks pass.
+        if camera_reader:
+            classic_frames = None
+        if not self._has_loaded_db_cache():
+            return fallback()
+        if status_cb:
+            status_cb("Hybrid · Reading camera evidence")
+        cache_miss = False
+        try:
+            # Accurate Vision handles dim text natively. Preserve highlights
+            # first and reserve contrast expansion for an unresolved read.
+            zones = hybrid.vision.read(frame)
+            enhanced = hybrid.enhance(frame)
+            from src.services.scanner import localized
+            catalog = localized.scanner_catalog(ygo_service, getattr(self._state, "hybrid_catalog", None))
+            self._state.hybrid_catalog = catalog
+            evidence = hybrid.Evidence(catalog, zones or ([], []))
+            evidence.allow_auto = zones is not None and not hybrid.vision.used_fast
+            if zones is not None:
+                # The live camera is already upright. A second exposure can
+                # expose small print even when the native title is legible.
+                live = options.get("hands_free")
+                retry_frame = None
+                if live and not evidence.codes and enhanced is not frame:
+                    retry_frame = enhanced
+                elif not live and not evidence.supported_ids():
+                    retry_frame = cv2.rotate(enhanced, cv2.ROTATE_180)
+                if retry_frame is not None:
+                    retry = hybrid.vision.read(retry_frame)
+                    evidence.allow_auto = False
+                    if retry:
+                        evidence.add_frame(retry, same_photo=True)
+                        if evidence.supported_ids():
+                            enhanced = retry_frame
+            prior = extra_frames[0] if extra_frames and hybrid.same_placement(frame, extra_frames[0]) else None
+            if camera_reader and prior is not None:
+                from src.services.scanner.camera_read import independent
+                if len(extra_frames) != 1 or not independent(frame, prior):
+                    prior = None
+                else:
+                    classic_frames = extra_frames
+            camera_pair = camera_reader and prior is not None
+            rejected_prior = camera_reader and bool(extra_frames) and prior is None
+            if rejected_prior:
+                evidence.allow_auto = False
+            # A clear sole native exposure normally skips the local reader.
+            # Never reinterpret a discarded companion as a clean single shot.
+            accurate_primary = evidence.allow_auto
+            single = (camera_reader and prior is None and
+                      (rejected_prior or zones is None or hybrid.vision.used_fast
+                       or not evidence.codes or not evidence.supported_ids()))
+            extra = None
+            if zones is not None and prior is not None:
+                # Even a completely unreadable primary can have a sharp,
+                # aligned predecessor. It can supply identity, never a print.
+                extra = hybrid.vision.read(extra_frames[0])
+                if extra:
+                    evidence.add_frame(extra)
+                if hybrid.vision.used_fast or not extra:
+                    evidence.allow_auto = False
+                    accurate_primary = False
+            if camera_pair or single:
+                cache_miss = not self._read_camera_pair(frame, prior, evidence)
+                competing = evidence.signals.get("Competing headings")
+                if competing is not None:
+                    # An exposed row can win even an exact native title vote.
+                    # Never inherit a printing from another card in the stack.
+                    from src.services.scanner.camera_read import aligned_headings
+                    report = {"match_result": {}, "frame_count": evidence.frames}
+                    hybrid.require_review(report, abstain=True)
+                    match = report["match_result"]
+                    detail = match["hybrid"]
+                    detail.update(signals=["Competing headings"], conflict=True, frames=evidence.frames)
+                    matches = aligned_headings(frame, catalog, image_manager.images_dir, competing)
+                    if len(matches) == 1:
+                        cid = matches.pop()
+                        match["suggestion"].update(card_id=cid, name=catalog.cards[cid])
+                        detail["signals"].append("Foreground artwork")
+                    elif options.get("hybrid_qwen"):
+                        hybrid.model_review(report, evidence, frame, prior, self.scanner, image_manager.images_dir)
+                    return report
+                if camera_pair and not cache_miss and evidence.primary_passcodes:
+                    from src.services.scanner.camera_read import foreground_print
+                    foreground = foreground_print(self.scanner, frame, prior, evidence, image_manager.images_dir)
+                    if foreground:
+                        cid, code = foreground
+                        report = {"match_result": {}, "frame_count": evidence.frames}
+                        hybrid.require_review(report, abstain=True)
+                        match = report["match_result"]
+                        match["suggestion"].update(card_id=cid, name=catalog.cards[cid], set_code=code)
+                        match["hybrid"].update(
+                            signals=["Conflicting serial", "Foreground artwork, serial and code on both frames"],
+                            codes=sorted({code} | evidence._prior_codes), conflict=True, frames=evidence.frames)
+                        return report
+        except Exception as exc:
+            logger.warning("Hybrid camera reader unavailable (%s)", type(exc).__name__)
+            return fallback()
+        if self.paused:
+            raise ScanAborted()
+        if not cache_miss and zones is None and not options.get("hybrid_qwen") and not evidence.supported_ids():
+            return fallback()
+        # Live provisional identity saves an expensive conventional pass.
+        supported = evidence.supported_ids()
+        live_identity = (options.get("hands_free") and len(supported) == 1
+                         and (not evidence.print_conflict or
+                              (camera_pair and bool(evidence._review_numeric_code(next(iter(supported)))))))
+        # A stray digit for a different card need not force classic recognition
+        # when both the heading and serial independently identify this card.
+        ranked_live = (camera_reader and accurate_primary and not single and not options.get("dim_hint")
+                       and options.get("gate_reason") == "new_card"
+                       and evidence.print_rank.resolve(evidence, evidence.print_rank.owner).get("ranked_print_auto"))
+        # An eligible live print needs the same independent verification as
+        # a queued one. Only skip it for provisional review suggestions.
+        verify = (live_identity and evidence.pair_verified
+                  and len(evidence.codes) == 1 and not options.get("dim_hint")
+                  and options.get("gate_reason") == "new_card")
+        if options.get("hands_free") and not options.get("hybrid_thorough") and not verify:
+            evidence.allow_auto = False
+        fast = (evidence.corroborated() or live_identity or ranked_live) and not options.get("hybrid_thorough") and not verify
+        # Do not let a missing local checkpoint trigger a conventional download.
+        if fast or cache_miss:
+            report = {"steps": [], "exit_tier": 0, "frame_count": evidence.frames}
+            if options.get("gate_reason") == "possible_copy":
+                report["capture_review"] = "possible_copy"
+        else:
+            report = classic()
+        if self.paused:
+            raise ScanAborted()
+        match = report.get("match_result") or {}
+        if (options.get("hybrid_qwen") and not camera_reader and not fast
+                and not evidence.corroborated() and not match.get("identity_confident")):
+            if status_cb:
+                status_cb("Hybrid · Local Qwen review")
+            for candidate in (match.get("candidates") or [])[:3]:
+                cid = candidate.get("card_id")
+                if cid in catalog.cards:
+                    evidence.scores.setdefault(cid, 25)
+            evidence.ask_model(enhanced)
+        from src.services.scanner import catalog_print
+        edition_veto = (camera_reader and not evidence.needs_local_review()
+                        and catalog_print.edition_conflict(zones, extra))
+        if edition_veto:
+            evidence.allow_auto = False
+        evidence.fuse(report, frame=frame, images_dir=image_manager.images_dir)
+        ranked = (report.get("match_result") or {}).get("hybrid", {})
+        if ranked:
+            cid = report["match_result"].get("suggestion", {}).get("card_id")
+            edition = catalog_print.review_edition(evidence, zones, extra, cid)
+            if edition:
+                ranked["edition"] = edition
+        verify_rank = ranked_live and fast and ranked.get("ranked_print_auto")
+        if (single or camera_pair or verify_rank) and not cache_miss:
+            try:
+                if edition_veto:
+                    return report
+                if verify_rank:
+                    frames = (frame, prior) if camera_pair else (frame,)
+                    catalog_print.verify_ranked(report, evidence, frames, zones, self.scanner, image_manager.images_dir)
+                    if not camera_pair or report["match_result"].get("hybrid_verified"):
+                        return report
+                if evidence.needs_local_review():
+                    localized.review(report, evidence, frame, self.scanner, image_manager.images_dir)
+                elif single:
+                    catalog_print.read_single(report, evidence, frame, self.scanner, image_manager.images_dir)
+                elif not options.get("dim_hint") and options.get("gate_reason") in ("new_card", "possible_copy"):
+                    catalog_print.verify(report, evidence, (frame, prior), self.scanner, image_manager.images_dir,
+                                         options=options, state=self._state)
+                from src.services.scanner import line_review
+                line_review.review(report, evidence, frame, prior, self.scanner, image_manager.images_dir)
+                if options.get("hybrid_qwen"):
+                    hybrid.model_review(report, evidence, frame, prior, self.scanner, image_manager.images_dir)
+                catalog_print.prefill_review(report, evidence)
+                if camera_pair:
+                    from src.services.scanner.finish_evidence import compare_finish
+                    compare_finish(report.get("match_result") or {}, frame, prior, image_manager.images_dir)
+            except Exception as exc:
+                logger.debug("Catalog print unavailable (%s)", type(exc).__name__)
+        return report
+
+    def _classic_scan(self, frame, options, status_cb=None, extra_frames=None) -> Dict[str, Any]:
         """
         Runs the tiered recognition cascade on the frame (or multi-frame burst):
           Tier 0: Fast card gate + 4-way upright orientation (rejects non-cards).
@@ -1116,7 +1630,12 @@ class ScannerManager:
         )
         check_pause()
 
+        report["outline"] = t0_meta.get("reason") or prep_method
         report["orientation_angle"] = int(t0_meta.get("orientation_angle", 0))
+        if options.get("gate_reason") == "possible_copy":
+            report["capture_review"] = "possible_copy"
+        elif report["outline"] == "stack_outline":
+            report["capture_review"] = "stack_outline"
         raw_sharpness = t0_meta.get("sharpness")
         report["sharpness"] = float(raw_sharpness) if raw_sharpness is not None else None
 
@@ -1126,6 +1645,7 @@ class ScannerManager:
             report["no_card_detected"] = True
             report["exit_tier"] = 0
             report["review_reason"] = "no_card_detected"
+            self._recover_camera_title(frame, options, report)
             return report
 
         sharp_str = f"{report['sharpness']:.1f}" if report["sharpness"] is not None else "n/a"
@@ -1147,8 +1667,16 @@ class ScannerManager:
                         prep_method=prep_method,
                         allow_fallback_crop=allow_fallback_crop,
                     )
-                    if w_extra is not None and not (isinstance(extra_meta, dict) and extra_meta.get("no_card_detected")):
-                        warped_frames.append(w_extra)
+                    # Recovered outlines are review-only. They must never supply
+                    # evidence to an otherwise auto-eligible primary capture.
+                    if isinstance(extra_meta, dict) and (
+                        extra_meta.get("no_card_detected") or extra_meta.get("reason") == "stack_outline"
+                    ):
+                        continue
+                    if w_extra is not None:
+                        aligned = _align_burst_frame(warped, w_extra)
+                        if aligned is not None:
+                            warped_frames.append(aligned)
                 except Exception:
                     pass
         report["warped_frames"] = warped_frames
@@ -1183,6 +1711,9 @@ class ScannerManager:
                            if state["building"] else "Index empty (no images found)")
                 report["steps"].append(ScanStep(name="Art Match", status="SKIP", details=details))
             else:
+                index_state = self.art_index_status()
+                if index_state["building"] or index_state.get("partial"):
+                    report["incomplete_index"] = True
                 art_crop = self.scanner.get_roi_crop(warped, "art")
                 art_input = art_crop if art_crop is not None and getattr(art_crop, "size", 0) > 0 else warped
                 feat = self.scanner.extract_yolo_features(art_input)
@@ -1315,22 +1846,59 @@ class ScannerManager:
         report["best_ocr"] = best_ocr
         report["exit_tier"] = 1
 
-        # Off-loop O(1) matching in worker thread when DB cache is loaded
+        def match_current_read():
+            return self.find_best_match_sync(
+                best_ocr or OCRResult(engine="none", raw_text="", language="EN"),
+                report.get("art_match_yolo"),
+                threshold=ambiguity_threshold, art_threshold=art_threshold,
+                visual_rarity=report["visual_rarity"], sharpness=report["sharpness"],
+                rarity_analysis=rarity_analysis, edition_analysis=edition_analysis,
+                language_analysis=language_analysis, warped_frames=warped_frames,
+            )
+
+        checked_paths = set()
+
+        def match_with_geometry():
+            match = match_current_read()
+            if match.get("auto_accept") or match.get("review_reason") == "ambiguous_rarity":
+                return match
+            # Verify local artwork before paying for another OCR pass. Retry
+            # after Tier 2 only when OCR has found additional references.
+            paths = []
+            for cand in match.get("candidates", [])[:5]:
+                image_id = cand.get("image_id") or cand["card_id"]
+                for suffix in ("", "_high", "_cropped"):
+                    path = os.path.join(self.images_dir, f"{image_id}{suffix}.jpg")
+                    if os.path.isfile(path):
+                        paths.append(path)
+                        break
+            if not set(paths).difference(checked_paths):
+                return match
+            checked_paths.update(paths)
+            path, count = self.scanner.match_artwork(warped, sorted(checked_paths))
+            if not path or count <= 10:
+                return match
+            filename = os.path.basename(path)
+            score = min(1.0, count / 35.0)
+            prior = report.get("art_match_yolo") or {}
+            if prior.get("suggestion_only"):
+                prior = {}
+            if score < max(art_threshold, prior.get("score", 0.0)):
+                return match
+            image_id = parse_image_id_from_filename(filename)
+            if prior.get("score", 0.0) >= art_threshold and prior.get("image_id") not in (None, image_id):
+                # Do not let a second method erase a contradicting art read.
+                report["art_match_yolo"] = dict(prior, conflicting_art=True)
+            else:
+                report["art_match_yolo"] = {
+                    "filename": filename, "image_id": image_id, "score": score,
+                    "method": "orb", "image_url": f"/images/{filename}",
+                }
+            return match_current_read()
+
         match_res = None
         if self._has_loaded_db_cache():
-            ocr_for_match = best_ocr or OCRResult(engine="none", raw_text="", language="EN")
-            match_res = self.find_best_match_sync(
-                ocr_for_match,
-                report.get("art_match_yolo"),
-                threshold=ambiguity_threshold,
-                art_threshold=art_threshold,
-                visual_rarity=report["visual_rarity"],
-                sharpness=report["sharpness"],
-                rarity_analysis=rarity_analysis,
-                edition_analysis=edition_analysis,
-                language_analysis=language_analysis,
-                warped_frames=warped_frames,
-            )
+            match_res = match_with_geometry()
             report["match_result"] = match_res
 
         # Check if Tier 1 resolved cleanly (auto_accept OR high-confidence constrained multi-rarity)
@@ -1389,33 +1957,6 @@ class ScannerManager:
             if not report.get('card_type'):
                 report['card_type'] = next((r.card_type for r in ocr_results if r and r.card_type), None)
 
-            # Optional ORB art tie-breaker when top candidates have local reference images
-            art_match_for_t2 = report.get("art_match_yolo")
-            if match_res and match_res.get("candidates"):
-                ref_paths = []
-                for cand in match_res["candidates"][:5]:
-                    img_id = cand.get("image_id")
-                    if img_id:
-                        for suffix in ("", "_high", "_cropped"):
-                            p = os.path.join("data", "images", f"{img_id}{suffix}.jpg")
-                            if os.path.exists(p):
-                                ref_paths.append(p)
-                                break
-                if ref_paths:
-                    orb_path, orb_count = self.scanner.match_artwork(warped, ref_paths)
-                    if orb_path and orb_count > 10:
-                        orb_fname = os.path.basename(orb_path)
-                        orb_score = min(1.0, max(art_threshold + 0.15, orb_count / 60.0))
-                        if not art_match_for_t2 or orb_score > art_match_for_t2.get("score", 0.0):
-                            art_match_for_t2 = {
-                                "filename": orb_fname,
-                                "image_id": parse_image_id_from_filename(orb_fname),
-                                "score": orb_score,
-                                "image_url": f"/images/{orb_fname}",
-                                "method": "orb",
-                            }
-                            report["art_match_yolo"] = art_match_for_t2
-
             best_ocr = self._pick_best_ocr_from_list(ocr_results) or best_ocr
             if hasattr(self.scanner, "detect_language_detailed"):
                 try:
@@ -1440,22 +1981,192 @@ class ScannerManager:
             report["best_ocr"] = best_ocr
 
             if self._has_loaded_db_cache():
-                ocr_for_match = best_ocr or OCRResult(engine="none", raw_text="", language="EN")
-                match_res = self.find_best_match_sync(
-                    ocr_for_match,
-                    art_match_for_t2,
-                    threshold=ambiguity_threshold,
-                    art_threshold=art_threshold,
-                    visual_rarity=report['visual_rarity'],
-                    sharpness=report["sharpness"],
-                    rarity_analysis=rarity_analysis,
-                    edition_analysis=edition_analysis,
-                    language_analysis=language_analysis,
-                    warped_frames=warped_frames,
-                )
-                report["match_result"] = match_res
+                report["match_result"] = match_with_geometry()
 
+        # Every match (tier 1 or tier 2) is confirmed by its artwork before it is trusted (#626)
+        final_match = report.get("match_result")
+        if final_match is not None:
+            check_pause()
+            set_step("Art verification")
+            self._verify_identity(warped, final_match, report)
+            self._apply_capture_review(final_match, report.get("capture_review"), report.get("incomplete_index"))
+            if not final_match.get("auto_accept"):
+                self._review_print_strip(warped, final_match, report, primary_engine)
+
+        if not final_match or not final_match.get("identity_confident"):
+            self._recover_camera_title(frame, options, report)
         return report
+
+    def _recover_camera_title(self, frame, options, report):
+        """Use raw upright camera pixels only on unresolved live scans."""
+        if not options.get("camera_title_review") or not self._has_loaded_db_cache():
+            return
+        engine = (options.get("tracks") or ["easyocr"])[0]
+        try:
+            title = read_title(self.scanner, frame, engine, ygo_service._cards_cache)
+        except Exception as exc:
+            logger.warning("Camera title reading unavailable: %s", exc)
+            return
+        if not title:
+            return
+        candidates = (report.get("match_result") or {}).get("candidates") or []
+        if candidates and candidates[0].get("card_id") == title["card_id"]:
+            return  # Keep existing review options for the same identity.
+        reason = "possible_copy" if report.get("capture_review") == "possible_copy" else "camera_title"
+        report.update(no_card_detected=False, review_reason=reason, match_result={
+            "title_review": title, "auto_accept": False, "ambiguity": True,
+            "review_reason": reason, "candidates": [],
+        })
+        report["steps"].append(ScanStep(name="Camera title", status="SUCCESS", details="Review identity only"))
+
+    @staticmethod
+    def _apply_capture_review(match, reason, incomplete_index=False):
+        if incomplete_index and match and not match.get("identity_confident"):
+            reason = reason or "partial_index"
+        if reason and match is not None:
+            match.update(auto_accept=False, ambiguity=True, review_reason=reason)
+
+    def _review_print_strip(self, warped, match, report, engine):
+        """Reorder existing review options only within a verified identity."""
+        candidates = match.get("candidates") or []
+        if not candidates or not match.get("identity_confident"):
+            return
+        cid = candidates[0]["card_id"]
+        card = ygo_service.lookup_card_by_id_or_image(cid)
+        pendulum = "pendulum" in str(getattr(card, "type", "")).lower()
+        try:
+            code = self.scanner.read_print_strip(warped, pendulum, engine)
+        except Exception as exc:
+            logger.debug("Optional printing read unavailable: %s", exc)
+            return
+        if not isinstance(code, str):
+            return
+        report["strip_code"] = code
+        preferred = [c for c in candidates if c.get("card_id") == cid and c.get("set_code") == code]
+        if preferred:
+            match["candidates"] = preferred + [c for c in candidates if c not in preferred]
+            report["steps"].append(ScanStep(name="Print strip", status="SUCCESS", details=f"{code} · review only"))
+
+    # ------------------------------------------------------------------ art verification (#626)
+    def art_verifier(self):
+        """The shared :class:`ArtVerifier` for the loaded scanner (None without models)."""
+        from src.services.scanner.verify import ArtVerifier
+
+        shared = self._state
+        scanner = self.scanner
+        if scanner is None:
+            return None
+        if shared.verifier is None or shared.verifier.owner is not scanner:
+            # References live where the image manager stores (and fetches) them
+            v = ArtVerifier(scanner.extract_yolo_features, images_dir=image_manager.images_dir)
+            v.owner = scanner
+            shared.verifier = v
+        return shared.verifier
+
+    def _identity_candidates(self, match_res: Dict[str, Any], art_hits: List[Dict[str, Any]]) -> List[Tuple[int, List]]:
+        """Candidate cards from OCR matching (first) and the art index, with every artwork."""
+        ids: List[int] = []
+        for cand in (match_res.get("candidates") or [])[:8]:
+            cid = cand.get("card_id")
+            if cid is not None and cid not in ids:
+                ids.append(int(cid))
+        for hit in art_hits or []:
+            iid = hit.get("image_id")
+            card = ygo_service.lookup_card_by_id_or_image(int(iid)) if iid is not None else None
+            if card is not None and card.id not in ids:
+                ids.append(card.id)
+        out = []
+        for cid in ids[:10]:
+            card = ygo_service.lookup_card_by_id_or_image(cid)
+            images = [(img.id, img.image_url_small or img.image_url) for img in (getattr(card, "card_images", None) or [])]
+            out.append((cid, images or [(cid, None)]))
+        return out
+
+    def _verify_identity(self, warped: Any, match_res: Dict[str, Any], report: Dict[str, Any]) -> None:
+        """Confirm the card's identity by its artwork; otherwise mark the scan "not sure".
+
+        Sets ``match_res["identity"]`` (the verdict) and, when the art confirms a card
+        other than the OCR's first candidate, moves that card's printings to the front.
+        A scan whose identity is not confirmed is never auto-accepted.
+        """
+        started = time.perf_counter()
+        match_res["ocr_candidates"] = [c.get("card_id") for c in (match_res.get("candidates") or [])]
+        match_res["ocr_auto_accept"] = bool(match_res.get("auto_accept"))
+        verifier = self.art_verifier() if warped is not None else None
+        cands = self._identity_candidates(match_res, report.get("art_matches_top_k") or [])
+        if verifier is None or not cands:
+            verdict = None
+        else:
+            try:
+                verdict = verifier.verify(warped, cands)
+            except Exception as e:
+                logger.warning("Art verification failed: %s", e)
+                verdict = None
+        match_res["identity"] = verdict.as_dict() if verdict else None
+        if match_res["identity"] is not None:
+            # Independent signals for the decision (and the lab): OCR's first card, art index's first card
+            match_res["identity"]["ocr_top"] = next((c for c in match_res["ocr_candidates"] if c is not None), None)
+            hits = report.get("art_matches_top_k") or []
+            art_card = (ygo_service.lookup_card_by_id_or_image(int(hits[0]["image_id"]))
+                        if hits and hits[0].get("image_id") is not None else None)
+            match_res["identity"]["art_top"] = art_card.id if art_card is not None else None
+            passcode = _passcode_int(getattr(report.get("best_ocr"), "card_passcode", None))
+            match_res["identity"]["passcode"] = passcode
+            # Two independent signals agree: the printed passcode (OCR) names the same card the
+            # artwork matches best. Calibrated on 14,485 references: no wrong answer had it (#626 R1-01).
+            if (verdict is not None and not verdict.confident and passcode_agrees(passcode, verdict.card_id)
+                    and verdict.score >= verifier.min_score):
+                verdict.confident = True
+                match_res["identity"]["confident"] = True
+                match_res["identity"]["agreement"] = "art+passcode"
+            match_res["identity"]["ms"] = round((time.perf_counter() - started) * 1000, 1)
+        report["identity"] = match_res["identity"]
+        if self.debug_state:
+            self.debug_state.identity = match_res["identity"]
+        if verdict is None or not verdict.confident:
+            match_res["identity_confident"] = False
+            match_res["auto_accept"] = False
+            match_res["ambiguity"] = True
+            match_res["review_reason"] = "not_sure"
+            return
+        match_res["identity_confident"] = True
+        candidates = list(match_res.get("candidates") or [])
+        mine = [c for c in candidates if c.get("card_id") == verdict.card_id]
+        if not mine:
+            # Art-only identity: build printing candidates from the catalog for the verified card
+            card = ygo_service.lookup_card_by_id_or_image(verdict.card_id)
+            mine = self._printing_candidates(card, verdict) if card is not None else []
+            match_res["auto_accept"] = False
+            match_res["review_reason"] = "printing_unread"
+        elif candidates and candidates[0].get("card_id") != verdict.card_id:
+            match_res["auto_accept"] = False
+            match_res["review_reason"] = "ocr_disagrees"
+        match_res["candidates"] = mine + [c for c in candidates if c.get("card_id") != verdict.card_id]
+        match_res["card_confidence"] = max(float(match_res.get("card_confidence", 0.0)), verdict.score)
+        if not match_res.get("auto_accept") and match_res.get("review_reason") == "low_confidence":
+            # Identity is settled by the art; only the printing (set code) decides auto-accept.
+            sc = float(match_res.get("set_code_confidence", 0.0))
+            raw = float(getattr(report.get("best_ocr"), "set_id_conf", 0.0) or 0.0)
+            if (raw >= 70 and sc >= 0.70 and not match_res.get("ambiguous_printing")
+                    and match_res.get("rarity_auto_accept", False)):
+                match_res["auto_accept"] = True
+                match_res["ambiguity"] = False
+                match_res["review_reason"] = None
+
+    @staticmethod
+    def _printing_candidates(card: Any, verdict: Any) -> List[Dict[str, Any]]:
+        out = []
+        for s in (getattr(card, "card_sets", None) or [])[:10]:
+            out.append({
+                "card_id": card.id, "name": card.name, "set_code": s.set_code, "set_name": s.set_name,
+                "rarity": s.set_rarity, "image_id": getattr(s, "image_id", None) or verdict.image_id,
+                "variant_id": getattr(s, "variant_id", None), "score": round(verdict.score * 100, 1),
+                "method": "art_verified",
+            })
+        if not out:
+            out.append({"card_id": card.id, "name": card.name, "set_code": None, "rarity": None,
+                        "image_id": verdict.image_id, "score": round(verdict.score * 100, 1), "method": "art_verified"})
+        return out
 
     def _has_loaded_db_cache(self) -> bool:
         cache = getattr(ygo_service, "_cards_cache", None)
@@ -1479,12 +2190,23 @@ class ScannerManager:
         ranked = sorted(valid, key=_rank, reverse=True)
         best = ranked[0].model_copy()
 
+        # Different crops of the same pixels are correlated. Never turn
+        # incompatible reads into a synthetic high-confidence printing.
+        codes = {r.set_id.strip().upper() for r in valid if r.set_id}
+        ids = {r.card_passcode for r in valid if r.card_passcode}
+        names = {normalize_card_name(r.card_name) for r in valid if r.card_name and not r.card_name_fuzzy}
+        best.conflicting_reads = any(r.conflicting_reads for r in valid) or any(
+            len(values) > 1 for values in (codes, ids, names)
+        )
+
         # Enrich missing fields (passcode, card_name, card_type) from corroborating passes
         for other in ranked[1:]:
             if not best.card_passcode and other.card_passcode:
                 best.card_passcode = other.card_passcode
             if not best.card_name and other.card_name:
                 best.card_name = other.card_name
+                best.card_name_fuzzy = other.card_name_fuzzy
+                best.card_name_alternatives = list(other.card_name_alternatives)
             if not best.card_type and other.card_type:
                 best.card_type = other.card_type
             if not best.atk and other.atk:
@@ -1522,6 +2244,21 @@ class ScannerManager:
         language_analysis: Optional[Dict[str, Any]] = None,
         frame_count: int = 1,
     ) -> ScanResult:
+        if (match_res or {}).get("hybrid"):
+            first = match_res["hybrid"].get("edition") == "1st Edition"
+            return ScanResult(**match_res["suggestion"], hybrid=match_res["hybrid"],
+                              ambiguity_flag=True, review_reason=match_res["review_reason"],
+                              rarity_candidates=match_res.get("rarity_candidates", []),
+                              language=match_res["hybrid"].get("localized", {}).get("language", "Unknown"),
+                              edition="1st Edition" if first else "Unknown", first_edition=first,
+                              edition_confidence=.95 if first else 0., visual_rarity="Unknown",
+                              exit_tier=exit_tier, frame_count=frame_count)
+        title = (match_res or {}).get("title_review")
+        if title:
+            # Discard all printing evidence from the unrelated or missing warp.
+            return ScanResult(**title, ambiguity_flag=True, review_reason=match_res["review_reason"],
+                              language="Unknown", edition="Unknown", visual_rarity="Unknown",
+                              exit_tier=exit_tier, frame_count=frame_count, title_only=True)
         result = ScanResult()
         result.language = ocr_res.language
         result.ocr_conf = ocr_res.set_id_conf
@@ -1561,6 +2298,11 @@ class ScannerManager:
             result.alt_art_candidates = list(match_res.get('alt_art_candidates', []))
             result.overall_confidence = float(match_res.get('overall_confidence', 0.0))
             result.auto_accept = bool(match_res.get('auto_accept', False))
+            result.hybrid_verified = bool(match_res.get("hybrid_verified"))
+            result.catalog_evidence = match_res.get("catalog_evidence")
+            if result.catalog_evidence:
+                result.visual_rarity = "Unknown"
+                result.first_edition = match_res.get("edition") == "1st Edition"
             result.review_reason = match_res.get('review_reason')
             result.rarity_candidates = list(match_res.get('rarity_candidates', []))
             if match_res.get("edition"):
@@ -1665,14 +2407,16 @@ class ScannerManager:
 
         return None
 
-    async def process_pending_lookups(self):
+    async def process_pending_lookups(self, page_id=None):
         """
         Lightweight async consumer for any queued lookups or Tier 3 fallback enrichment.
         Heavy matching is offloaded off the UI event loop via asyncio.to_thread / worker thread.
         """
+        data = None
+        delivered = False
         try:
             try:
-                data = self.lookup_queue.get_nowait()
+                data = self.lookup_queue.get_for_page(page_id) if page_id else self.lookup_queue.get_nowait()
             except queue.Empty:
                 return
 
@@ -1689,7 +2433,9 @@ class ScannerManager:
                     warped_image=data.get("warped_image"),
                     ocr_res=ocr_res,
                 )
+                record_result(data, precomputed)
                 self.result_queue.put(precomputed)
+                delivered = True
                 self._emit("result_ready", {
                     "set_code": precomputed.set_code,
                     "ambiguous": precomputed.ambiguity_flag,
@@ -1719,6 +2465,15 @@ class ScannerManager:
                 warped_frames=data.get('warped_frames'),
             )
 
+            self._apply_capture_review(match_res, data.get("capture_review"), data.get("incomplete_index"))
+            if data.get("hybrid_pending"):
+                data["match_result"] = match_res
+                hybrid.require_review(data, abstain=data.get("hybrid_abstain"))
+                match_res = data["match_result"]
+            else:
+                pending = dict(match_result=match_res, best_ocr=ocr_res, capture_review=data.get("capture_review"))
+                await asyncio.to_thread(self._review_classic_finish, pending, warped)
+                match_res = pending["match_result"]
             result = self._build_scan_result_from_match(
                 ocr_res=ocr_res,
                 match_res=match_res,
@@ -1732,6 +2487,13 @@ class ScannerManager:
                 language_analysis=data.get('language_analysis'),
                 frame_count=int(data.get('frame_count', 1)),
             )
+
+            result.preview_key = data.get("preview_key")
+            result.preview_page = data.get("preview_page")
+            result.placement_index = data.get("placement_index")
+            result.retry_review_id = data.get("retry_review_id")
+            result.uploaded = bool(data.get("uploaded"))
+            result.from_placement = bool(data.get("hands_free"))
 
             # Resolve image path asynchronously if candidate has image_id
             if result.candidates and result.candidates[0].get('image_id') and result.card_id is not None:
@@ -1747,6 +2509,7 @@ class ScannerManager:
             if (
                 not isinstance(self.fallback_recognizer, DisabledFallbackRecognizer)
                 and not result.auto_accept
+                and not result.hybrid
                 and result.review_reason != "ambiguous_rarity"
             ):
                 await self.invoke_fallback_recognizer(result, warped_image=warped, ocr_res=ocr_res)
@@ -1758,7 +2521,9 @@ class ScannerManager:
 
             logger.info(f"Matching finished in {time.time() - start_time:.3f}s. Ambiguity: {result.ambiguity_flag}")
 
+            record_result(data, result)
             self.result_queue.put(result)
+            delivered = True
             self._emit("result_ready", {
                 "set_code": result.set_code,
                 "ambiguous": result.ambiguity_flag,
@@ -1767,7 +2532,22 @@ class ScannerManager:
             })
 
         except Exception as e:
-            logger.error(f"Error in process_pending_lookups: {e}", exc_info=True)
+            if data and data.get("hands_free") and not delivered:
+                logger.warning("Camera lookup failed (%s), keeping placement for review", type(e).__name__)
+                fallback = {"capture_review": "capture_error", "match_result": {}}
+                hybrid.require_review(fallback)
+                result = self._build_scan_result_from_match(None, fallback["match_result"])
+                result.preview_key = data.get("preview_key")
+                result.preview_page = data.get("preview_page")
+                result.placement_index = data.get("placement_index")
+                result.retry_review_id = data.get("retry_review_id")
+                result.from_placement = True
+                record_result(data, result)
+                self.result_queue.put(result)
+                self._emit("result_ready", {"review_reason": result.review_reason, "auto_accept": False})
+            else:
+                record_result(data, failure="lookup")
+                logger.error(f"Error in process_pending_lookups: {e}", exc_info=True)
 
     def _score_set_code_match(self, ocr_code: Optional[str], db_code: Optional[str]) -> float:
         if not ocr_code or not db_code:
@@ -1933,12 +2713,14 @@ class ScannerManager:
 
                 # C. Art Match (40 exact variant art / 35 card-level art)
                 art_matched_variant = False
+                art_matched_card = False
                 if art_id is not None:
                     if variant.image_id == art_id:
                         score += 40.0
                         art_matched_variant = True
                     elif (getattr(card, 'card_images', None) and any(img.id == art_id for img in card.card_images)) or card.id == art_id:
                         score += 35.0
+                        art_matched_card = True
 
                 # C2. Card Type Bonus (+10)
                 if ocr_res.card_type and card.type:
@@ -1981,7 +2763,7 @@ class ScannerManager:
                         "_set_score": set_score,
                         "_name_matched": name_matched,
                         "_passcode_matched": passcode_matched,
-                        "_art_matched_variant": art_matched_variant,
+                        "_art_supported": art_matched_variant or art_matched_card,
                     }
                     scored_variants.append(candidate_entry)
 
@@ -1999,6 +2781,7 @@ class ScannerManager:
                         virtual_entry["set_code"] = ocr_res.set_id
                         virtual_entry["score"] = score + 12.0
                         virtual_entry["variant_id"] = None
+                        virtual_entry["_virtual"] = True
                         scored_variants.append(virtual_entry)
 
         scored_variants.sort(key=lambda x: x['score'], reverse=True)
@@ -2023,7 +2806,6 @@ class ScannerManager:
             v for v in scored_variants
             if v['set_code'] == top['set_code']
             and v['card_id'] == top['card_id']
-            and v['score'] >= top['score'] - 5.0
         ]
 
         distinct_rarities = sorted({v['rarity'] for v in same_code_variants if v.get('rarity')})
@@ -2045,11 +2827,12 @@ class ScannerManager:
             card_signals += 0.35
         if top["_passcode_matched"]:
             card_signals += 0.45
-        if art_id is not None and (top["_art_matched_variant"] or art_score >= art_threshold):
+        art_confirmed = top["_art_supported"] and not (art_match or {}).get("suggestion_only")
+        if art_confirmed:
             card_signals += 0.35 * min(1.0, art_score)
         card_confidence = min(1.0, card_signals)
 
-        if art_id is not None and art_score >= art_threshold:
+        if art_confirmed:
             art_confidence = min(1.0, max(0.0, art_score))
         elif len(distinct_image_ids) <= 1:
             art_confidence = 1.0
@@ -2087,6 +2870,8 @@ class ScannerManager:
                 rarity_confidence = float(constrained.get("rarity_confidence", 0.0))
                 rarity_margin = float(constrained.get("rarity_margin", 0.0))
                 rarity_auto_accept = bool(constrained.get("rarity_auto_accept", False))
+                if rarity_analysis.get("temporal_support") is False:
+                    rarity_auto_accept = False
 
                 if rarity_auto_accept and constrained.get("pred_rarity"):
                     winning_rarity = constrained["pred_rarity"]
@@ -2182,22 +2967,36 @@ class ScannerManager:
                 ambiguous = True
                 if review_reason is None:
                     review_reason = "ambiguous_art"
-        elif len(distinct_image_ids) > 1 and not (art_id is not None and art_score >= art_threshold):
+        elif len(distinct_image_ids) > 1 and (not art_confirmed or art_id != top.get("image_id")):
             ambiguous = True
             if review_reason is None:
                 review_reason = "ambiguous_art"
 
-        # Guard C: Matching Ambiguity (Top 2 distinct set codes have close scores)
-        if len(scored_variants) > 1:
-            second = scored_variants[1]
-            if top['score'] - second['score'] < threshold and top['set_code'] != second['set_code']:
-                ambiguous = True
-                if review_reason is None:
-                    review_reason = "close_candidates"
+        # Compare distinct printings, even when several rarity rows hide the runner-up.
+        rival = next((v for v in scored_variants if
+                      (v["card_id"], v["set_code"]) != (top["card_id"], top["set_code"])), None)
+        if rival and top["score"] - rival["score"] < threshold:
+            ambiguous = True
+            review_reason = review_reason or "close_candidates"
+
+        conflict = (
+            ocr_res.conflicting_reads
+            or (art_match and art_match.get("conflicting_art"))
+            or (passcode_id is not None and passcode_id != top["card_id"])
+            or (ocr_norm_name and not name_fuzzy and not top["_name_matched"])
+            or (art_id is not None and not top["_art_supported"])
+        )
+        if conflict:
+            ambiguous = True
+            review_reason = review_reason or "conflicting_evidence"
+
+        if top.get("_virtual") or not concrete_rarity(top.get("rarity")):
+            ambiguous = True
+            review_reason = review_reason or "unverified_print"
 
         # Guard C2: a fuzzy name read is never enough on its own. Another real card name
         # within the fuzzy threshold, or no artwork confirmation, routes to review (#575).
-        if name_fuzzy and (name_alternatives or art_id is None):
+        if name_fuzzy and (name_alternatives or not art_confirmed):
             ambiguous = True
             if review_reason is None:
                 review_reason = "fuzzy_name"
@@ -2244,6 +3043,7 @@ class ScannerManager:
             and not is_blurry
             and overall_confidence >= 0.80
             and card_confidence >= 0.75
+            and ocr_conf_norm >= 0.70
             and set_code_confidence >= 0.70
             and rarity_gate_ok
         )
@@ -2262,6 +3062,8 @@ class ScannerManager:
         return {
             "ambiguity": ambiguous,
             "candidates": clean_candidates,
+            "conflicting_evidence": bool(conflict),
+            "unverified_print": bool(top.get("_virtual")),
             "card_confidence": round(card_confidence, 4),
             "set_code_confidence": round(set_code_confidence, 4),
             "rarity_confidence": round(rarity_confidence, 4),

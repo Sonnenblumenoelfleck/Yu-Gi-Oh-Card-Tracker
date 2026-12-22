@@ -29,6 +29,7 @@ from src.core.utils import generate_variant_id
 from src.services.importers.models import ImportRecord, ResolvedImportItem, parse_price
 from src.services.importers.resolver import VariantResolver
 from src.services.price_history import PriceHistoryStore
+from src.services.sources import app_user_agent, refused_until, remember_refusal
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +93,9 @@ def _history_path_for(daily_pricing_file: str) -> str:
     stem = os.path.splitext(os.path.basename(daily_pricing_file))[0]
     name = "price_history.json" if stem == "daily_card_pricing" else f"{stem}.price_history.json"
     return os.path.join(directory, name)
+
+
+MAX_UNMATCHED_ROWS = 200
 
 
 class PricingService:
@@ -272,11 +276,14 @@ class PricingService:
                 url=url,
             )
 
-        headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
-            'Accept-Language': 'en-US,en;q=0.9',
-        }
+        headers = {'User-Agent': app_user_agent()}
+        until = await asyncio.to_thread(refused_until, url)
+        if until:
+            return PricingFetchResult(
+                ok=False, status_code=403, error_code="HTTP_403_BLOCKED", url=url,
+                message=(f"This site refused the app and is not asked again before {until}. "
+                         "Use Cardmarket Price Guide JSON import, local saved HTML files, or YGOPRODeck price refresh instead."),
+            )
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.get(url, headers=headers) as response:
@@ -284,7 +291,8 @@ class PricingService:
                     resp_headers = getattr(response, "headers", {}) or {}
                     body = await response.text()
 
-                    if status == 403 or _is_cloudflare_block(status, resp_headers, body):
+                    if status in (401, 403) or _is_cloudflare_block(status, resp_headers, body):
+                        await asyncio.to_thread(remember_refusal, url, status or 403)
                         is_cf = _is_cloudflare_block(status, resp_headers, body)
                         err_code = "CLOUDFLARE_CHALLENGE" if is_cf else "HTTP_403_BLOCKED"
                         msg = (
@@ -619,7 +627,13 @@ class PricingService:
         unmatched = 0
         updated_variants = 0
         errors: List[str] = []
+        unmatched_rows: List[Dict[str, Any]] = []
         points: List[Dict[str, Any]] = []
+
+        def left_out(idx: int, reason: str, entry: Dict[str, Any]) -> None:
+            if len(unmatched_rows) < MAX_UNMATCHED_ROWS:
+                words = {key: str(entry.get(key) or "") for key in ("name", "set_code", "rarity")}
+                unmatched_rows.append({"row": idx + 1, **words, "reason": reason})
 
         for idx, raw_entry in enumerate(entries):
             if not isinstance(raw_entry, dict):
@@ -629,6 +643,7 @@ class PricingService:
             price_val = _select_price_guide_value(raw_entry)
             if price_val is None:
                 unmatched += 1
+                left_out(idx, "no price", raw_entry)
                 continue
 
             meta = dict(raw_entry)
@@ -697,6 +712,7 @@ class PricingService:
                 updated_variants += 1
             else:
                 unmatched += 1
+                left_out(idx, outcome.reason, {"name": name, "set_code": set_code or number, "rarity": rarity})
 
         if points:
             result = self.history.add_points(points, summary=f"Cardmarket price guide import ({len(points)} prices)")
@@ -706,6 +722,7 @@ class PricingService:
         return {
             "matched": matched,
             "unmatched": unmatched,
+            "unmatched_rows": unmatched_rows,  # the first ones: which prices were left out, and why
             "updated_variants": updated_variants,
             "errors": errors,
             "snapshot_date": iso_date,
@@ -828,7 +845,7 @@ class PricingService:
                 set_price = parse_price(getattr(card_set, "set_price", None))
                 img_id = card_set.image_id if card_set.image_id is not None else default_img
                 var_id = card_set.variant_id or generate_variant_id(
-                    card.id, card_set.set_code, card_set.set_rarity, img_id
+                    card.id, card_set.set_code, card_set.set_rarity, img_id, card_set.set_name
                 )
                 if set_price is None or set_price <= 0:
                     if has_card_price:

@@ -17,6 +17,7 @@ class OCRResult(BaseModel):
     roi_desc_text: Optional[str] = None
     # The name was matched approximately (OCR slip), not exactly; other real card names
     # within the same fuzzy threshold are listed, so the match is flagged ambiguous (#575).
+    conflicting_reads: bool = False
     card_name_fuzzy: bool = False
     card_name_alternatives: List[str] = Field(default_factory=list)
 
@@ -72,6 +73,16 @@ class ScanResult(BaseModel):
     match_score: int = 0
     ambiguity_flag: bool = False
     candidates: List[Dict[str, Any]] = Field(default_factory=list) # List of potential matches
+    placement_index: Optional[int] = None
+    retry_review_id: Optional[str] = None
+    preview_key: Optional[str] = None
+    preview_page: Optional[str] = Field(default=None, exclude=True)
+    title_only: bool = False
+    hybrid: Optional[Dict[str, Any]] = None
+    hybrid_verified: bool = False
+    catalog_evidence: Optional[Dict[str, Any]] = None
+    uploaded: bool = False
+    from_placement: bool = False
     scan_image_path: Optional[str] = None # Path to the temporary warped image
     raw_image_path: Optional[str] = None # Path to the temporary raw image
     # Calibrated per-field confidence & routing metadata (Arch C)
@@ -99,6 +110,18 @@ class ScanResult(BaseModel):
     # For UI display
     raw_ocr: Optional[List[OCRResult]] = None
 
+def require_individual_confirmation(result: dict, reason: str) -> None:
+    """Keep the identity, withhold print defaults and prohibit batch acceptance."""
+    signal = "Repeated identity" if reason == "same_card_again" else "Recovered scan"
+    evidence = result.get("hybrid") or dict(signals=[signal], choices=[], frames=result.get("frame_count", 1),
+                                            codes=[], conflict=False)
+    evidence = {k: v for k, v in evidence.items() if k != "finish"}
+    result.update(ambiguity_flag=True, auto_accept=False, review_reason=reason,
+                  hybrid=evidence, hybrid_verified=False, catalog_evidence=None, candidates=[], set_code=None, rarity="Unknown",
+                  language="Unknown", edition="Unknown", first_edition=False, image_id=None, variant_id=None,
+                  rarity_candidates=[], alt_art_candidates=[], rarity_auto_accept=False)
+
+
 class ScanDebugReport(BaseModel):
     """Comprehensive state for the Debug Lab"""
     logs: List[str] = Field(default_factory=list)
@@ -118,6 +141,7 @@ class ScanDebugReport(BaseModel):
 
     # YOLO Art Match
     art_match_yolo: Optional[Dict[str, Any]] = None
+    identity: Optional[Dict[str, Any]] = None  # art verification verdict (#626)
 
     # Metadata
     preprocessing: str = "classic"

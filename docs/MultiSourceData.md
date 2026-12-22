@@ -64,7 +64,7 @@ Accepted printing regions per language (no blind `EN`→`DE` rewriting):
 | pt | `PT`, `P` |
 
 Adding a language = one entry in `SUPPORTED_LANGUAGES` and `LANGUAGE_REGION_CODES`
-(`src/services/sources/yaml_yugi.py`).
+(`src/services/multisource/yaml_yugi.py`).
 
 ## Update pipeline
 

@@ -13,8 +13,8 @@ from src.services.cardmarket.catalog import parse_price_guide, validate_price_gu
 from src.services.cardmarket.mapping import CardmarketMapper, card_identity, slot_key
 from src.services.cardmarket.service import CardmarketPricing
 from src.services.collection_editor import CollectionEditor
-from src.services.sources.downloader import atomic_write_json
-from src.services.sources.state import SourceStateStore
+from src.services.multisource.downloader import atomic_write_json
+from src.services.multisource.state import SourceStateStore
 from src.services.valuation_service import ValuationHistory, ValuationService
 from tests.multisource_fixtures import TROOPER_ID, api_card, api_set, product
 from tests.test_cardmarket_mapping import ld10_cards, ld10_products

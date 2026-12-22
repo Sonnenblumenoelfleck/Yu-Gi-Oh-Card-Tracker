@@ -56,7 +56,7 @@ except ImportError:
     # Fallback if utils not available in test context
     REGION_TO_LANGUAGE_MAP = {
         'E': 'EN', 'G': 'DE', 'F': 'FR', 'I': 'IT', 'S': 'ES', 'P': 'PT', 'J': 'JP', 'K': 'KR',
-        'AE': 'EN', 'EN': 'EN', 'DE': 'DE', 'FR': 'FR', 'IT': 'IT', 'ES': 'ES', 'PT': 'PT', 'JP': 'JP', 'KR': 'KR'
+        'AE': 'EN', 'EN': 'EN', 'DE': 'DE', 'FR': 'FR', 'IT': 'IT', 'ES': 'ES', 'SP': 'ES', 'PT': 'PT', 'JP': 'JP', 'KR': 'KR'
     }
     LANGUAGE_TO_LEGACY_REGION_MAP = {
         'EN': 'E', 'DE': 'G', 'FR': 'F', 'IT': 'I', 'ES': 'S', 'PT': 'P', 'JP': 'J', 'KR': 'K'
@@ -229,7 +229,7 @@ class CardScanner:
 
             # Helper to generate localized codes
             # Standard 2-letter regions
-            supported_2_letter = ['EN', 'DE', 'FR', 'IT', 'ES', 'PT', 'JP', 'KR', 'AE']
+            supported_2_letter = ['EN', 'DE', 'FR', 'IT', 'ES', 'SP', 'PT', 'JP', 'KR', 'AE']
 
             files = [f for f in os.listdir(db_dir) if f.startswith("card_db") and f.endswith(".json")]
 
@@ -412,13 +412,34 @@ class CardScanner:
 
         return np.dot(embedding1, embedding2) / (norm_1 * norm_2)
 
-    def get_doctr(self):
+    def get_doctr(self, *, local_only=False):
         if self.doctr_model is None:
             device = select_compute_device()
             self.device = device
             logger.info(f"Initializing DocTR (device={device})...")
             # pretrained=True downloads models if needed
-            self.doctr_model = ocr_predictor(det_arch='db_resnet50', reco_arch='crnn_vgg16_bn', pretrained=True)
+            if local_only:
+                # A camera retry must never initiate model downloads. Resolve
+                # the installed version's checkpoint filenames from its config.
+                import hashlib
+                from pathlib import Path
+                cache = Path(os.getenv("DOCTR_CACHE_DIR", "~/.cache/doctr")).expanduser() / "models"
+                if not any(cache.glob("db_resnet50-*.pt")) or not any(cache.glob("crnn_vgg16_bn-*.pt")):
+                    raise FileNotFoundError("Camera OCR not cached")
+                model = ocr_predictor(det_arch='db_resnet50', reco_arch='crnn_vgg16_bn',
+                                      pretrained=False, pretrained_backbone=False)
+                for predictor in (model.det_predictor, model.reco_predictor):
+                    name = predictor.model.cfg["url"].split("/")[-1].split("&")[0]
+                    path = cache / name
+                    prefix = path.stem.rsplit("-", 1)[-1]
+                    with path.open("rb") as stream:
+                        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                    if not digest.startswith(prefix):
+                        raise ValueError("Invalid cached OCR weights")
+                    predictor.model.from_pretrained(str(path))
+            else:
+                model = ocr_predictor(det_arch='db_resnet50', reco_arch='crnn_vgg16_bn', pretrained=True)
+            self.doctr_model = model
             if device == "cuda":
                 try:
                     self.doctr_model = self.doctr_model.cuda()
@@ -780,6 +801,37 @@ class CardScanner:
         except Exception:
             return None
 
+    def _recover_stack(self, frame: Any) -> Optional[Any]:
+        """Retry broken/merged outlines at a finer scale, then on a light desk.
+
+        Only consider large central portraits. A stack can include the shadow
+        and sleeves, so its outer rectangle is suitable for review only.
+        """
+        h, w = frame.shape[:2]
+        if w <= h or h < 360 or np.ptp(frame[::8, ::8]) < 24:
+            return None
+
+        def plausible(box):
+            if box is None:
+                return False
+            (cx, cy), sides, _ = cv2.minAreaRect(box)
+            short, long = sorted(sides)
+            return (abs(cx - w / 2) <= w * .2 and abs(cy - h / 2) <= h * .15
+                    and .70 * h <= long <= 1.10 * h and .55 * long <= short <= .95 * long)
+
+        if h < 1440:
+            # Reduce the effective size of classic's fixed morphological kernel.
+            scale = min(1.5, 1440 / h, 2560 / w)
+            if scale > 1:
+                large = cv2.resize(frame, None, fx=scale, fy=scale)
+                box = self.find_card_contour(large)
+                if box is not None:
+                    box = np.rint(box / scale).astype(np.int32)
+                    if plausible(box):
+                        return box
+        box = self.find_card_contour_white_bg(frame)
+        return box if plausible(box) else None
+
     def detect_and_orient_card(
         self,
         frame: Any,
@@ -804,6 +856,11 @@ class CardScanner:
         else:
             contour = self.find_card_contour(frame)
 
+        recovered = False
+        if contour is None and prep_method == "classic" and not allow_fallback_crop:
+            contour = self._recover_stack(frame)
+            recovered = contour is not None
+
         if contour is None:
             if not allow_fallback_crop:
                 return None, {
@@ -826,7 +883,7 @@ class CardScanner:
         sharpness = self.compute_sharpness(warped)
         return warped, {
             "no_card_detected": False,
-            "reason": None,
+            "reason": "stack_outline" if recovered else None,
             "orientation_angle": final_angle,
             "sharpness": sharpness,
         }
@@ -1005,6 +1062,26 @@ class CardScanner:
             card_name_fuzzy=name_fuzzy,
             card_name_alternatives=name_alternatives,
         )
+
+    def read_print_strip(self, warped: Any, pendulum: bool = False, engine: str = "easyocr") -> Optional[str]:
+        """Read a small, magnified alternate window without guessing characters."""
+        if pendulum:
+            strip = warped[778:843, 12:250]
+        else:
+            # The artwork edge moves when a sleeve or lower card enters the warp.
+            strip = warped[540:697, 314:593]
+        enlarged = cv2.resize(strip, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+        if engine == "easyocr":
+            hits = self.get_easyocr().readtext(
+                enlarged, detail=1, paragraph=False, allowlist="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"
+            )
+            pairs = [(text, conf) for _, text, conf in hits]
+        else:
+            texts, confidences, _ = self._run_ocr_on_crop(enlarged, engine=engine)
+            pairs = list(zip(texts, confidences))
+        codes = {text for text, conf in pairs
+                 if conf >= .35 and re.fullmatch(r"[A-Z0-9]{3,4}-[A-Z]{0,3}[0-9]{2,3}", text)}
+        return next(iter(codes)) if len(codes) == 1 else None
 
     def ocr_scan_tier2(
         self,
@@ -1261,7 +1338,9 @@ class CardScanner:
             else:
                 score -= (list_index * 0.01)
 
-            return raw_code, score
+            # Catalog membership and position rank candidates, but they
+            # cannot make a weak OCR observation more certain.
+            return raw_code, score, min(1.0, max(0.0, base_conf))
 
         # A. Line-by-line Search
         for i, text in enumerate(texts):
@@ -1297,8 +1376,8 @@ class CardScanner:
                 # Basic sanity check: Number part must be digits OR the code must be valid in DB
                 # This allows codes like SHSP-ENSE1 to pass through if they exist in the DB
                 if num_part.isdigit() or code in self.valid_set_codes:
-                    v_code, v_score = validate_and_score(code, region, base_conf, i)
-                    candidates.append((v_code, v_score, region))
+                    v_code, v_score, confidence = validate_and_score(code, region, base_conf, i)
+                    candidates.append((v_code, v_score, region, confidence))
 
         # B. Fallback: Full Text Regex
         if not candidates and full_text:
@@ -1313,8 +1392,8 @@ class CardScanner:
                 # Allows SHSP-ENSE1 if it is valid
                 code_direct = f"{prefix}-{region}{number_raw}" if region else f"{prefix}-{number_raw}"
                 if code_direct in self.valid_set_codes:
-                    v_code, v_score = validate_and_score(code_direct, region, 0.4, 5)
-                    candidates.append((v_code, v_score, region))
+                    v_code, v_score, confidence = validate_and_score(code_direct, region, 0.4, 5)
+                    candidates.append((v_code, v_score, region, confidence))
 
                 # 2. Try Typo Fixes
                 number_fixed = normalize_number_part(number_raw)
@@ -1323,20 +1402,20 @@ class CardScanner:
 
                 if number_fixed.isdigit() or code_fixed in self.valid_set_codes:
                     # Use a moderate index for fallback (e.g., 5) to avoid huge penalties but not boost as "early"
-                    v_code, v_score = validate_and_score(code_fixed, region_fixed, 0.4, 5)
-                    candidates.append((v_code, v_score, region_fixed))
+                    v_code, v_score, confidence = validate_and_score(code_fixed, region_fixed, 0.4, 5)
+                    candidates.append((v_code, v_score, region_fixed, confidence))
 
         if not candidates:
             return None, 0.0, "EN"
 
         candidates.sort(key=lambda x: x[1], reverse=True)
-        best_id, best_score, best_region = candidates[0]
+        best_id, _, best_region, best_confidence = candidates[0]
 
         lang = "EN"
         if best_region in REGION_TO_LANGUAGE_MAP:
             lang = REGION_TO_LANGUAGE_MAP[best_region]
 
-        return best_id, best_score, lang
+        return best_id, best_confidence, lang
 
     def detect_edition_detailed(
         self,
@@ -1536,7 +1615,8 @@ class CardScanner:
         best_match_count = 0
         best_image_path = None
 
-        for ref_path in reference_paths:
+        runner_up = 0
+        for ref_path in dict.fromkeys(reference_paths):
             try:
                 ref_img = cv2.imread(ref_path)
                 if ref_img is None: continue
@@ -1553,7 +1633,24 @@ class CardScanner:
 
                 matches = bf.match(scan_des, des)
                 good_matches = [m for m in matches if m.distance < 60]
-                count = len(good_matches)
+                # Similar-looking textures produce many accidental descriptor
+                # matches. Require one coherent transform across the artwork.
+                if len(good_matches) < 11:
+                    continue
+                src = np.float32([scan_kp[m.queryIdx].pt for m in good_matches])
+                dst = np.float32([kp[m.trainIdx].pt for m in good_matches])
+                transform, mask = cv2.estimateAffinePartial2D(
+                    src, dst, method=cv2.RANSAC, ransacReprojThreshold=4.0
+                )
+                if transform is None or mask is None:
+                    continue
+                inliers = src[mask.ravel() != 0]
+                count = len(inliers)
+                if count < max(11, 0.35 * len(good_matches)):
+                    continue
+                if cv2.contourArea(cv2.convexHull(inliers)) < 0.05 * w * h:
+                    continue
+                runner_up = max(runner_up, min(count, best_match_count))
 
                 if count > best_match_count:
                     best_match_count = count
@@ -1562,7 +1659,7 @@ class CardScanner:
             except Exception as e:
                 logger.error(f"Error matching artwork for {ref_path}: {e}")
 
-        if best_match_count > 10:
+        if best_match_count > 10 and best_match_count >= 1.3 * runner_up:
             return best_image_path, best_match_count
 
         return None, 0

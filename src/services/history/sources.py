@@ -21,7 +21,7 @@ import time
 import zipfile
 from typing import Any, Dict, List, Optional
 
-from src.services.sources.downloader import SourceDownloader, atomic_write_json
+from src.services.multisource.downloader import SourceDownloader, atomic_write_json
 
 CARDSETS_URL = "https://db.ygoprodeck.com/api/v7/cardsets.php"
 YGOJSON_URL = "https://github.com/iconmaster5326/YGOJSON/releases/download/v1/individual.zip"

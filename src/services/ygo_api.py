@@ -1,4 +1,4 @@
-import requests
+import requests  # noqa: F401  (tests patch requests.get here; requests go through sources.fetch)
 import json
 try:
     import orjson
@@ -9,6 +9,7 @@ import os
 import asyncio
 import gc
 import tempfile
+from mmap import ACCESS_READ, mmap
 import uuid
 import logging
 try:
@@ -17,7 +18,7 @@ try:
 except ImportError:
     aiofiles = None
     HAS_AIOFILES = False
-from typing import List, Optional, Callable, Dict, Any, Tuple, Union
+from typing import List, Optional, Callable, Dict, Any, Iterable, Iterator, Tuple, Union
 from src.core.models import ApiCard, ApiCardSet
 from src.services.image_manager import image_manager
 from src.services.yugipedia_service import yugipedia_service
@@ -32,7 +33,10 @@ from src.core.utils import (
     normalize_card_name,
 )
 from src.core.constants import RARITY_RANKING, RARITY_ABBREVIATIONS
-from src.services import catalog_migration, catalog_overlay
+from src.services import catalog_base, catalog_duplicates, catalog_migration, catalog_overlay, catalog_sets
+from src.services.catalog_base import Packed
+from src.services.catalog_duplicates import DuplicatePasscodeError
+from src.services.catalog_corrections import correct_preview_rarities
 from src.services.catalog_overlay import OverlayStore
 import contextlib
 import contextvars
@@ -43,12 +47,18 @@ import random
 import weakref
 from nicegui import run  # noqa: F401  (tests patch ygo_api.run.io_bound)
 from src.services.async_utils import io_bound
+from src.services.sources import fetch
 
 API_URL = "https://db.ygoprodeck.com/api/v7/cardinfo.php"
 SETS_API_URL = "https://db.ygoprodeck.com/api/v7/cardsets.php"
 DATA_DIR = os.path.join(os.getcwd(), "data")
 DB_DIR = os.path.join(DATA_DIR, "db")
 SETS_FILE = os.path.join(DB_DIR, "sets.json")
+
+
+def set_registry_path() -> str:
+    """The set registry (see ``catalog_sets``), next to ``sets.json``."""
+    return os.path.join(os.path.dirname(SETS_FILE), catalog_sets.FILENAME)
 
 logger = logging.getLogger(__name__)
 
@@ -66,15 +76,22 @@ def migration_deferred_by_setting() -> bool:
 
 
 def _download_upstream_cards(params: Dict[str, str]) -> List[ApiCard]:
-    """The upstream cards with printings; the response body is dropped before returning."""
-    response = requests.get(API_URL, params=params, timeout=120)
+    """The upstream cards with printings; the response body is dropped before returning.
+
+    ``misc=yes`` adds the official Konami database ID (used to bridge sources) and ``urls=yes`` a
+    card-level Cardmarket link (official expansion names); every card is tagged with its source."""
+    response = fetch(API_URL, {**params, "misc": "yes", "urls": "yes"})
     if response.status_code != 200:
         raise RuntimeError(f"API Error: {response.status_code}")
     raw = response.json().get("data", [])
     del response
-    cards = parse_cards_data(raw)
-    del raw
-    return [c for c in cards if c.card_sets]
+    if not isinstance(raw, list):
+        raise RuntimeError("YGOPRODeck API returned an unexpected payload")
+    _extract_misc_identifiers(raw)
+    cards = [c for c in parse_cards_data(_drained(raw)) if c.card_sets]
+    for card in cards:
+        card.source = card.source or "ygoprodeck"
+    return cards
 
 
 def _read_cards_file(path: str) -> List[ApiCard]:
@@ -82,7 +99,7 @@ def _read_cards_file(path: str) -> List[ApiCard]:
         body = f.read()
     raw = orjson.loads(body) if HAS_ORJSON else json.loads(body)
     del body
-    return parse_cards_data(raw or [])
+    return parse_cards_data(_drained(raw or []))
 
 
 class CatalogMigrationDeferred(RuntimeError):
@@ -117,8 +134,20 @@ def overlay_path() -> str:
     return os.path.join(DB_DIR, catalog_overlay.OVERLAY_FILENAME)
 
 
-def parse_cards_data(data: List[dict]) -> List[ApiCard]:
-    return [ApiCard(**c) for c in data]
+def _drained(rows: List[Any]) -> Iterator[Any]:
+    """The items in order, each let go as soon as the next is asked for: a list and what is made of it are never
+    in memory together. The list is empty afterwards."""
+    rows.reverse()
+    while rows:
+        yield rows.pop()
+
+
+def parse_cards_data(data: Iterable[dict]) -> List[ApiCard]:
+    # Normalize cached and downloaded rows alike before merging and applying owner edits.
+    cards = [ApiCard(**c) for c in data]
+    for card in cards:
+        correct_preview_rarities(card)
+    return cards
 
 
 def _extract_misc_identifiers(raw_cards: List[dict]) -> None:
@@ -162,12 +191,9 @@ def _parse_json_bytes(raw: bytes) -> Any:
     return json.loads(raw.decode('utf-8'))
 
 
-def _serialize_cards(cards: List[ApiCard]) -> List[dict]:
-    if not cards:
-        return []
-    if hasattr(cards[0], 'model_dump'):
-        return [c.model_dump(mode='json', by_alias=True) for c in cards]
-    return [c.dict(by_alias=True) for c in cards]
+def _serialize_cards(cards: Iterable[ApiCard]) -> List[dict]:
+    # Only the keys a card has: a load-and-save round trip keeps the file byte for byte (#637).
+    return [c.model_dump(mode='json', by_alias=True, exclude_unset=True) for c in cards]
 
 SUPPLEMENT_SOURCES = frozenset({"yaml_yugi"})
 
@@ -188,6 +214,7 @@ def _without_supplements(cards: List[ApiCard]) -> List[ApiCard]:
 class YugiohService:
     def __init__(self):
         self._cards_cache: Dict[str, List[ApiCard]] = {}
+        self.duplicate_passcodes: Dict[str, List[int]] = {}  # #641: card ids listed more than once, per language
         self._cards_by_id: Dict[str, Dict[int, ApiCard]] = {}
         self._cards_by_name: Dict[str, Dict[str, ApiCard]] = {}
         self._cards_by_normalized_name: Dict[str, Dict[str, ApiCard]] = {}
@@ -204,6 +231,8 @@ class YugiohService:
         # Incremented whenever a language database is replaced, so dependent
         # caches (search, pricing map, valuation) can invalidate themselves.
         self.generation: Dict[str, int] = {}
+        self._set_registry: Dict[str, Dict[str, Any]] = {}  # set id -> set, with the source's prefix (catalog_sets)
+        self._all_sets: List[Dict[str, Any]] = []  # every set, local prefix renames applied
         self._write_locks: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, Dict[str, asyncio.Lock]]" = (
             weakref.WeakKeyDictionary()
         )
@@ -321,11 +350,8 @@ class YugiohService:
             await self._run_off_loop(_replace)
             self.overlay_error = None
             for lang in sorted(languages):
-                if lang in self._cards_cache:
-                    cards = self._cards_cache[lang]
-                    stats = await self._run_off_loop(self._apply_overlay_sync, lang, cards)
-                    if any(stats.values()):
-                        await self.save_card_database(cards, lang)
+                if lang in self._cards_cache and os.path.exists(self._get_db_file(lang)):
+                    await self.save_card_database(await self._reload_view(lang), lang)  # records the change
         return catalog_overlay.summarize(normalized)
 
     def _rebuild_card_lookups(self, language: str, cards: List[ApiCard]) -> None:
@@ -484,38 +510,6 @@ class YugiohService:
         """Runs a blocking callable in a worker thread, keeping the request's actor context."""
         return await io_bound(func, *args, **kwargs)
 
-    def _download_api_cards(self, language: str) -> List[dict]:
-        """Download the raw YGOPRODeck card list with timeout and retries (blocking)."""
-        params = {}
-        if language != "en":
-            params["language"] = language
-        else:
-            # misc=yes adds the official Konami database ID used to bridge sources;
-            # urls=yes adds a card-level Cardmarket link (official expansion names).
-            params["misc"] = "yes"
-            params["urls"] = "yes"
-        last_error: Optional[Exception] = None
-        for attempt in range(YGOPRODECK_RETRIES + 1):
-            try:
-                response = requests.get(API_URL, params=params, timeout=YGOPRODECK_TIMEOUT)
-            except requests.RequestException as exc:
-                last_error = exc
-                logger.warning(f"YGOPRODeck request failed (attempt {attempt + 1}): {exc}")
-            else:
-                if response.status_code == 200:
-                    data = response.json()
-                    if not isinstance(data, dict) or not isinstance(data.get("data"), list):
-                        raise Exception("YGOPRODeck API returned an unexpected payload")
-                    return data["data"]
-                last_error = Exception(f"API Error: {response.status_code}")
-                logger.error(f"API Error: {response.status_code}")
-                if response.status_code not in (429, 500, 502, 503, 504):
-                    break
-            if attempt < YGOPRODECK_RETRIES:
-                import time
-                time.sleep(2 * (2 ** attempt))
-        raise last_error or Exception("YGOPRODeck download failed")
-
     @audited("Card database refresh")
     async def fetch_card_database(self, language: str = "en") -> int:
         """Downloads the full database from the API, merges it with local data, adds the
@@ -529,7 +523,7 @@ class YugiohService:
         async with self._catalog_write(language):
             try:
                 return await self._fetch_card_database_locked(language)
-            except catalog_overlay.OverlayError as exc:
+            except (catalog_overlay.OverlayError, catalog_base.CatalogGuardError) as exc:
                 audit.record("catalog", f"card_db/{language}", "refresh_failed", before=None, after=None,
                              summary=f"Card database refresh ({language}) stopped: {exc}",
                              metadata={"language": language, "error": str(exc)})
@@ -539,91 +533,170 @@ class YugiohService:
         # A damaged overlay stops the refresh before anything changes.
         await self._run_off_loop(self._strict_overlay)
         logger.info(f"Fetching card database for language: {language}")
-        cards_data = await self._run_off_loop(self._download_api_cards, language)
-        logger.info(f"Fetched {len(cards_data)} cards from API.")
-        _extract_misc_identifiers(cards_data)
+        params = {"language": language} if language != "en" else {}
+        # ``cards`` hands on the only reference, so that the download is gone from memory when it is no longer needed.
+        cards = [await self._run_off_loop(_download_upstream_cards, params)]
+        logger.info(f"Fetched {len(cards[0])} cards with printings from the API.")
+        if self._post_merge_hook is not None:
+            # Multi-source supplements (YAML Yugi localized printings and cards) are part of the source
+            # data: the base file, the overlay migration and the guards all see the same cards.
+            downloaded = cards.pop()
+            try:
+                cards = [await self._run_off_loop(self._post_merge_hook, language, downloaded)]
+            except Exception as exc:  # supplements must never block the primary update
+                logger.error(f"Post-merge supplement for '{language}' failed: {exc}", exc_info=True)
+                cards = [downloaded]
+            del downloaded
 
-        # Parse new API data
-        api_cards = await self._run_off_loop(parse_cards_data, cards_data)
-
-        # Filter out cards without sets (unreleased/leaked cards)
-        api_cards = [c for c in api_cards if c.card_sets]
-        for card in api_cards:
-            card.source = "ygoprodeck"
-
-        # Load existing local data to merge
-        local_cards = []
-        try:
-            # Attempt to read file directly to avoid recursive fetch
-            local_raw = await self._read_db_file_async(language)
-            if local_raw:
-                local_cards = await self._run_off_loop(parse_cards_data, local_raw)
-        except (FileNotFoundError, json.JSONDecodeError):
-            logger.info("No valid local database found, starting fresh.")
-
-        if local_cards and len(api_cards) < len(local_cards) * MIN_RETAINED_FRACTION:
-            # Compare with the local cards the download should contain: not supplements and
-            # not the owner's custom cards (kept in the catalog overlay).
-            overlay_cards = ((await self._run_off_loop(self._strict_overlay))["languages"].get(language) or {}).get("cards") or {}
-            custom_ids = {str(k) for k, v in overlay_cards.items() if isinstance(v, dict) and v.get("card")}
-            local_api_cards = sum(1 for c in local_cards
-                                  if c.source in (None, "ygoprodeck") and str(c.id) not in custom_ids)
-            # Truncated downloads are a large-database problem; tiny databases are left alone.
-            if local_api_cards >= MIN_GUARDED_CARDS and len(api_cards) < local_api_cards * MIN_RETAINED_FRACTION:
-                raise Exception(
-                    f"YGOPRODeck returned only {len(api_cards)} cards for '{language}' "
-                    f"(local database has {len(local_cards)}); keeping the existing database."
-                )
-
-        # Variant ids collections may already use, and the local objects (which keep
-        # fields such as cardmarket_url): preferred when two copies of a printing meet.
-        preferred_ids = {s.variant_id for c in local_cards for s in c.card_sets if s.variant_id}
-        local_objects = {id(s) for c in local_cards for s in c.card_sets}
+        # A truncated download must never reach the migration or the base file: the migration would
+        # record every card missing from it as the owner's custom card. Compare with the local cards
+        # the download should contain (not supplements, not the owner's custom cards).
+        await self._run_off_loop(self._guard_download_size, language, len(cards[0]))
 
         # One-time: move edits made before overlays existed into the overlay.
         if not await self._run_off_loop(self._is_migrated, language):
             set_dates = await self._set_dates()
-            await self._run_off_loop(self._migrate_language_sync, language, local_cards, api_cards, set_dates)
+            await self._run_off_loop(lambda: self._migrate_language_sync(
+                language, self._local_cards(language), cards[0], set_dates))
 
         lang_doc = (await self._run_off_loop(self._strict_overlay))["languages"].get(language)
+        await self._store_refreshed(language, cards, lang_doc)
+        return len(self._cards_cache[language])
 
-        # Merge
-        merged_cards = await self._run_off_loop(self._merge_database_data, local_cards, api_cards)
+    async def apply_supplements(self, language: str = "en") -> int:
+        """Apply the current multi-source supplements (YAML Yugi localized printings and cards) to the
+        stored base without downloading YGOPRODeck again - for installations whose card database is
+        kept current by the reviewed automatic catalog updates. Returns the number of cards."""
+        if self._post_merge_hook is None or not os.path.exists(self._get_db_file(language)):
+            return len(self._cards_cache.get(language) or [])
+        async with self._catalog_write(language):
+            local = await self._run_off_loop(self._local_cards, language)
+            if not local:
+                return 0
+            supplemented = await self._run_off_loop(self._post_merge_hook, language, local)
+            lang_doc = (await self._run_off_loop(self._strict_overlay))["languages"].get(language)
+            await self._store_refreshed(language, [supplemented], lang_doc)
+            return len(self._cards_cache[language])
 
-        if self._post_merge_hook is not None:
-            try:
-                merged_cards = await self._run_off_loop(self._post_merge_hook, language, merged_cards)
-            except Exception as exc:  # supplements must never block the primary update
-                logger.error(f"Post-merge supplement for '{language}' failed: {exc}", exc_info=True)
+    def _guard_download_size(self, language: str, downloaded: int) -> None:
+        rows = self._local_rows(language)
+        if not rows:
+            return
+        overlay_cards = (self._strict_overlay()["languages"].get(language) or {}).get("cards") or {}
+        custom_ids = {str(k) for k, v in overlay_cards.items() if isinstance(v, dict) and v.get("card")}
+        expected = sum(1 for c in rows if isinstance(c, dict) and c.get("source") in (None, "ygoprodeck")
+                       and str(c.get("id")) not in custom_ids)
+        # Truncated downloads are a large-database problem; tiny databases are left alone.
+        if expected >= MIN_GUARDED_CARDS and downloaded < expected * MIN_RETAINED_FRACTION:
+            raise RuntimeError(f"YGOPRODeck returned only {downloaded} cards for '{language}' "
+                               f"(local database has {len(rows)}); keeping the existing database.")
 
-        # Re-apply local edits last, so they win over downloads and supplements:
-        # field edits, deletions, renames, custom cards and variants.
-        def apply() -> Dict[str, int]:
-            _, result = catalog_overlay.apply_overlay(
-                merged_cards, lang_doc, preferred_ids=preferred_ids, local_objects=local_objects)
-            return result
+    def _local_cards(self, language: str) -> List[ApiCard]:
+        return parse_cards_data(_drained(self._local_rows(language)))
+
+    def _local_rows(self, language: str) -> List[Dict[str, Any]]:
+        """The stored base, or nothing if there is no valid file yet."""
+        try:
+            return self._read_db_file(language) or []
+        except (FileNotFoundError, json.JSONDecodeError):
+            logger.info("No valid local database found, starting fresh.")
+            return []
+
+    def _local_packed(self, language: str) -> Packed:
+        """The same in the form the app stores cards in, without the whole file as objects."""
+        try:
+            with open(self._get_db_file(language), "rb") as handle:
+                return Packed(_serialize_cards(parse_cards_data([c]))[0] for c in catalog_base.json_items(handle))
+        except (FileNotFoundError, json.JSONDecodeError):
+            return Packed()
+
+    async def _store_refreshed(self, language: str, download: List[List[ApiCard]],
+                               lang_doc: Optional[Dict[str, Any]]) -> None:
+        """Merge a download into the base, check the result and swap it in. Nothing is written when the
+        overlay cannot be applied or the guard finds that something local would be lost. ``download`` holds the
+        cards; they are taken out of it."""
+        def build() -> Tuple[List[ApiCard], Packed, Any, Any, Dict[str, int]]:
+            # Catalogs that wait for their step are packed (JSON text), a quarter of the size of objects.
+            fresh = Packed(_serialize_cards([c])[0] for c in _drained(download.pop()))
+            shown = self._cards_cache.get(language)  # what the owner sees; as a second copy only if it is not loaded
+            if shown is None:
+                shown = self._view_of(_drained(self._local_rows(language)), lang_doc)[0]
+            preferred_ids = {s.variant_id for c in shown for s in c.card_sets if s.variant_id}
+            local = self._local_packed(language)
+            local, baked = catalog_base.unbake(local, fresh, lang_doc)
+            if baked:
+                logger.info(f"Took local edits out of the base card database ({language}): {baked}")
+            result = Packed()
+            local_printings = set()
+
+            def merge(mine: Optional[Dict[str, Any]], theirs: Optional[Dict[str, Any]]) -> None:
+                ours = parse_cards_data([mine] if mine else [])
+                from_file = {id(s) for c in ours for s in c.card_sets}
+                merged, = self._merge_database_data(ours, parse_cards_data([theirs] if theirs else []))
+                local_printings.update((len(result), k) for k, s in enumerate(merged.card_sets) if id(s) in from_file)
+                result.append(_serialize_cards([merged])[0])
+
+            for card in fresh:
+                merge(local.get(card["id"]), card)
+            for card in local:
+                if card["id"] not in fresh:
+                    merge(card, None)
+            del fresh, local
+            view, stats = self._view_of(result, lang_doc, preferred_ids, local_printings)
+            if stats.get("errors"):
+                raise catalog_overlay.OverlayError(f"{stats['errors']} overlay entries could not be applied")
+            catalog_base.check_view(shown, view, lang_doc)
+            return view, result, *catalog_base.changed_cards(shown, view), stats
 
         try:
-            stats = await self._run_off_loop(apply)
+            view, body, before, after, stats = await self._run_off_loop(build)
+        except (catalog_overlay.OverlayError, catalog_base.CatalogGuardError):
+            raise
         except Exception as exc:
             raise catalog_overlay.OverlayError(f"Overlay could not be applied: {exc}") from exc
-        if stats.get("errors"):
-            raise catalog_overlay.OverlayError(f"{stats['errors']} overlay entries could not be applied")
         if any(stats.values()):
             logger.info(f"Applied catalog overlay after refresh: {stats}")
 
-        if local_cards and len(merged_cards) < len(local_cards):
-            raise Exception(
-                f"Merged '{language}' database would shrink from {len(local_cards)} to "
-                f"{len(merged_cards)} cards; keeping the existing database."
-            )
+        def swap() -> None:
+            filepath = self._get_db_file(language)
+            with lock_for(filepath):
+                existed = os.path.exists(filepath)
+                self._save_json_file(filepath, body.document())
+                self.overlay.unsaved.pop(language, None)
+                self._audit_catalog(language, before if existed else None, after)
 
-        await self._run_off_loop(self.backup_database_file, language)
+        await self._run_off_loop(self.backup_database_file, language)   # rollback point (Data Sources panel)
+        await self._run_off_loop(swap)
+        self._publish_view(language, view)
 
-        # Save merged data
-        await self.save_card_database(merged_cards, language)
+    @staticmethod
+    def _view_of(base: Iterable[Dict[str, Any]], lang_doc: Optional[Dict[str, Any]],
+                 preferred_ids: Optional[set] = None,
+                 local_printings: Optional[set] = None) -> Tuple[List[ApiCard], Dict[str, int]]:
+        """Parse ``base`` and apply the overlay. ``local_printings``: positions (card, printing) that come from the
+        local file and not from a download."""
+        cards = parse_cards_data(base)
+        local = {id(cards[n].card_sets[k]) for n, k in local_printings} if local_printings else None
+        view, stats = catalog_overlay.apply_overlay(
+            cards, copy.deepcopy(lang_doc), preferred_ids=preferred_ids, local_objects=local)
+        return view, stats
 
-        return len(self._cards_cache[language])
+    def _publish_view(self, language: str, cards: List[ApiCard]) -> None:
+        self._cards_cache[language] = cards
+        self._rebuild_card_lookups(language, cards)
+        self._rebuild_card_metadata(language, cards)
+        # dependent caches (search, pricing map, valuation, advisor) watch this counter
+        self.generation[language] = self.generation.get(language, 0) + 1
+
+    async def baked_edits(self, language: str = "en") -> Dict[str, Any]:
+        """Report local edits that are also written into the base file (#643). Changes nothing; the next
+        refresh takes them out."""
+        if not os.path.exists(self._get_db_file(language)):
+            return {"language": language, "total": 0, "items": []}
+        base = await self._read_db_file_async(language)
+        lang_doc = await self._run_off_loop(self.overlay.language, language)
+        items = await self._run_off_loop(catalog_base.find_baked, base, lang_doc)
+        return {"language": language, "total": len(items), "items": items[:500]}
 
     def _backup_dir(self) -> str:
         return os.path.join(DATA_DIR, "backups", "card_db")
@@ -878,6 +951,11 @@ class YugiohService:
 
     def _merge_database_data(self, local_cards: List[ApiCard], api_cards: List[ApiCard]) -> List[ApiCard]:
         """Merges API data into local data, preserving custom variants and IDs."""
+        def printing_key(s: ApiCardSet) -> Tuple[str, ...]:
+            # Without a set code, the set name tells two printings of a card apart (#619).
+            code = (s.set_code or "").strip()
+            return (code, s.set_rarity) if code else ("", s.set_rarity, catalog_sets.name_key(s.set_name))
+
         local_map = {c.id: c for c in local_cards}
         merged_list = []
         processed_card_ids = set()
@@ -907,22 +985,22 @@ class YugiohService:
                 local_default_img = (
                     local_card.card_images[0].id if local_card.card_images else default_image_id
                 )
-                local_sets_map: Dict[Tuple[str, str], List[ApiCardSet]] = {}
+                local_sets_map: Dict[Tuple[str, ...], List[ApiCardSet]] = {}
                 for s in local_card.card_sets:
                     if s.image_id is None:
                         s.image_id = local_default_img
                     if not s.variant_id:
                         s.variant_id = generate_variant_id(
-                            local_card.id, s.set_code, s.set_rarity, s.image_id
+                            local_card.id, s.set_code, s.set_rarity, s.image_id, s.set_name
                         )
-                    key = (s.set_code, s.set_rarity)
+                    key = printing_key(s)
                     local_sets_map.setdefault(key, []).append(s)
 
                 merged_sets = []
                 processed_local_sets = set()  # Track by variant_id
 
                 for api_set in api_card.card_sets:
-                    key = (api_set.set_code, api_set.set_rarity)
+                    key = printing_key(api_set)
                     matching_local = local_sets_map.get(key)
                     if matching_local:
                         # Match found. Update all matching local sets with fresh price/info
@@ -943,7 +1021,7 @@ class YugiohService:
                             api_set.image_id = default_image_id
 
                         api_set.variant_id = generate_variant_id(
-                            api_card.id, api_set.set_code, api_set.set_rarity, api_set.image_id
+                            api_card.id, api_set.set_code, api_set.set_rarity, api_set.image_id, api_set.set_name
                         )
                         if api_set.source is None and api_card.source:
                             api_set.source = api_card.source
@@ -965,7 +1043,7 @@ class YugiohService:
                         s.image_id = default_image_id
 
                     s.variant_id = generate_variant_id(
-                        api_card.id, s.set_code, s.set_rarity, s.image_id
+                        api_card.id, s.set_code, s.set_rarity, s.image_id, s.set_name
                     )
                     if s.source is None and api_card.source:
                         s.source = api_card.source
@@ -980,7 +1058,7 @@ class YugiohService:
                         s.image_id = l_default_img
                     if not s.variant_id:
                         s.variant_id = generate_variant_id(
-                            l_card.id, s.set_code, s.set_rarity, s.image_id
+                            l_card.id, s.set_code, s.set_rarity, s.image_id, s.set_name
                         )
                 merged_list.append(l_card)
 
@@ -988,19 +1066,37 @@ class YugiohService:
 
     async def save_card_database(self, cards: List[ApiCard], language: str = "en"):
         """Saves the card database to disk."""
-        self._cards_cache[language] = cards
-        self._rebuild_card_lookups(language, cards)
-        self._rebuild_card_metadata(language, cards)
-        self.generation[language] = self.generation.get(language, 0) + 1
+        self._publish_view(language, cards)
 
         if not cards:
             return
 
-        # Serialize off the event loop before writing atomically
-        raw_data = await self._run_off_loop(_serialize_cards, cards)
-        await self._run_off_loop(self._save_db_file, raw_data, language)
+        await self._run_off_loop(self._save_view, cards, language)
+
+    def _save_view(self, cards: List[ApiCard], language: str) -> None:
+        """Write what ``cards`` (the view) changes in the base. Local edits stay in the overlay (#643):
+        a save that only follows an overlay change leaves the file as it is and records the card changes."""
+        filepath = self._get_db_file(language)
+        with lock_for(filepath):
+            base = self._read_json_file(filepath) if os.path.exists(filepath) else None
+            doc, _ = self.overlay.load_with_fallback()
+            lang_doc = doc["languages"].get(language)
+            shown = _serialize_cards(cards)
+            old_doc = self.overlay.unsaved.pop(language, lang_doc)
+            before = None if base is None else catalog_base.render(base, old_doc, parse_cards_data)
+            new_base = catalog_base.base_from_view(cards, base or [], lang_doc, parse_cards_data)
+            if base is None or new_base != base:
+                self._save_json_file(filepath, new_base)
+            self._audit_catalog(language, before, shown)
+
+    def _audit_catalog(self, language: str, before: Any, after: Any) -> None:
+        try:
+            audit_snapshots.record_catalog_change(language, before, after)
+        except Exception as exc:  # auditing must never fail a completed save
+            logger.error(f"Failed to audit card database save: {exc}")
 
     def _save_db_file(self, data, language: str = "en"):
+        """Write the base card database (raw records, without local edits)."""
         if not os.path.exists(DB_DIR):
             os.makedirs(DB_DIR)
 
@@ -1008,10 +1104,12 @@ class YugiohService:
         with lock_for(filepath):
             before = audit_snapshots.read_json_document(filepath)
             self._save_json_file(filepath, data)
-            try:
-                audit_snapshots.record_catalog_change(language, before, data)
-            except Exception as exc:  # auditing must never fail a completed save
-                logger.error(f"Failed to audit card database save: {exc}")
+            self._audit_catalog(language, before, data)
+
+    async def _reload_view(self, language: str) -> List[ApiCard]:
+        """Build the view again from the base file and the overlay."""
+        self._cards_cache.pop(language, None)
+        return await self.load_card_database(language)
 
     @_catalog_mutation
     async def ensure_card_variant(self, card_id: int, set_code: str, set_rarity: str, image_id: Optional[int] = None, language: str = "en") -> bool:
@@ -1020,7 +1118,7 @@ class YugiohService:
         Returns True if a new variant was added.
         """
         cards = await self.load_card_database(language)
-        card = next((c for c in cards if c.id == card_id), None)
+        card = catalog_duplicates.single_card(cards, card_id)
         if not card: return False
 
         # Check if exists
@@ -1126,7 +1224,7 @@ class YugiohService:
         Returns the new ApiCardSet if successful, or None if a duplicate exists.
         """
         cards = await self.load_card_database(language)
-        card = next((c for c in cards if c.id == card_id), None)
+        card = catalog_duplicates.single_card(cards, card_id)
 
         if not card:
             raise ValueError(f"Card with ID {card_id} not found.")
@@ -1179,7 +1277,7 @@ class YugiohService:
         rarity, artwork) as another variant of the card.
         """
         cards = await self.load_card_database(language)
-        card = next((c for c in cards if c.id == card_id), None)
+        card = catalog_duplicates.single_card(cards, card_id)
 
         if not card:
             logger.error(f"Card {card_id} not found for update.")
@@ -1270,7 +1368,7 @@ class YugiohService:
         If the card has no variants left after deletion, the card itself is removed.
         """
         cards = await self.load_card_database(language)
-        card = next((c for c in cards if c.id == card_id), None)
+        card = catalog_duplicates.single_card(cards, card_id)
 
         if not card:
             logger.error(f"Card {card_id} not found for deletion.")
@@ -1309,11 +1407,17 @@ class YugiohService:
         """Store a variant's Cardmarket URL found by the price tools (derived data, not an
         overlay edit; the refresh keeps it on the local variant)."""
         cards = await self.load_card_database(language)
-        card = next((c for c in cards if c.id == card_id), None)
+        card = catalog_duplicates.single_card(cards, card_id)
         variant = next((v for v in card.card_sets if v.variant_id == variant_id), None) if card else None
         if variant is None or variant.cardmarket_url == url:
             return False
         variant.cardmarket_url = url
+        lang_doc = await self._run_off_loop(self.overlay.language, language)
+        op = (((lang_doc.get("cards") or {}).get(str(card_id)) or {}).get("variants") or {}).get(variant_id) or {}
+        if op.get("op") == "add" or "cardmarket_url" in (op.get("data") or {}):  # the overlay holds this value
+            await self._record_overlay(
+                language, lambda doc: doc["cards"][str(card_id)]["variants"][variant_id]["data"].update(cardmarket_url=url),
+                summary=f"Cardmarket link of {variant.set_code} ({card.name})")
         await self.save_card_database(cards, language)
         return True
 
@@ -1322,8 +1426,9 @@ class YugiohService:
     async def forget_card_edits(self, card_id: int, part: str = "fields", language: str = "en",
                                 variant_id: Optional[str] = None) -> bool:
         """Drop the overlay's ``fields`` (text edits), ``variants`` or ``all`` for a card,
-        or with ``variant_id`` only that variant's add, edit or deletion. The current
-        database keeps its values until the next refresh restores upstream.
+        or with ``variant_id`` only that variant's add, edit or deletion. The card shows its
+        base values at once; a value an older version wrote into the base file (#643) goes with
+        the next refresh.
         Custom cards are refused (``ValueError``): their record *is* the overlay entry,
         and dropping it would leave them out of backups; edit or delete them instead."""
         if part not in ("fields", "variants", "all"):
@@ -1350,6 +1455,8 @@ class YugiohService:
 
         what = f"variant {variant_id}" if variant_id else part
         await self._record_overlay(language, mutate, summary=f"Forgot local {what} edits of card {card_id}")
+        if found and os.path.exists(self._get_db_file(language)):
+            await self.save_card_database(await self._reload_view(language), language)  # records the change
         return bool(found)
 
     @audited("Resolve possible deletions")
@@ -1462,7 +1569,7 @@ class YugiohService:
         if unknown:
             raise ValueError(f"Fields cannot be edited: {', '.join(unknown)}")
         cards = await self.load_card_database(language)
-        card = next((c for c in cards if c.id == card_id), None)
+        card = catalog_duplicates.single_card(cards, card_id)
         if card is None:
             raise KeyError(card_id)
         current = card.model_dump(mode="json", by_alias=True)
@@ -1483,6 +1590,346 @@ class YugiohService:
         await self.save_card_database(cards, language)
         logger.info(f"Edited card {card_id}: {sorted(changed)}")
         return card
+
+    @audited("Reviewed catalog update")
+    @_catalog_mutation
+    async def apply_reviewed_update(self, fields: Dict[int, Dict[str, Any]], new_cards: List[ApiCard],
+                                    new_printings: List[Tuple[int, ApiCardSet]], language: str = "en",
+                                    expected: Optional[Dict[int, Dict[str, Any]]] = None) -> Dict[str, Any]:
+        """Apply selected items of a reviewed catalog update (#632) in one go: one overlay change and one
+        save. Each item is checked against the catalog *now* (under the write lock): a field whose value is
+        no longer ``expected`` or that has a local edit, a printing or card that is already there, is
+        skipped as "changed since check". Returns counts, skipped items and an ``undo`` record for
+        :meth:`undo_reviewed_update`."""
+        cards = await self.load_card_database(language)
+        by_id = {c.id: c for c in cards}
+        # #641: a passcode listed twice is never changed here (it would reach only one copy).
+        dup = set(catalog_duplicates.duplicate_ids(cards))
+        skipped_dup = [{"card_id": cid, "reason": "duplicate passcode: merge the duplicates first"}
+                       for cid in sorted(dup & (set(fields) | {c for c, _ in new_printings} | {c.id for c in new_cards}))]
+        fields = {k: v for k, v in fields.items() if k not in dup}
+        new_printings = [(c, v) for c, v in new_printings if c not in dup]
+        new_cards = [c for c in new_cards if c.id not in dup]
+        lang_now = await self._run_off_loop(self.overlay.language, language)
+        local_fields = {int(cid): set((entry.get("fields") or {}))
+                        for cid, entry in (lang_now.get("cards") or {}).items()}
+        expected = expected or {}
+        changed_fields: Dict[int, Dict[str, Any]] = {}
+        skipped: List[Dict[str, Any]] = list(skipped_dup)
+        before_cards: Dict[int, Dict[str, Any]] = {}
+
+        def remember(card: ApiCard) -> None:
+            before_cards.setdefault(card.id, card.model_dump(mode="json", by_alias=True, exclude_unset=True))
+
+        for card_id, values in fields.items():
+            card = by_id.get(card_id)
+            unknown = set(values) - set(catalog_overlay.EDITABLE_CARD_FIELDS)
+            if card is None or unknown:
+                skipped.append({"card_id": card_id, "reason": "unknown card" if card is None else "not editable"})
+                continue
+            current = card.model_dump(mode="json", by_alias=True)
+            stale = sorted(k for k in values if k in local_fields.get(card_id, set())
+                           or (k in expected.get(card_id, {})
+                               and (current.get(k) if current.get(k) != "" else None)
+                               != (expected[card_id][k] if expected[card_id][k] != "" else None)))
+            for key in stale:
+                skipped.append({"card_id": card_id, "field": key, "reason": "changed since check"})
+            values = {k: v for k, v in values.items() if k not in stale}
+            if not values:
+                continue
+            try:
+                validated = ApiCard(**{**current, **values})
+            except Exception as exc:
+                skipped.append({"card_id": card_id, "reason": f"invalid: {str(exc)[:120]}"})
+                continue
+            new_values = validated.model_dump(mode="json", by_alias=True)
+            delta = {k: new_values.get(k) for k in values if current.get(k) != new_values.get(k)}
+            if delta:
+                remember(card)
+                changed_fields[card_id] = delta
+                for key in delta:
+                    attr = "def_" if key == "def" else key
+                    setattr(card, attr, getattr(validated, attr))
+        added_cards = []
+        for card in new_cards:
+            if card.id in by_id:
+                skipped.append({"card_id": card.id, "reason": "changed since check: card already there"})
+                continue
+            cards.append(card)
+            by_id[card.id] = card
+            added_cards.append(card)
+        added_printings = []
+        for card_id, variant in new_printings:
+            card = by_id.get(card_id)
+            if card is None:
+                skipped.append({"card_id": card_id, "reason": "unknown card"})
+                continue
+            if any(s.set_code == variant.set_code and (s.set_rarity or "").lower() == (variant.set_rarity or "").lower()
+                   and s.image_id == variant.image_id for s in card.card_sets):
+                skipped.append({"card_id": card_id, "set_code": variant.set_code,
+                                "reason": "changed since check: printing already there"})
+                continue
+            remember(card)
+            card.card_sets.append(variant)
+            added_printings.append((card_id, variant))
+        if not (changed_fields or added_cards or added_printings):
+            return {"fields": 0, "cards": 0, "printings": 0, "skipped": skipped, "undo": None}
+
+        touched = sorted(set(changed_fields) | {c.id for c in added_cards} | {cid for cid, _ in added_printings})
+        overlay_before: Dict[str, Any] = {}
+
+        def record(doc: Dict[str, Any]) -> None:
+            for cid in touched:
+                entry = (doc.get("cards") or {}).get(str(cid))
+                overlay_before[str(cid)] = copy.deepcopy(entry)
+            for card_id, delta in changed_fields.items():
+                catalog_overlay.record_card_fields(doc, card_id, delta)
+            for card in added_cards:
+                catalog_overlay.record_custom_card(doc, card)
+                for variant in card.card_sets:
+                    catalog_overlay.record_variant_add(doc, card.id, variant)
+            for card_id, variant in added_printings:
+                catalog_overlay.record_variant_add(doc, card_id, variant)
+
+        counts = {"fields": sum(len(v) for v in changed_fields.values()), "cards": len(added_cards),
+                  "printings": len(added_printings)}
+        summary = (f"Reviewed catalog update ({language}): {counts['fields']} field(s), "
+                   f"{counts['cards']} card(s), {counts['printings']} printing(s)")
+        lang_after = await self._run_off_loop(lambda: self.overlay.update(language, record, summary=summary))
+        await self.save_card_database(cards, language)
+        logger.info(summary)
+        undo = {"id": str(uuid.uuid4()), "language": language, "summary": summary, **counts,
+                "cards_before": {str(k): v for k, v in before_cards.items()},
+                "added_cards": [c.id for c in added_cards],
+                "overlay_before": overlay_before,
+                "overlay_after": {str(cid): copy.deepcopy((lang_after.get("cards") or {}).get(str(cid)))
+                                  for cid in touched}}
+        return {**counts, "skipped": skipped, "undo": undo}
+
+    @audited("Undo reviewed catalog update")
+    @_catalog_mutation
+    async def undo_reviewed_update(self, undo: Dict[str, Any], language: str = "en") -> Dict[str, Any]:
+        """Revert one :meth:`apply_reviewed_update`: overlay entries and card values back to what they were,
+        added cards and printings removed. A card changed again since the apply is left alone and reported."""
+        cards = await self.load_card_database(language)
+        lang_now = await self._run_off_loop(self.overlay.language, language)
+        now_entries = lang_now.get("cards") or {}
+        reverted, kept = [], []
+        dup = {str(c) for c in catalog_duplicates.duplicate_ids(cards)}
+        for cid, after in (undo.get("overlay_after") or {}).items():
+            # #641: never restore a passcode that is listed twice (the restore would hit both copies).
+            (reverted if now_entries.get(cid) == after and cid not in dup else kept).append(cid)
+        if not reverted:
+            return {"reverted": 0, "kept": kept}
+        before = undo.get("overlay_before") or {}
+
+        def record(doc: Dict[str, Any]) -> None:
+            entries = doc.setdefault("cards", {})
+            for cid in reverted:
+                if before.get(cid) is None:
+                    entries.pop(cid, None)
+                else:
+                    entries[cid] = copy.deepcopy(before[cid])
+
+        added = {int(c) for c in undo.get("added_cards") or []}
+        restore = {int(k): v for k, v in (undo.get("cards_before") or {}).items()}
+        wanted = {int(c) for c in reverted}
+        kept_cards = []
+        for card in cards:
+            if card.id in wanted and card.id in added:
+                continue
+            if card.id in wanted and card.id in restore:
+                card = ApiCard(**restore[card.id])
+            kept_cards.append(card)
+        cards[:] = kept_cards
+        await self._run_off_loop(lambda: self.overlay.update(
+            language, record, summary=f"Undo: {undo.get('summary') or 'reviewed catalog update'}"))
+        await self.save_card_database(cards, language)
+        return {"reverted": len(reverted), "kept": kept}
+
+    def _duplicate_merges_path(self) -> str:
+        return os.path.join(DB_DIR, "duplicate_merges.json")
+
+    async def duplicate_report(self, language: str = "en") -> Dict[str, Any]:
+        """#641 dry run: duplicated passcodes, their copies (as in the file, before local edits), differences,
+        printings and the merged card; ``shown_name`` / ``local_edit_shown`` where a local edit wins."""
+        await self.load_card_database(language)
+        raw = await self._read_db_file_async(language)
+        copies = [ApiCard(**raw[i]) for i in self._raw_duplicate_positions(raw, None)]
+        lang_doc = await self._run_off_loop(self.overlay.language, language)
+        referenced = await self._run_off_loop(self._referenced_variant_ids)
+        return await self._run_off_loop(
+            catalog_duplicates.duplicate_report, copies, catalog_duplicates.load_yugipedia_cards(), lang_doc,
+            language, referenced)
+
+    @staticmethod
+    def _raw_duplicate_positions(raw: Any, ids: Optional[List[int]]) -> List[int]:
+        """Positions in the database file of every copy of a duplicated passcode (optionally only ``ids``)."""
+        if not isinstance(raw, list):
+            return []
+        counts: Dict[Any, int] = {}
+        for entry in raw:
+            if isinstance(entry, dict):
+                counts[entry.get("id")] = counts.get(entry.get("id"), 0) + 1
+        wanted = None if ids is None else set(ids)
+        return [i for i, entry in enumerate(raw) if isinstance(entry, dict) and counts.get(entry.get("id"), 0) > 1
+                and (wanted is None or entry.get("id") in wanted)]
+
+    def _referenced_variant_ids(self) -> set:
+        """Variant ids the collections use (a merge never drops one of them)."""
+        ids = set()
+        try:
+            for filename in persistence.list_collections():
+                collection = persistence.load_collection(filename)
+                for card in collection.cards:
+                    ids.update(v.variant_id for v in card.variants if v.variant_id)
+        except Exception as exc:  # a damaged collection must not block the report; it is logged
+            logger.warning(f"Could not read collections for the duplicate merge: {exc}")
+        return ids
+
+    @audited("Merge duplicate passcodes")
+    @_catalog_mutation
+    async def merge_duplicate_passcodes(self, language: str = "en", ids: Optional[List[int]] = None) -> Dict[str, Any]:
+        """#641: one card per passcode (see ``catalog_duplicates``). Works on the database file as stored
+        (before local edits), so the undo record holds the base values; printings and artworks of every
+        copy are kept, local edits in the overlay still apply on top. Overlay printing edits of a dropped
+        printing move to the kept one with the same set code, rarity and artwork (or are reported as
+        removed). Undo with :meth:`undo_duplicate_merge`."""
+        await self.load_card_database(language)
+        raw = await self._read_db_file_async(language)
+        positions_all = self._raw_duplicate_positions(raw, ids)
+        if not positions_all:
+            return {"merged": 0, "merge_id": None}
+        by_id: Dict[int, List[int]] = {}
+        for i in positions_all:
+            by_id.setdefault(raw[i]["id"], []).append(i)
+        yp_cards = catalog_duplicates.load_yugipedia_cards()
+        referenced = await self._run_off_loop(self._referenced_variant_ids)
+        record = {"id": str(uuid.uuid4()), "language": language, "cards": []}
+        for card_id in sorted(by_id):
+            positions = by_id[card_id]
+            copies = [raw[i] for i in positions]
+            merged, decisions = catalog_duplicates.merge_copies(
+                [ApiCard(**c) for c in copies], yp_cards.get(card_id), language, referenced)
+            dropped = decisions.pop("printings_dropped", {})
+            merged_raw = merged.model_dump(mode="json", by_alias=True, exclude_unset=True)
+            record["cards"].append({"card_id": card_id, "positions": positions, "copies": copies,
+                                    "merged": merged_raw, "decisions": decisions,
+                                    "printings_dropped": dropped})
+        drop = {i for entry in record["cards"] for i in entry["positions"][1:]}
+        first = {entry["positions"][0]: entry["merged"] for entry in record["cards"]}
+        new_raw = [first.get(i, c) for i, c in enumerate(raw) if i not in drop]
+        await self._run_off_loop(self._repoint_overlay_variants, language, record)
+        entries = (await self._run_off_loop(self.overlay.language, language)).get("cards") or {}
+        for entry in record["cards"]:
+            entry["local_edits"] = copy.deepcopy(entries.get(str(entry["card_id"])))
+        await self._run_off_loop(self._save_db_file, new_raw, language)
+        self._cards_cache.pop(language, None)
+        await self.load_card_database(language)  # local edits apply on top, as on every start
+        records = await self._run_off_loop(self._read_json_list, self._duplicate_merges_path())
+        records.append(record)
+        await self._run_off_loop(self._save_json_file, self._duplicate_merges_path(), records[-20:])
+        dups = [e["card_id"] for e in record["cards"]]
+        audit.record("catalog", f"card_db/{language}", "merge_duplicates", before=None, after=None,
+                     summary=f"Merged {len(dups)} duplicate passcode(s) in the {language} card database",
+                     metadata={"merge_id": record["id"], "card_ids": dups})
+        return {"merged": len(dups), "merge_id": record["id"],
+                "printings": {str(e["card_id"]): len(e["merged"].get("card_sets") or []) for e in record["cards"]},
+                "overlay_printing_edits": {str(e["card_id"]): e["overlay_moves"]
+                                           for e in record["cards"] if e["overlay_moves"]}}
+
+    def _repoint_overlay_variants(self, language: str, record: Dict[str, Any]) -> None:
+        """Move overlay printing edits of dropped variant ids to the kept variant id. An edit moves when the
+        kept printing has none; anything else (an add of a printing the merged card already has, a delete,
+        or a second edit) is removed and reported. Each card's overlay entry is kept before/after for undo."""
+        def mutate(lang_doc: Dict[str, Any]) -> None:
+            cards = lang_doc.setdefault("cards", {})
+            for entry in record["cards"]:
+                key = str(entry["card_id"])
+                entry["overlay_before"] = copy.deepcopy(cards.get(key))
+                entry["overlay_moves"] = []
+                variants = (cards.get(key) or {}).get("variants") or {}
+                for old_vid, kept_vid in entry["printings_dropped"].items():
+                    op = variants.pop(old_vid, None)
+                    if op is None:
+                        continue
+                    if op.get("op") == "edit" and kept_vid not in variants:
+                        variants[kept_vid] = op
+                        action = "moved"
+                    else:
+                        action = "removed"
+                    entry["overlay_moves"].append({"variant_id": old_vid, "kept_variant_id": kept_vid,
+                                                   "op": op.get("op"), "action": action})
+        if not any(e["printings_dropped"] for e in record["cards"]):
+            for entry in record["cards"]:
+                entry["overlay_before"], entry["overlay_moves"] = None, []
+                entry["overlay_after"] = None
+            return
+        lang_doc = self.overlay.update(language, mutate, summary="Merge duplicate passcodes: printing edits")
+        for entry in record["cards"]:
+            entry["overlay_after"] = copy.deepcopy(((lang_doc or {}).get("cards") or {}).get(str(entry["card_id"])))
+            if not entry["overlay_moves"]:
+                entry["overlay_before"] = entry["overlay_after"] = None  # untouched: nothing to undo
+
+    def _restore_overlay_entries(self, language: str, entries: List[Dict[str, Any]]) -> None:
+        def mutate(lang_doc: Dict[str, Any]) -> None:
+            cards = lang_doc.setdefault("cards", {})
+            for entry in entries:
+                key = str(entry["card_id"])
+                if entry.get("overlay_before") is None:
+                    cards.pop(key, None)
+                else:
+                    cards[key] = copy.deepcopy(entry["overlay_before"])
+        self.overlay.update(language, mutate, summary="Undo duplicate passcode merge: printing edits")
+
+    @staticmethod
+    def _read_json_list(path: str) -> List[Any]:
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                data = json.load(handle)
+            return data if isinstance(data, list) else []
+        except (OSError, ValueError):
+            return []
+
+    @audited("Undo duplicate passcode merge")
+    @_catalog_mutation
+    async def undo_duplicate_merge(self, merge_id: Optional[str] = None, language: str = "en") -> Dict[str, Any]:
+        """Put the copies back where they were. A merged card changed since the merge is left alone (``kept``)."""
+        records = await self._run_off_loop(self._read_json_list, self._duplicate_merges_path())
+        open_records = [r for r in records if not r.get("undone") and r.get("language") == language]
+        record = next((r for r in open_records if r["id"] == merge_id), None) if merge_id else (
+            open_records[-1] if open_records else None)
+        if record is None:
+            raise LookupError("No duplicate merge to undo")
+        await self.load_card_database(language)
+        raw = await self._read_db_file_async(language)
+        overlay_cards = (await self._run_off_loop(self.overlay.language, language) or {}).get("cards") or {}
+        restored, kept, overlay_restore = [], [], []
+        inserts: List[Tuple[int, Dict[str, Any]]] = []
+        for entry in record["cards"]:
+            index = next((i for i, c in enumerate(raw) if isinstance(c, dict) and c.get("id") == entry["card_id"]),
+                         None)
+            moved = bool(entry.get("overlay_moves"))
+            edited = "local_edits" in entry and overlay_cards.get(str(entry["card_id"])) != entry["local_edits"]
+            if index is None or edited or raw[index] != entry["merged"] or (
+                    moved and overlay_cards.get(str(entry["card_id"])) != entry.get("overlay_after")):
+                kept.append(entry["card_id"])
+                continue
+            raw[index] = entry["copies"][0]
+            inserts.extend(zip(entry["positions"][1:], entry["copies"][1:]))
+            if moved:
+                overlay_restore.append(entry)
+            restored.append(entry["card_id"])
+        for pos, card in sorted(inserts, key=lambda x: x[0]):
+            raw.insert(pos, card)
+        if overlay_restore:
+            await self._run_off_loop(self._restore_overlay_entries, language, overlay_restore)
+        await self._run_off_loop(self._save_db_file, raw, language)
+        self._cards_cache.pop(language, None)
+        await self.load_card_database(language)
+        record["undone"] = catalog_overlay.utc_now()
+        await self._run_off_loop(self._save_json_file, self._duplicate_merges_path(), records)
+        return {"restored": len(restored), "kept": kept, "merge_id": record["id"]}
 
     @audited("Add custom card")
     @_catalog_mutation
@@ -1522,7 +1969,7 @@ class YugiohService:
     async def delete_card(self, card_id: int, language: str = "en") -> bool:
         """Remove a card and all its printings; it stays removed after refreshes."""
         cards = await self.load_card_database(language)
-        card = next((c for c in cards if c.id == card_id), None)
+        card = catalog_duplicates.single_card(cards, card_id)
         if card is None:
             return False
 
@@ -1572,18 +2019,37 @@ class YugiohService:
              logger.info(f"Loading database from disk: {db_file}")
              # Read asynchronously and parse off the event loop
              data = await self._read_db_file_async(language)
-             parsed_cards = await self._run_off_loop(parse_cards_data, data)
+             parsed_cards = await self._run_off_loop(parse_cards_data, _drained(data))
+             dups = catalog_duplicates.duplicate_ids(parsed_cards)
+             self.duplicate_passcodes[language] = dups
+             if dups:
+                 logger.warning(f"Card database ({language}) lists {len(dups)} passcode(s) more than once: "
+                                f"{dups[:10]}. Edits and updates of these cards are refused until they are "
+                                "merged (POST /api/v1/db/duplicates/merge).")
              # Local edits win over the file (e.g. a database restored from an old copy).
              stats = await self._run_off_loop(self._apply_overlay_sync, language, parsed_cards)
              if stats and any(stats.values()):
                  logger.info(f"Applied catalog overlay on load: {stats}")
 
-             self._cards_cache[language] = parsed_cards
-             self._rebuild_card_lookups(language, parsed_cards)
-             self._rebuild_card_metadata(language, parsed_cards)
+             self._publish_view(language, parsed_cards)
              logger.info(f"Loaded {len(parsed_cards)} cards.")
 
         return self._cards_cache.get(language, [])
+
+    def may_hold_printing(self, language: str, variant_id: str) -> bool:
+        """Whether loading a language could find this printing. Looks at the files only: a loaded catalog stays in
+        memory, so a question about something unknown must not load one."""
+        if language in self._cards_cache:
+            return True
+        quoted = json.dumps(variant_id)
+        if quoted in json.dumps(self._strict_overlay()["languages"].get(language)):
+            return True
+        try:
+            with open(self._get_db_file(language), "rb") as handle, mmap(handle.fileno(), 0, access=ACCESS_READ) as text:
+                # Old files hold printings without an id; those get theirs when loading.
+                return text.find(quoted.encode()) >= 0 or text.find(b'"variant_id":null') >= 0 or text.find(b'"variant_id"') < 0
+        except (OSError, ValueError):  # no file, or an empty one
+            return False
 
     async def _read_db_file_async(self, language: str = "en") -> Any:
         db_file = self._get_db_file(language)
@@ -1621,23 +2087,21 @@ class YugiohService:
                 logger.error(f"Failed to audit set list save: {exc}")
 
     def _save_json_file(self, filepath: str, data: Any):
-        """Atomically saves a JSON file using orjson if available, otherwise json. Blocks."""
+        """Atomically saves a document as JSON; an iterator gives the text in parts. Blocks."""
         abs_path = os.path.abspath(filepath)
         directory = os.path.dirname(abs_path)
         os.makedirs(directory, exist_ok=True)
         fd, tmp_path = tempfile.mkstemp(prefix='.openyugi-json-', suffix='.tmp', dir=directory)
         try:
-            if HAS_ORJSON:
-                with os.fdopen(fd, 'wb') as f:
+            with os.fdopen(fd, 'wb') as f:
+                if isinstance(data, Iterator):
+                    f.writelines(data)
+                elif HAS_ORJSON:
                     f.write(orjson.dumps(data))
-                    f.flush()
-                    os.fsync(f.fileno())
-            else:
-                with os.fdopen(fd, 'w', encoding='utf-8') as f:
-                    # Use standard separators to match orjson compactness
-                    json.dump(data, f, separators=(',', ':'))
-                    f.flush()
-                    os.fsync(f.fileno())
+                else:
+                    f.write(json.dumps(data, separators=(',', ':')).encode('utf-8'))  # as compact as orjson
+                f.flush()
+                os.fsync(f.fileno())
             os.replace(tmp_path, abs_path)
         except Exception:
             if os.path.exists(tmp_path):
@@ -1813,58 +2277,87 @@ class YugiohService:
                          force_refresh = True # Force fetch to update
                      else:
                         self._sets_cache = data
+                        await self._run_off_loop(self._load_set_registry)
                         return
              except Exception as e:
                  logger.error(f"Error reading sets file: {e}")
 
         logger.info("Fetching global card sets from API...")
-        response = await self._run_off_loop(requests.get, SETS_API_URL)
+        response = await self._run_off_loop(fetch, SETS_API_URL)
 
         if response.status_code == 200:
-            sets_data = response.json()
-            # Map set_code_prefix -> {name, code, image, date, count}
-            # We track num_of_cards to prioritize larger sets when prefixes collide (e.g. SDY)
-            temp_cache = {}
-
-            for s in sets_data:
-                code = s.get("set_code")
-                name = s.get("set_name")
-                count = s.get("num_of_cards", 0)
-                image = s.get("set_image")
-                date = s.get("tcg_date")
-
-                if code and name:
-                    # Logic to handle prefixes. Note that set_code might be full code (unlikely in this API) or prefix.
-                    # This API usually returns prefixes like "SDY", "LOB", "MP19".
-                    # However, local cards might reference "MP19-EN001".
-                    # We store by the prefix provided by the API.
-
-                    entry = {
-                        "name": name,
-                        "code": code,
-                        "image": image,
-                        "date": date,
-                        "count": count
-                    }
-
-                    if code not in temp_cache:
-                        temp_cache[code] = entry
-                    else:
-                        # Overwrite if current set has more cards
-                        if count > temp_cache[code]["count"]:
-                            temp_cache[code] = entry
-
-            # Finalize cache
-            self._sets_cache = temp_cache
-
-            # Save to disk
-            try:
-                if not os.path.exists(DB_DIR): os.makedirs(DB_DIR)
-                await self._run_off_loop(self._save_sets_file, dict(self._sets_cache))
-            except Exception as e:
-                logger.error(f"Error saving sets file: {e}")
+            await self.store_set_list(response.json())
         else:
             logger.error(f"Failed to fetch sets: {response.status_code}")
+
+    # Sets have a real id (``catalog_sets``): the registry keeps every set the sources list, with the
+    # source's prefix; ``_all_sets`` and the prefix index ``_sets_cache`` / ``sets.json`` are built from it
+    # with the local prefix renames applied.
+
+    async def store_set_list(self, rows: List[Dict[str, Any]]) -> int:
+        """Merge a downloaded set list (YGOPRODeck ``cardsets``) into the registry and save it."""
+        incoming = [{"name": s.get("set_name"), "code": s.get("set_code"), "image": s.get("set_image"),
+                     "date": s.get("tcg_date"), "count": s.get("num_of_cards", 0)}
+                    for s in rows if s.get("set_code") and s.get("set_name")]
+        if not incoming:
+            raise ValueError("The downloaded set list is empty")
+
+        def merge() -> None:
+            if not self._set_registry:
+                self._load_set_registry()
+            self._set_registry = catalog_sets.merge(self._set_registry, incoming)
+            self._rebuild_set_views()
+            self._save_set_registry()
+
+        try:
+            await self._run_off_loop(merge)
+        except OSError as e:
+            logger.error(f"Error saving sets file: {e}")
+        return len(incoming)
+
+    def _load_set_registry(self) -> None:
+        """Read the registry, or start one from ``sets.json``; then rebuild the list and index."""
+        path = set_registry_path()
+        doc = None
+        try:
+            if os.path.exists(path):
+                doc = self._read_json_file(path)
+        except (OSError, ValueError) as exc:
+            logger.error(f"Set registry unreadable, starting from sets.json: {exc}")
+        sets = doc.get("sets") if isinstance(doc, dict) else None
+        index = self._sets_cache
+        if not index and os.path.exists(SETS_FILE):
+            index = self._read_json_file(SETS_FILE)
+        if isinstance(sets, dict) and sets:
+            self._set_registry = sets
+        elif isinstance(index, dict) and all(isinstance(v, dict) for v in index.values()):
+            self._set_registry = catalog_sets.from_prefix_index(index)
+        if self._set_registry:
+            self._rebuild_set_views()
+
+    def _rebuild_set_views(self) -> None:
+        doc, _ = self.overlay.load_with_fallback()
+        rules = {lang: d.get("set_rules") or [] for lang, d in doc["languages"].items()}
+        self._all_sets, index = catalog_sets.view(self._set_registry, rules, self.database_languages())
+        self._sets_cache = {code: dict(entry) for code, entry in index.items()}
+
+    def _save_set_registry(self) -> None:
+        self._save_json_file(set_registry_path(), {"schema_version": catalog_sets.SCHEMA_VERSION,
+                                                   "sets": self._set_registry})
+        self._save_sets_file(catalog_sets.index_document(self._sets_cache))
+
+    def _refresh_set_views(self) -> None:
+        """After a prefix rename: the list and ``sets.json`` follow (#589)."""
+        if not self._set_registry:
+            self._load_set_registry()
+        if self._set_registry:
+            self._rebuild_set_views()
+            self._save_set_registry()
+
+    def _find_set(self, ref: str) -> Optional[Dict[str, Any]]:
+        if catalog_sets.is_set_id(ref):
+            return next((s for s in self._all_sets if s["id"] == ref), None)
+        return self._sets_cache.get(ref.split("-")[0])
 
     async def get_set_name_by_code(self, set_code: str) -> Optional[str]:
         """
@@ -1873,9 +2366,7 @@ class YugiohService:
         """
         await self.fetch_all_sets()
 
-        # Extract prefix
-        prefix = set_code.split('-')[0]
-        entry = self._sets_cache.get(prefix)
+        entry = self._find_set(set_code)
         if isinstance(entry, dict):
             return entry.get("name")
         elif isinstance(entry, str): # Fallback/Legacy
@@ -1883,28 +2374,57 @@ class YugiohService:
         return None
 
     async def get_set_info(self, set_code: str) -> Optional[Dict[str, Any]]:
-        """Retrieves full metadata for a set by code prefix."""
+        """Retrieves full metadata for a set by code prefix or set id."""
         await self.fetch_all_sets()
-        prefix = set_code.split('-')[0]
-        entry = self._sets_cache.get(prefix)
+        entry = self._find_set(set_code)
         if isinstance(entry, dict):
             return entry
         return None
 
     async def get_all_sets_info(self) -> List[Dict[str, Any]]:
-        """Returns list of all set metadatas."""
+        """Every set, also those that share a prefix (``primary``: the one the prefix alone stands for)."""
         await self.fetch_all_sets()
+        if self._all_sets:
+            return [dict(entry) for entry in self._all_sets]
         return list(self._sets_cache.values())
+
+    def set_matcher(self) -> catalog_sets.SetMatcher:
+        """Tells the sets of a shared prefix apart (``set_id(code, set name)``)."""
+        return catalog_sets.SetMatcher(self._all_sets or [
+            {**entry, "code": code} for code, entry in self._sets_cache.items() if isinstance(entry, dict)])
+
+    async def get_set_counts_by_id(self, language: str = "en") -> Dict[str, int]:
+        """Cards per set id in the card database."""
+        await self.fetch_all_sets()
+        cards = await self.load_card_database(language)
+
+        def count() -> Dict[str, int]:
+            matcher, counts = self.set_matcher(), {}
+            for card in cards:
+                for sid in {matcher.set_id(s.set_code, s.set_name) for s in card.card_sets if s.set_code}:
+                    if sid:
+                        counts[sid] = counts.get(sid, 0) + 1
+            return counts
+
+        return await self._run_off_loop(count)
 
     async def get_set_cards(self, set_code: str, language: str = "en") -> List[ApiCard]:
         """
-        Returns a list of ApiCard objects that belong to the specified set code/prefix.
+        Returns a list of ApiCard objects that belong to the specified set code/prefix. A set id returns only
+        that set's cards; a prefix returns the cards of every set that shares it.
         Cards are sorted by highest rarity using the global RARITY_RANKING.
         """
         cards = await self.load_card_database(language)
         matching_cards = []
 
+        matcher = None
         prefix = set_code.split('-')[0].lower()
+        if catalog_sets.is_set_id(set_code):
+            await self.fetch_all_sets()
+            entry = self._find_set(set_code)
+            if entry is None:
+                return []
+            matcher, prefix = self.set_matcher(), entry["code"].lower()
 
         for card in cards:
             if not card.card_sets:
@@ -1916,7 +2436,7 @@ class YugiohService:
 
             for cs in card.card_sets:
                 cs_prefix = cs.set_code.split('-')[0].lower()
-                if cs_prefix == prefix:
+                if cs_prefix == prefix and (matcher is None or matcher.set_id(cs.set_code, cs.set_name) == set_code):
                     belongs = True
                     # Determine rarity priority
                     r = cs.set_rarity
@@ -1957,7 +2477,7 @@ class YugiohService:
                 progress_callback(1.0)
             return
 
-        sets = list(self._sets_cache.values())
+        sets = await self.get_all_sets_info()
         total = len(sets)
 
         logger.info(f"Downloading images for {total} sets...")
@@ -1968,7 +2488,7 @@ class YugiohService:
         async def _download_task(set_info):
             nonlocal completed
             async with semaphore:
-                code = set_info.get("code")
+                code = catalog_sets.image_key(set_info)
                 image_url = set_info.get("image")
                 if code and image_url:
                     await self.download_set_image(code, image_url)
@@ -1994,7 +2514,7 @@ class YugiohService:
         # Ensure we have the list of sets
         await self.fetch_all_sets()
 
-        sets = list(self._sets_cache.values())
+        sets = await self.get_all_sets_info()
         total = len(sets)
 
         # Concurrency limit
@@ -2006,7 +2526,7 @@ class YugiohService:
             async with semaphore:
                 try:
                     set_name = set_info.get("name")
-                    set_code = set_info.get("code")
+                    set_code = catalog_sets.image_key(set_info)
 
                     if set_name and set_code:
                         url = await yugipedia_service.get_set_image_url(set_name)
@@ -2101,6 +2621,7 @@ class YugiohService:
                     updated_count += 1
 
         await self.save_card_database(cards, language)
+        await self._run_off_loop(self._refresh_set_views)
 
         logger.info(f"Bulk updated prefix from {old_p} to {new_p}. Updated {updated_count} variants.")
         return updated_count
@@ -2446,8 +2967,18 @@ class YugiohService:
                          cache_updated = True
 
                 if cache_updated:
+                    if self._set_registry:
+                        sid = current_entry.get("id")
+                        if sid in self._set_registry:
+                            self._set_registry[sid].update(
+                                {k: current_entry.get(k) for k in ("name", "date", "image")})
+                        else:
+                            self._set_registry = catalog_sets.merge(self._set_registry, [current_entry])
                     try:
-                        await self._run_off_loop(self._save_sets_file, dict(self._sets_cache))
+                        if self._set_registry:
+                            await self._run_off_loop(self._refresh_set_views)
+                        else:
+                            await self._run_off_loop(self._save_sets_file, dict(self._sets_cache))
                     except Exception as e:
                         logger.error(f"Error saving sets file: {e}")
 

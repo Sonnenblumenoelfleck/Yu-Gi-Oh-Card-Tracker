@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
 
+from src.core import rarities
 from src.core.models import ApiCard, ApiCardSet
 from src.core.utils import (
     LANGUAGE_TO_LEGACY_REGION_MAP,
     generate_variant_id,
     normalize_card_name,
     normalize_set_code_format_safe,
+    printing_variant_id,
 )
 from src.services.importers.models import (
     AmbiguousImportItem,
@@ -16,6 +18,7 @@ from src.services.importers.models import (
     ImportRecord,
     ResolvedImportItem,
     VariantCandidate,
+    matching_rarities,
     normalize_condition,
     normalize_language,
     normalize_rarity,
@@ -47,7 +50,7 @@ def _variant_id_for(
         and effective_rarity == card_set.set_rarity
     ):
         return card_set.variant_id
-    return generate_variant_id(card.id, effective_set_code, effective_rarity, resolved_img)
+    return generate_variant_id(card.id, effective_set_code, effective_rarity, resolved_img, card_set.set_name)
 
 
 def _names_compatible(name_a: str, name_b: str) -> bool:
@@ -97,8 +100,11 @@ class VariantResolver:
     Zero NiceGUI imports; accepts any ygo_service implementing the #540 lookup API.
     """
 
-    def __init__(self, ygo_service: Any, default_language: str = "en"):
+    def __init__(self, ygo_service: Any, default_language: str = "en",
+                 doubts: Optional[Callable[[], Mapping[str, Mapping[str, Any]]]] = None):
+        """``doubts``: codes whose rarities the catalog possibly does not all know; the owner is asked about them."""
         self.ygo_service = ygo_service
+        self.doubts = doubts or dict
         self.default_language = default_language
         # Lazy set-name -> prefix index keyed by (service_id, card_count)
         self._set_name_cache_key: Optional[Tuple[int, int]] = None
@@ -227,31 +233,28 @@ class VariantResolver:
         """
         Resolve (set_prefix, card_number) when no region prefix was embedded in the input.
         Checks 2-letter, 1-letter legacy, and 0-letter neutral formats cleanly without cross-era collisions.
+        Within one format the code of the language counts, the English one only if the catalog does not have it.
         """
         pref = prefix.strip().upper()
         num = number.strip().upper()
         lang = normalize_language(language)
 
-        candidate_codes: List[str] = []
-        # 2-letter region (e.g. LOB-DE001, LOB-EN001)
-        candidate_codes.append(f"{pref}-{lang}{num}")
-        if lang != "EN":
-            candidate_codes.append(f"{pref}-EN{num}")
-        # 1-letter legacy region (e.g. LOB-G001, LOB-E001)
-        legacy = LANGUAGE_TO_LEGACY_REGION_MAP.get(lang)
-        if legacy:
-            candidate_codes.append(f"{pref}-{legacy}{num}")
-        if legacy != "E":
-            candidate_codes.append(f"{pref}-E{num}")
-        # 0-letter neutral (e.g. LOB-001)
-        candidate_codes.append(f"{pref}-{num}")
+        legacy = LANGUAGE_TO_LEGACY_REGION_MAP.get(lang) or "E"
+        formats = [
+            [f"{pref}-{lang}{num}", f"{pref}-EN{num}"],  # 2-letter region (e.g. LOB-DE001, LOB-EN001)
+            [f"{pref}-{legacy}{num}", f"{pref}-E{num}"],  # 1-letter legacy region (e.g. LOB-G001, LOB-E001)
+            [f"{pref}-{num}"],  # 0-letter neutral (e.g. LOB-001)
+        ]
 
         # Collect matches per format class (exact first, then format-safe)
         all_hits: List[Tuple[ApiCard, ApiCardSet]] = []
-        for code in candidate_codes:
-            hits = self._lookup_set_code_candidates(code, name_hint=name_hint)
-            if hits:
-                all_hits.extend(hits)
+        for codes in formats:
+            known = [code for code in codes if self._lookup_by_exact_set_code(code)]
+            for code in known or codes:
+                hits = self._lookup_set_code_candidates(code, name_hint=name_hint)
+                if hits:
+                    all_hits.extend(hits)
+                    break
         return _dedupe_variant_pairs(all_hits)
 
     def _filter_by_rarity(
@@ -261,26 +264,8 @@ class VariantResolver:
     ) -> List[Tuple[ApiCard, ApiCardSet]]:
         if not rarity:
             return candidates
-        norm_target = normalize_rarity(rarity).lower()
-        raw_target = rarity.strip().lower()
-
-        exact = [
-            (c, s)
-            for c, s in candidates
-            if s.set_rarity.strip().lower() == norm_target or s.set_rarity.strip().lower() == raw_target
-        ]
-        if exact:
-            return exact
-
-        partial = [
-            (c, s)
-            for c, s in candidates
-            if norm_target in s.set_rarity.strip().lower() or s.set_rarity.strip().lower() in norm_target
-        ]
-        if partial:
-            return partial
-
-        return []
+        meant = matching_rarities(rarity, [s.set_rarity for _, s in candidates])
+        return [(c, s) for c, s in candidates if s.set_rarity in meant]
 
     def _filter_by_image_id(
         self,
@@ -329,6 +314,36 @@ class VariantResolver:
             score=score,
         )
 
+    def possible_printings(self, card: ApiCard, code: Optional[str] = None, said: Optional[str] = None) -> List[VariantCandidate]:
+        """Printings of a card that the catalog possibly lacks: rarities other sources name for a code in doubt, and
+        for a code without any known rarity the one the document says. Choices for the owner, never an answer."""
+        found, doubts, code = [], self.doubts(), (code or "").strip().upper()
+        for doubted, doubt in ([(code, doubts[code])] if code in doubts else [] if code else doubts.items()):
+            if doubt.get("card_id") != card.id:
+                continue
+            known = [s for s in card.card_sets if s.set_code.strip().upper() == doubted]
+            stated = normalize_rarity(said)
+            missing = list(doubt.get("missing") or [])
+            if code and doubt.get("kind") == "no_rarity" and rarities.find(stated) and stated not in missing:
+                missing.append(stated)
+            for rarity in missing:
+                like = known[0] if known else ApiCardSet(set_name="", set_code=doubted, set_rarity=rarity)
+                candidate = self._to_candidate(card, like)
+                candidate.set_code, candidate.rarity, candidate.in_catalog = doubted, rarity, False
+                candidate.variant_id = _variant_id_for(card, like, candidate.image_id, doubted, rarity)
+                found.append(candidate)
+        return found
+
+    def _choices(self, record: ImportRecord, candidates: List[Tuple[ApiCard, ApiCardSet]]) -> List[VariantCandidate]:
+        """The candidates and what their codes possibly have besides; the stated rarity first."""
+        cards = {c.id: c for c, _ in candidates}
+        choices = [self._to_candidate(c, s) for c, s in candidates if not rarities.is_junk(s.set_rarity)]
+        known = {c.variant_id for c in choices}
+        for card_id, code in dict.fromkeys((c.id, s.set_code.strip().upper()) for c, s in candidates):
+            choices += [p for p in self.possible_printings(cards[card_id], code, record.rarity) if p.variant_id not in known]
+        meant = matching_rarities(record.rarity, [c.rarity for c in choices]) if record.rarity else []
+        return sorted(choices, key=lambda c: c.rarity not in meant) if meant else choices
+
     def _build_resolved(
         self,
         record: ImportRecord,
@@ -346,7 +361,7 @@ class VariantResolver:
             )
         else:
             img_id = record.image_id if record.image_id is not None else card.get_best_image_id()
-            var_id = record.variant_id or generate_variant_id(card.id, set_code, rarity, img_id)
+            var_id = record.variant_id or printing_variant_id(card, set_code, rarity, img_id)
 
         return ResolvedImportItem(
             card_id=card.id,
@@ -361,6 +376,7 @@ class VariantResolver:
             first_edition=record.first_edition,
             storage_location=record.storage_location,
             purchase_price=record.purchase_price,
+            priced_quantity=record.priced_quantity,
             market_value=record.market_value,
             purchase_date=record.purchase_date,
             source_line=record.source_line,
@@ -501,6 +517,17 @@ class VariantResolver:
                 raw_data=record.raw_data,
             )
 
+        every = candidates
+        candidates = [(c, s) for c, s in candidates if not rarities.is_junk(s.set_rarity)]
+        if not candidates and not (record.allow_unlisted_variant and base_card is not None and record.set_code and record.rarity):
+            code = every[0][1].set_code
+            choices = self._choices(record, every)
+            if choices:
+                return AmbiguousImportItem(record=record, candidates=choices, source_line=record.source_line,
+                                           reason=f"The catalog does not know the rarity of {code} yet")
+            return FailedImportRow(reason=f"The rarity of {code} is not known yet", source_line=record.source_line,
+                                   row_index=record.row_index, raw_data=record.raw_data)
+
         # 3. Narrow candidates by rarity
         if record.rarity:
             rarity_filtered = self._filter_by_rarity(candidates, record.rarity)
@@ -517,7 +544,7 @@ class VariantResolver:
             else:
                 return AmbiguousImportItem(
                     record=record,
-                    candidates=[self._to_candidate(c, s) for c, s in candidates],
+                    candidates=self._choices(record, candidates),
                     reason=f"Rarity '{record.rarity}' did not match any candidate variant cleanly",
                     source_line=record.source_line,
                 )
@@ -532,12 +559,16 @@ class VariantResolver:
                 return self._build_resolved(record, candidates[0][0], candidates[0][1])
 
         # 5. Final decision: never silently guess when multiple distinct variants remain
+        choices = self._choices(record, candidates)
+        if not record.rarity and not record.variant_id and any(not c.in_catalog for c in choices):
+            return AmbiguousImportItem(record=record, candidates=choices, source_line=record.source_line,
+                                       reason=f"The catalog possibly does not know every rarity of {candidates[0][1].set_code}")
         if len(candidates) == 1:
             return self._build_resolved(record, candidates[0][0], candidates[0][1])
 
         return AmbiguousImportItem(
             record=record,
-            candidates=[self._to_candidate(c, s) for c, s in candidates],
+            candidates=choices,
             reason=f"Multiple matching variants ({len(candidates)}) require disambiguation (alt-art, rarity, or set format)",
             source_line=record.source_line,
         )
@@ -616,7 +647,6 @@ class VariantResolver:
 
         card_id = str(api_card.id)
         scored_variants: List[Tuple[float, ApiCardSet]] = []
-        norm_target_rarity = normalize_rarity(rarity).lower() if rarity else ""
 
         url_slug = ""
         if url and "/" in url:
@@ -624,7 +654,11 @@ class VariantResolver:
             if len(parts) >= 2:
                 url_slug = parts[-2].replace("-", " ").lower()
 
-        for v in api_card.card_sets:
+        def is_meant(v: ApiCardSet) -> bool:
+            return v.set_rarity in matching_rarities(rarity, [s.set_rarity for s in api_card.card_sets if s.set_code == v.set_code])
+
+        printings = [v for v in api_card.card_sets if not rarities.is_junk(v.set_rarity)]
+        for v in printings:
             score = 0.0
 
             if target_set_code:
@@ -647,37 +681,21 @@ class VariantResolver:
                 set_name_score = max(set_name_score, _name_similarity(url_slug, v.set_name))
             score += set_name_score * 40.0
 
-            if norm_target_rarity:
-                vr_clean = v.set_rarity.lower().strip()
-                if norm_target_rarity == vr_clean:
-                    score += 30.0
-                elif norm_target_rarity in vr_clean or vr_clean in norm_target_rarity:
-                    score += 15.0
+            if rarity and is_meant(v):
+                score += 30.0
 
             if score > 0:
                 scored_variants.append((score, v))
 
         scored_variants.sort(key=lambda x: x[0], reverse=True)
         if not scored_variants:
-            return card_id, None, list(api_card.card_sets)
+            return card_id, None, printings
 
         top_score = scored_variants[0][0]
         top_candidates = [v for s, v in scored_variants if s == top_score]
 
-        if len(top_candidates) > 1 and norm_target_rarity:
-            exact_rarity = [v for v in top_candidates if v.set_rarity.lower().strip() == norm_target_rarity]
-            if len(exact_rarity) == 1:
-                v = exact_rarity[0]
-                return card_id, _variant_id_for(api_card, v), exact_rarity
-            if not exact_rarity:
-                partial_rarity = [
-                    v
-                    for v in top_candidates
-                    if norm_target_rarity in v.set_rarity.lower() or v.set_rarity.lower() in norm_target_rarity
-                ]
-                if len(partial_rarity) == 1:
-                    v = partial_rarity[0]
-                    return card_id, _variant_id_for(api_card, v), partial_rarity
+        if rarity and not any(map(is_meant, top_candidates)):
+            return card_id, None, top_candidates  # its price belongs to a printing the catalog does not know
 
         if len(top_candidates) == 1 and top_score >= 40.0:
             v = top_candidates[0]

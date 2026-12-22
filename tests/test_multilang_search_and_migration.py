@@ -7,7 +7,7 @@ from src.core.models import Collection
 from src.services.card_text_match import card_identity_matches, card_text_matches
 from src.services.collection_editor import CollectionEditor
 from src.services.search_service import SearchService
-from src.services.sources.localized_merge import LocalizedDatabaseMerger
+from src.services.multisource.localized_merge import LocalizedDatabaseMerger
 from src.services.ygo_api import YugiohService
 from tests.multisource_fixtures import (
     TROOPER_ID,

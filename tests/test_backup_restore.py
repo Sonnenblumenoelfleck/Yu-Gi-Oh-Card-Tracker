@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -456,3 +457,140 @@ def test_bundle_carries_the_overlay_and_migration_report_but_not_the_safety_copi
     assert not (target / "db" / "overlay.last-good.json").exists()  # rebuilt from the restored overlay
     assert (target / "db" / "pre_overlay" / "migration_report_en.json").exists()
     assert (target / "db" / "overlay.json").read_bytes() == (instance / "db" / "overlay.json").read_bytes()
+
+
+def test_replace_keeps_price_days_the_bundle_does_not_have(instance, tmp_path):
+    day = lambda n: instance / "prices" / "raw" / "cardmarket" / f"2026-12-{n}.json.gz"  # noqa: E731
+    rates = instance / "prices" / "rates.json"
+    _write(str(day(20)), "old")
+    _write(str(rates), json.dumps({"usd_per_eur": {"2026-12-19": 1.1}}))
+    bundle = tmp_path / "b.zip"
+    bs.export_bundle(str(bundle), str(instance))
+    _write(str(day(20)), "changed here")
+    _write(str(day(21)), "new")
+    _write(str(rates), json.dumps({"usd_per_eur": {"2026-12-19": 9, "2026-12-21": 1.2}}))
+    _write(str(instance / "sources" / "status.json"), json.dumps({
+        "page:shop.example": {"not_before": "2026-12-23T00:00:00Z", "last_error": "refused"},
+        "cardmarket": {"documents": {"cardmarket_guide": {"etag": "x"}}}}))
+    assert "prices" not in bs.plan_restore(str(bundle), str(instance))["removed"]
+
+    report = bs.restore_bundle(str(bundle), str(instance))
+    assert report["verified"] and report["kept_price_files"] == 1
+    assert day(20).read_text() == "old" and day(21).read_text() == "new"
+    assert json.loads(rates.read_text())["usd_per_eur"] == {"2026-12-19": 1.1, "2026-12-21": 1.2}
+    assert json.loads((instance / "sources" / "status.json").read_text()) == {
+        "page:shop.example": {"not_before": "2026-12-23T00:00:00Z", "last_error": "refused"}}
+    assert os.path.exists(os.path.join(report["pre_restore_backup"], "prices", "raw", "cardmarket", "2026-12-21.json.gz"))
+
+
+def test_files_that_exist_for_a_moment_stay_out_of_bundles(instance, tmp_path):
+    _write(str(instance / "prices" / "raw" / "tcgplayer.partial.json.gz"), "x")
+    _write(str(instance / "prices" / "raw" / "cardmarket" / "2026-12-20.json.gz.part"), "x")
+    _write(str(instance / "prices" / "raw" / "cardmarket" / "2026-12-20.json.gz"), "x")
+    names = [rel for rel, _ in bs.iter_data_files(str(instance)) if rel.startswith("prices/raw/")]
+    assert names == ["prices/raw/cardmarket/2026-12-20.json.gz"]
+
+
+def _put(path, document):
+    _write(str(path), json.dumps(document))
+
+
+@pytest.mark.parametrize("mode", ["replace", "merge"])
+def test_totals_and_stated_links_recorded_since_survive_a_restore(instance, tmp_path, mode):
+    """C1-09. Neither can be calculated again; for a day that both have, the restored data counts."""
+    totals, links = instance / "prices" / "collection_totals.json", instance / "prices" / "recorded_links.json"
+    link = lambda product, day: {"cardmarket": product, "source": "manual", "recorded_at": f"2026-12-{day}T10:00:00Z"}  # noqa: E731
+    _put(totals, {"schema_version": 2, "collections": {"Main.json": {"2026-12-20": {"value": 1}}}, "closed": []})
+    _put(links, {"schema_version": 1, "links": {"a": link(1, 10), "b": link(2, 10)}})
+    bundle = tmp_path / "b.zip"
+    bs.export_bundle(str(bundle), str(instance))
+    _put(totals, {"schema_version": 2, "closed": [{"name": "Old.json", "days": {"2026-12-01": {"value": 9}}}], "collections": {
+        "Main.json": {"2026-12-20": {"value": 5}, "2026-12-21": {"value": 2}}, "Later.json": {"2026-12-21": {"value": 7}}}})
+    _put(links, {"schema_version": 1, "links": {"a": link(3, 21), "c": link(4, 21)}})
+    _write(str(instance / "sources" / "tcgplayer_products.json.gz"), "list")
+
+    report = bs.restore_bundle(str(bundle), str(instance), mode=mode)
+    assert report["verified"] or mode == "merge"
+    stored = json.loads(totals.read_text())
+    assert stored["collections"] == {"Main.json": {"2026-12-20": {"value": 1 if mode == "replace" else 5}, "2026-12-21": {"value": 2}}}
+    # A collection that is not there any more: its days stay, but not for a later collection of that name.
+    assert {entry["name"]: entry["days"] for entry in stored["closed"]} == {
+        "Old.json": {"2026-12-01": {"value": 9}}, "Later.json": {"2026-12-21": {"value": 7}}}
+    assert {k: v["cardmarket"] for k, v in json.loads(links.read_text())["links"].items()} == {"a": 3, "b": 2, "c": 4}
+    assert [(kept["item"], kept["cardmarket"]) for kept in report["kept_links"]] == [("a", 3), ("c", 4)]
+    assert (instance / "sources" / "tcgplayer_products.json.gz").read_text() == "list"
+
+
+@pytest.mark.parametrize("damaged", ["here", "bundle"])
+def test_a_damaged_total_file_never_replaces_a_good_one(instance, tmp_path, damaged):
+    totals = instance / "prices" / "collection_totals.json"
+    good = {"schema_version": 2, "collections": {"Main.json": {"2026-12-20": {"value": 1}}}, "closed": []}
+    _put(totals, good) if damaged == "here" else _write(str(totals), '{"broken')
+    bundle = tmp_path / "b.zip"
+    bs.export_bundle(str(bundle), str(instance))
+    _write(str(totals), '{"broken') if damaged == "here" else _put(totals, good)
+    report = bs.restore_bundle(str(bundle), str(instance))
+    assert json.loads(totals.read_text())["collections"] == good["collections"]
+    assert "damaged" in report["unreadable"][0]
+
+
+def test_bundles_leave_out_what_can_be_built_again(instance, tmp_path):
+    """C1-13. The recorded days travel, and months of the series whose daily files are gone."""
+    prices = instance / "prices"
+    for name in ("raw/cardmarket/2026-12-20.json.gz", "rates.json", "links.json.gz", "current.json.gz", "values_state.json",
+                 "series/cardmarket/2026-12/00.gz", "series/cardmarket/2026-12/days.json",
+                 "series/cardmarket/2026-01/00.gz", "series/cardmarket/2026-01/thinned.json"):
+        _write(str(prices / name), "{}")
+    bundle = tmp_path / "b.zip"
+    listed = {f["path"] for f in bs.export_bundle(str(bundle), str(instance))["files"] if f["path"].startswith("prices/")}
+    assert listed == {"prices/daily_card_pricing.json", "prices/rates.json", "prices/raw/cardmarket/2026-12-20.json.gz",
+                      "prices/series/cardmarket/2026-01/00.gz", "prices/series/cardmarket/2026-01/thinned.json"}
+    assert "prices" not in bs.plan_restore(str(bundle), str(instance))["removed"]
+
+
+def test_what_one_change_touches_is_copied_at_one_moment(instance, tmp_path, monkeypatch):
+    """Pictures take long; a change saved meanwhile is in the bundle completely or not at all."""
+    import threading
+
+    from src.core.file_locks import lock_for
+    from src.core.persistence import exclusive_files
+
+    data = Path(instance)
+    for name in ("ledger/journal.jsonl", "imports/imp-1/draft.json", "operations/log.jsonl", "collections/x.json", "changelogs/x.json.log"):
+        (data / name).parent.mkdir(parents=True, exist_ok=True)
+        (data / name).write_text("old")
+    names = [n for n in ("ledger/journal.jsonl", "imports/imp-1/draft.json", "operations/log.jsonl", "collections/x.json", "changelogs/x.json.log")]
+    locked, real_copy, real_open = [], bs.shutil.copy2, zipfile.ZipFile.open
+
+    def copy(source, target):
+        def try_all():
+            free = lock_for(str(data / "operations" / ".lock")).acquire(blocking=False)
+            locked.append(not free)
+        thread = threading.Thread(target=try_all)
+        thread.start()
+        thread.join()
+        return real_copy(source, target)
+
+    def change_meanwhile(self, *args, **kwargs):
+        with exclusive_files(str(data / "collections" / "x.json")):
+            for name in names:
+                (data / name).write_text("new")
+        return real_open(self, *args, **kwargs)
+
+    monkeypatch.setattr(bs.shutil, "copy2", copy)
+    monkeypatch.setattr(zipfile.ZipFile, "open", change_meanwhile)
+    bundle = tmp_path / "b.zip"
+    bs.export_bundle(str(bundle), str(data), check_overlay=False)
+    monkeypatch.undo()
+    assert locked and all(locked)
+    with zipfile.ZipFile(bundle) as packed:
+        assert {packed.read("data/" + name) for name in names} == {b"old"}
+        assert not [n for n in packed.namelist() if n.endswith(".lock")]
+    assert bs.verify_bundle(str(bundle)) and not [n for n in os.listdir(tmp_path) if n.startswith(".openyugi")]
+
+
+def test_prices_and_attachments_are_copied_with_the_purchases(instance):
+    together = {rel for rel, _ in bs.iter_data_files(str(instance)) if bs._belongs_together(rel)}
+    assert "prices/daily_card_pricing.json" in together
+    assert bs._belongs_together("prices/price_history.json") and bs._belongs_together("purchases/attachments/a.pdf")
+    assert not [rel for rel in ("prices/raw/cardmarket/2026-12-20.json.gz", "prices/series/x/00.gz", "prices/current.json.gz") if bs._belongs_together(rel)]

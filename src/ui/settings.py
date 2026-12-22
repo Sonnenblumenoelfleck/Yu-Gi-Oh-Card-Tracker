@@ -21,6 +21,7 @@ from src.ui.components.deck_advisor_settings import (
 from src.ui.components.duel_engine_panel import duel_engine_section
 from src.services import backup_service
 from src.services.legacy_history import convert_legacy_history
+from src.ui.catalog_update_card import catalog_update_card
 from src.ui.image_sync_card import image_sync_card
 from src.ui.theme import page_header
 
@@ -231,14 +232,13 @@ def settings_page() -> None:
             )
 
         with ui.grid(columns=1).classes('w-full gap-3 sm:grid-cols-2 lg:grid-cols-3'):
-            ui.button('Update card database', icon='cloud_download', on_click=update_db).classes('w-full')
-            ui.button('Update all languages', icon='cloud_sync', on_click=update_all_dbs).classes('w-full')
             ui.button('Download set info & images', icon='photo_library', on_click=download_set_info).classes('w-full')
             ui.button('Download Yugipedia set images', icon='image', on_click=download_yugipedia_images).classes('w-full')
             ui.button('Generate sample collection', icon='playlist_add', on_click=generate_sample).props(
                 'color=positive'
             ).classes('w-full')
 
+    catalog_update_card(raw_refresh=update_db)
     data_sources_section()
     duel_engine_section()
     deck_advisor_section()
@@ -421,6 +421,11 @@ def backup_card() -> None:
                     ui.notify('Run the catalog overlay migration first: ' + '; '.join(problems),
                               type='warning', multi_line=True)
                     return
+                left_out = await io_bound(backup_service.left_out_files, 'data', include_images.value)
+                if left_out:
+                    named = ', '.join(entry['path'] for entry in left_out[:5]) + (', …' if len(left_out) > 5 else '')
+                    ui.notify(f'Not in the backup because of their names: {named}. Rename them and download again.',
+                              type='warning', multi_line=True, timeout=0, close_button=True)
                 ui.notify('Preparing the backup; the download starts when it is ready.', type='info')
                 ui.download(f'/api/v1/backup/export?images={"true" if include_images.value else "false"}')
 

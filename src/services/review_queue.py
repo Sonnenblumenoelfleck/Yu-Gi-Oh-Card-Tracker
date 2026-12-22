@@ -8,16 +8,22 @@ so it runs deterministically in lightweight CI and headless tests.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
+import re
 import tempfile
 import threading
 import time
 import uuid
+import weakref
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
 from pydantic import BaseModel, Field
+
+from src.services.review_frames import ReviewFrames
+from src.services.scanner.finish_evidence import catalog_rows, concrete_rarity as _is_concrete_rarity, current_printings
 
 logger = logging.getLogger(__name__)
 
@@ -105,10 +111,43 @@ def _normalize_rarity(value: Optional[str]) -> str:
     return cleaned if cleaned else "Unknown"
 
 
-def _is_concrete_rarity(value: Optional[str]) -> bool:
-    if not value:
-        return False
-    return str(value).strip().lower() not in {"", "unknown", "none", "?", "tbd"}
+def _check_finish_choice(item, override):
+    """Validate the entire row together, including alternate artwork and variant IDs."""
+    from src.services.ygo_api import ygo_service
+
+    finish = item.raw_metadata["hybrid"].get("finish")
+    cid = override["card_id"]
+    code = override["set_code"].strip().upper()
+    chosen = (cid, override["rarity"], override.get("image_id"), override.get("variant_id"))
+    if finish and cid == finish["card_id"] and any(p["set_code"] == code for p in finish["printings"]):
+        local = item.raw_metadata["hybrid"].get("localized") or {}
+        if (local.get("physical_code") == code and local.get("reference_code") not in (None, code)
+                and chosen[2:] == (None, None) and _is_concrete_rarity(override["rarity"])):
+            # An English comparison row cannot constrain a corrected foreign finish.
+            return
+        allowed = {(cid, row["rarity"], row["image_id"], row["variant_id"])
+                   for row in current_printings(finish, ygo_service._cards_cache) if row["set_code"] == code}
+        # A reported alternative must be an exact live tuple for the same
+        # frozen identity, printing and finish. Never mix variant and art IDs.
+        if (all(chosen[2:]) and not local
+                and any(r[:2] == chosen[:2] and r[2] for r in allowed)
+                and not any(r[:3] == chosen[:3] for r in allowed)
+                and chosen in catalog_rows(ygo_service._cards_cache, cid, code)):
+            return
+    else:
+        # A manual correction needs an exact local printing for the new identity.
+        allowed = catalog_rows(ygo_service._cards_cache, cid, code)
+        if not finish and len(allowed) <= 1:
+            if chosen[2:] != (None, None) and chosen not in allowed:
+                raise ValueError("The chosen variant does not match the physical printing.")
+            return
+        if not allowed and item.raw_metadata["hybrid"].get("localized") and chosen[2:] == (None, None):
+            return
+    missing = allowed and not any(_is_concrete_rarity(row[1]) for row in allowed)
+    manual = missing and chosen[2:] == (None, None)
+    if not _is_concrete_rarity(override["rarity"]) or (chosen not in allowed and not manual):
+        raise ValueError("Choose the exact rarity and artwork in Printing for this card and set code.")
+    override["set_code"] = code
 
 
 def _edition_to_first_ed(edition: Optional[str], first_edition: Optional[bool] = None) -> Tuple[str, bool]:
@@ -213,6 +252,8 @@ class ReviewItem(BaseModel):
 
     # Preview crop / thumbnail (in-memory bytes excluded from JSON persistence)
     thumbnail_path: Optional[str] = None
+    frame_digest: Optional[str] = None
+    frame_save_failed: bool = Field(default=False, exclude=True)
     thumbnail_bytes: Optional[bytes] = Field(default=None, exclude=True)
 
     # Raw diagnostic/import provenance
@@ -256,12 +297,42 @@ class ReviewQueueState(BaseModel):
     updated_at: float = Field(default_factory=time.time)
 
 
+_open_queues: "weakref.WeakSet[ReviewQueueService]" = weakref.WeakSet()  # an open page writes its queue from memory
+
+
+def edit_everywhere(path: str, edit: Callable[[Any], bool], before_write: Callable[[], None] = lambda: None) -> None:
+    """Change the saved queue, and the same queue in every open page so that none writes the old state again."""
+    for queue in list(_open_queues):
+        if os.path.abspath(queue.storage_path) != os.path.abspath(path):
+            continue
+        with queue._lock:
+            document = queue._state.model_dump(mode="json")
+            if edit(document):
+                pictures = {item.id: item.thumbnail_bytes for item in queue._state.items}
+                queue._state = ReviewQueueState.model_validate(document)
+                for item in queue._state.items:
+                    item.thumbnail_bytes = pictures.get(item.id)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            document = json.load(handle)
+    except FileNotFoundError:
+        return
+    except ValueError:
+        logger.error("%s cannot be read, so its cards keep their old names", path)
+        return
+    if edit(document):
+        before_write()
+        _atomic_write_json(path, document)
+
+
 def has_unresolved_rarity_or_printing(item: Optional[ReviewItem]) -> bool:
     """
     Shared safety guard returning True whenever an item has an unresolved rarity,
     alt-art, or printing ambiguity that MUST NOT be auto-accepted or silently guessed.
     """
     if item is None:
+        return True
+    if item.raw_metadata.get("hybrid"):
         return True
     if item.reason in {REASON_AMBIGUOUS_RARITY, REASON_AMBIGUOUS_ART, REASON_AMBIGUOUS_VARIANT}:
         return True
@@ -283,6 +354,29 @@ def classify_review_reason(scan_result: Dict[str, Any]) -> Tuple[str, str]:
     distinct_rarities = list(dict.fromkeys(rarity_candidates))
     alt_art_candidates = scan_result.get("alt_art_candidates") or []
     candidates = scan_result.get("candidates") or []
+
+    if scan_result.get("hybrid"):
+        prefix = {"possible_copy": "Possible extra copy. ", "stack_outline": "Recovered outline. ",
+                  "recovered_scan": "Recovered from a closed scanner page. ",
+                  "same_card_again": "Repeated card. Check for an extra copy. ",
+                  "dim_review": "Dim or low-contrast frame. ",
+                  "dim_possible_copy": "Possible extra copy in low light. ",
+                  "unrecognized_capture": "Card not recognized. ",
+                  "capture_error": "Recognition failed. "}.get(raw_reason, "")
+        if scan_result["hybrid"].get("conflict"):
+            prefix += "Evidence disagrees. "
+        if scan_result["hybrid"].get("finish") and len(distinct_rarities) > 1:
+            return REASON_AMBIGUOUS_RARITY, prefix + "Choose the printing, language and edition individually."
+        return REASON_LOW_CONFIDENCE, prefix + "Check the identity and choose the printed variant, language and edition."
+    if scan_result.get("title_only"):
+        prefix = "Possible extra copy. " if raw_reason == "possible_copy" else ""
+        return REASON_LOW_CONFIDENCE, prefix + "Camera title only. Confirm identity, printing and language manually."
+    if raw_reason == "partial_index":
+        return REASON_LOW_CONFIDENCE, "Art index incomplete. Verify the suggested identity and printing."
+    if raw_reason == "possible_copy":
+        return REASON_LOW_CONFIDENCE, "Possible extra copy after motion. Confirm a new placement or skip."
+    if raw_reason == "stack_outline":
+        return REASON_LOW_CONFIDENCE, "Recovered a partial card outline. Check the card and printing."
 
     if "rarity" in raw_reason or (len(distinct_rarities) > 1 and not scan_result.get("rarity_auto_accept", False)):
         detail = (
@@ -338,7 +432,7 @@ def should_route_to_review(scan_result: Optional[Dict[str, Any]]) -> Tuple[bool,
     multi_rarity_uncertain = len(set(rarity_candidates)) > 1 and not bool(scan_result.get("rarity_auto_accept", False))
 
     if not candidates:
-        return True, REASON_LOW_CONFIDENCE, "No confident match found — use manual search"
+        return True, *classify_review_reason(scan_result)
 
     if ambiguity_flag or multi_rarity_uncertain or bool(review_reason):
         reason, detail = classify_review_reason(scan_result)
@@ -378,7 +472,7 @@ def build_candidates_from_scan_result(
         set_code = c.get("set_code")
         rarity = _normalize_rarity(c.get("rarity"))
         image_id = c.get("image_id")
-        key = (cid, set_code, rarity, image_id)
+        key = (cid, set_code, rarity, image_id, c.get("variant_id"))
         if key in seen_keys:
             continue
         seen_keys.add(key)
@@ -410,10 +504,10 @@ def build_candidates_from_scan_result(
     if rarity_candidates and built:
         top = built[0]
         for r in rarity_candidates:
-            key = (top.card_id, top.set_code, r, top.image_id)
-            if key in seen_keys:
+            if any((c.card_id, c.set_code, c.rarity) == (top.card_id, top.set_code, r) for c in built):
                 continue
-            seen_keys.add(key)
+            if len({c.image_id for c in built}) > 1 or any(c.variant_id for c in built):
+                continue
             built.append(
                 ReviewCandidate(
                     card_id=top.card_id,
@@ -452,6 +546,9 @@ class ReviewQueueService:
         max_undo_entries: int = 100,
     ) -> None:
         self.storage_path = storage_path
+        if storage_path:
+            _open_queues.add(self)
+        self._frames = ReviewFrames(storage_path) if storage_path else None
         self.auto_save = auto_save
         self.max_in_memory_thumbnails = max(1, int(max_in_memory_thumbnails))
         self.max_thumbnail_bytes = max(1024, int(max_thumbnail_bytes))
@@ -535,6 +632,48 @@ class ReviewQueueService:
             if evict_item is not None:
                 evict_item.thumbnail_bytes = None
 
+    def read_scan_frame(self, item_id: str) -> Optional[bytes]:
+        """Run off-loop. A historical catalog or warp path is never camera evidence."""
+        with self._lock:
+            item = self._find_item_unlocked(item_id)
+            if not item or item.source != "scan":
+                return None
+            if not self._frames or item.frame_save_failed or (not self.auto_save and item.thumbnail_bytes):
+                return item.thumbnail_bytes
+            digest = item.frame_digest
+        data = self._frames.read(item_id)
+        if data and (not digest or hashlib.sha256(data).hexdigest() == digest):
+            return data
+        return None
+
+    def latest_camera_frame(self) -> Optional[str]:
+        """Find the most recent pending live placement without decoding the queue."""
+        items = self.list_items(source="scan")
+        for item in reversed(items):
+            if item.source_detail != "upload" and self.read_scan_frame(item.id):
+                return item.id
+        return None
+
+    def _delete_frame(self, item: ReviewItem) -> bool:
+        removed = self._frames.delete(item.id) if self._frames else False
+        present = item.thumbnail_bytes is not None
+        item.thumbnail_bytes = None
+        if item.id in self._thumb_order:
+            self._thumb_order.remove(item.id)
+        return removed or present
+
+    def delete_scan_frame(self, item_id: str) -> bool:
+        """Delete a preview permanently, preserving the queue entry and resolution."""
+        with self._lock:
+            item = self._find_item_unlocked(item_id)
+            return bool(item and item.source == "scan" and self._delete_frame(item))
+
+    def delete_completed_frames(self) -> int:
+        with self._lock:
+            return sum(self._delete_frame(item) for item in self._state.items
+                       if item.source == "scan" and (item.status in {"discarded", "skipped"} or
+                           (item.status == "resolved" and item.resolution and item.resolution.committed)))
+
     def in_memory_thumbnail_count(self) -> int:
         with self._lock:
             return sum(1 for it in self._state.items if it.thumbnail_bytes is not None)
@@ -617,8 +756,18 @@ class ReviewQueueService:
                     item.reason = REASON_LOW_CONFIDENCE
 
             self._register_in_memory_thumbnail(item, thumbnail_bytes if thumbnail_bytes is not None else item.thumbnail_bytes)
+            save_frame = self._frames and self.auto_save and item.source == "scan" and thumbnail_bytes
+            if save_frame:
+                item.frame_digest = hashlib.sha256(thumbnail_bytes).hexdigest()
             self._state.items.append(item)
             self._maybe_save()
+            if save_frame:
+                try:
+                    self._frames.write(item.id, thumbnail_bytes)
+                except (OSError, ValueError) as exc:
+                    # Disk pressure or a damaged JPEG must never lose a review item.
+                    logger.warning("Review frame unavailable for %s (%s)", item.id, type(exc).__name__)
+                    item.frame_save_failed = True
             return item
 
     def enqueue_scan_result(
@@ -645,7 +794,7 @@ class ReviewQueueService:
             scan_result.get("edition"),
             scan_result.get("first_edition") if "first_edition" in scan_result else default_first_ed,
         )
-        if default_first_ed:
+        if default_first_ed and not scan_result.get("title_only") and not scan_result.get("hybrid"):
             first_ed = True
             edition = "1st Edition"
 
@@ -659,6 +808,8 @@ class ReviewQueueService:
         }
 
         raw_metadata = {
+            "title_only": bool(scan_result.get("title_only")),
+            "hybrid": scan_result.get("hybrid"),
             "visual_rarity": scan_result.get("visual_rarity"),
             "rarity_margin": scan_result.get("rarity_margin", 0.0),
             "frame_count": scan_result.get("frame_count", 1),
@@ -671,7 +822,6 @@ class ReviewQueueService:
             "raw_image_path": scan_result.get("raw_image_path"),
         }
 
-        thumb_path = scan_result.get("scan_image_path") or scan_result.get("image_path")
         return self.enqueue(
             source="scan",
             source_detail=source_detail,
@@ -690,7 +840,6 @@ class ReviewQueueService:
             field_confidences=field_confidences,
             rarity_candidates=list(scan_result.get("rarity_candidates") or []),
             candidates=candidates,
-            thumbnail_path=thumb_path,
             thumbnail_bytes=thumbnail_bytes,
             raw_metadata=raw_metadata,
         )
@@ -698,6 +847,120 @@ class ReviewQueueService:
     # ------------------------------------------------------------------
     # Queries
     # ------------------------------------------------------------------
+
+    @staticmethod
+    def can_retry(item: ReviewItem) -> bool:
+        """Only unresolved camera suggestions, never completed or user-created rows."""
+        if (not item or item.status != "pending" or item.resolution or item.candidates
+                or item.source != "scan" or item.source_detail != "hands_free"
+                or "first_pass" in item.raw_metadata):
+            return False
+        detail = item.raw_metadata.get("hybrid") or {}
+        finish = detail.get("finish") or {}
+        return not detail.get("conflict") and (
+            not item.card_id or not item.set_code or item.language == "Unknown"
+            or not item.field_confidences.get("edition") or len(finish.get("printings", [])) != 1
+        )
+
+    def improve_from_retry(self, item_id: str, result: Dict[str, Any]) -> Optional[ReviewItem]:
+        """Fill gaps from one compatible exposure; keep the original frame and user fields."""
+        with self._lock:
+            item = self._find_item_unlocked(item_id)
+            cid = result.get("card_id")
+            evidence = result.get("hybrid") or {}
+            if (not self.can_retry(item) or result.get("no_card_detected") or not cid
+                    or (item.card_id and item.card_id != cid) or evidence.get("conflict")
+                    or not result.get("name") or result["name"] == "Unknown Card"):
+                return None
+
+            # Never splice a new code, variant or edition into a different printing.
+            prior = item.raw_metadata.get("hybrid") or {}
+            code = result.get("set_code")
+            codes = {c for c in (item.set_code, code) if c}
+            codes.update(evidence.get("codes") or [])
+            if (item.card_id and not evidence and not result.get("catalog_evidence")
+                    and result.get("ambiguity_flag")):
+                return None
+            if (code and result.get("catalog_evidence") and _is_concrete_rarity(result.get("rarity"))
+                    and result.get("image_id") and result.get("variant_id") and not evidence.get("finish")):
+                row = {k: result[k] for k in ("set_code", "rarity", "image_id", "variant_id")}
+                evidence = dict(evidence, codes=[code], finish=dict(
+                    card_id=cid, set_code=code, printings=[row], catalog_prefill=True,
+                    signals=["Second pass"], suggested=[], reason="Check the prefilled printing."))
+            for data in (prior, evidence):
+                finish = data.get("finish") or {}
+                if finish.get("card_id", cid) != cid:
+                    return None
+                codes.update(data.get("codes") or [])
+                codes.update(p["set_code"] for p in finish.get("printings", ()))
+                codes.update(c for c in (finish.get("set_code"), data.get("ranked_print"),
+                                         (data.get("localized") or {}).get("physical_code")) if c)
+            if len(codes) > 1 or (item.set_code and code != item.set_code):
+                return None
+            if prior.get("finish") and evidence.get("finish"):
+                def variants(detail):
+                    return {(p.get("variant_id"), p.get("image_id"), p.get("rarity"))
+                            for p in detail["finish"]["printings"]}
+                if variants(prior).isdisjoint(variants(evidence)):
+                    return None
+
+            # Preserve the first pass unless the new frame actually fills a gap.
+            merged = dict(prior)
+            added = not item.card_id or (code and not item.set_code)
+            for key, value in evidence.items():
+                if value and not prior.get(key):
+                    merged[key] = value
+                    if key in ("finish", "localized", "codes"):
+                        added = True
+            if merged:
+                merged["signals"] = list(dict.fromkeys([*(prior.get("signals") or ()),
+                                                        *(evidence.get("signals") or ()), "Second pass"]))
+            else:
+                merged = dict(signals=["Second pass"], choices=[], frames=result.get("frame_count", 1),
+                              codes=[], conflict=False)
+            fresh = ReviewQueueService(storage_path=None).enqueue_scan_result(
+                dict(result, hybrid=merged, auto_accept=False, candidates=[]),
+                source_detail="hands_free", default_language=item.language)
+            changes = dict(card_id=cid, name=item.name if item.card_id else fresh.name,
+                           set_code=code, reason=fresh.reason, reason_detail=fresh.reason_detail,
+                           overall_confidence=max(item.overall_confidence, fresh.overall_confidence))
+            confidence = dict(item.field_confidences)
+            for field in ("card", "set_code", "art"):
+                confidence[field] = max(confidence.get(field, 0), fresh.field_confidences[field])
+            if not item.rarity_candidates and fresh.rarity_candidates:
+                changes.update(rarity_candidates=fresh.rarity_candidates)
+                confidence["rarity"] = max(confidence.get("rarity", 0), fresh.field_confidences["rarity"])
+                added = True
+            if (result.get("language") not in (None, "", "Unknown") and
+                    (fresh.field_confidences["language"] or evidence.get("localized"))):
+                if item.language != "Unknown" and item.language != fresh.language and item.card_id:
+                    return None
+                if item.language != fresh.language:
+                    changes["language"] = fresh.language
+                    confidence["language"] = fresh.field_confidences["language"]
+                    added = True
+            if fresh.field_confidences["edition"] and fresh.edition in ("1st Edition", "Unlimited"):
+                if confidence.get("edition") or item.first_edition:
+                    if item.first_edition != fresh.first_edition:
+                        return None
+                else:
+                    changes.update(edition=fresh.edition, first_edition=fresh.first_edition)
+                    confidence["edition"] = fresh.field_confidences["edition"]
+                    added = True
+            if not added:
+                return None
+            changes["field_confidences"] = confidence
+            metadata = {**item.raw_metadata, "hybrid": merged, "first_pass": item.raw_metadata,
+                        "title_only": not bool(code)}
+            updated = item.model_copy(update=dict(changes, raw_metadata=metadata))
+            index = self._state.items.index(item)
+            self._state.items[index] = updated
+            try:
+                self._maybe_save()
+            except Exception:
+                self._state.items[index] = item
+                raise
+            return updated
 
     def _find_item_unlocked(self, item_id: str) -> Optional[ReviewItem]:
         for item in self._state.items:
@@ -806,6 +1069,26 @@ class ReviewQueueService:
             chosen_cand = item.candidates[candidate_index]
 
         override = dict(manual_override or {})
+
+        if item.raw_metadata.get("hybrid"):
+            from src.services.scanner.localized import language
+            code = (override.get("set_code") or "").strip().upper()
+            region = re.search(r"-([A-Z]{2})[0-9]+$", code)
+            printed = language(code) or (region.group(1) if region else None)
+            override["set_code"] = code
+            if (resolution_mode != "manual_override" or not override.get("card_id")
+                    or (printed and printed != override.get("language"))
+                    or not override.get("set_code") or not _is_concrete_rarity(override.get("rarity"))
+                    or not override.get("language") or override["language"] == "Unknown"
+                    or override.get("edition") not in ("1st Edition", "Unlimited")
+                    or override.get("first_edition") is not (override["edition"] == "1st Edition")):
+                raise ValueError("Confirm this card, printing, rarity, language and edition individually.")
+            _check_finish_choice(item, override)
+        if item.raw_metadata.get("title_only") and (
+            not override.get("set_code") or not _is_concrete_rarity(override.get("rarity"))
+            or not override.get("language") or override["language"] == "Unknown"
+        ):
+            raise ValueError("Confirm the printing, rarity and language for this camera title.")
 
         # Strict guard: never silently guess ambiguous rarity
         if item.reason == REASON_AMBIGUOUS_RARITY:
@@ -1102,6 +1385,8 @@ class ReviewQueueService:
                     raise KeyError(f"Review item not found: {iid}")
                 if it.status != "pending":
                     raise ValueError(f"Review item {iid} is not pending (status={it.status})")
+                if it.raw_metadata.get("hybrid"):
+                    raise ValueError("Confirm hybrid evidence individually before batch resolution.")
                 items.append(it)
 
             # Same-set guard when applying a batch rarity override
@@ -1305,14 +1590,22 @@ class ReviewQueueService:
         with self._lock:
             before = len(self._state.items)
             kept: List[ReviewItem] = []
+            removed_scans = []
             for it in self._state.items:
                 if it.status == "pending" or (it.status == "resolved" and it.resolution and not it.resolution.committed):
                     kept.append(it)
                 else:
+                    if it.source == "scan":
+                        removed_scans.append(it)
                     if it.id in self._thumb_order:
                         self._thumb_order.remove(it.id)
             self._state.items = kept
             removed = before - len(kept)
             if removed > 0:
                 self._maybe_save()
+                for item in removed_scans:
+                    try:
+                        self._delete_frame(item)
+                    except (OSError, ValueError) as exc:
+                        logger.warning("Could not purge review frame (%s)", type(exc).__name__)
             return removed

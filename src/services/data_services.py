@@ -15,7 +15,7 @@ from src.services.card_database_updater import CardDatabaseUpdater
 from src.services.cardmarket.service import CardmarketPricing
 from src.services.data_update_manager import DataUpdateManager
 from src.services.pricing_service import pricing_service
-from src.services.sources.state import SourceStateStore, UpdateLock
+from src.services.multisource.state import SourceStateStore, UpdateLock
 import os
 
 from src.services.valuation_service import ValuationHistory, ValuationService

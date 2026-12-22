@@ -24,10 +24,10 @@ import time
 from typing import Any, Dict, List, Optional
 
 from src.core.models import ApiCard
-from src.services.sources.downloader import DownloadError, SourceDownloader, atomic_write_json
-from src.services.sources.localized_merge import LocalizedDatabaseMerger, MergeReport
-from src.services.sources.state import SOURCE_YAML_YUGI, SOURCE_YGOPRODECK, SourceStateStore
-from src.services.sources.yaml_yugi import (
+from src.services.multisource.downloader import DownloadError, SourceDownloader, atomic_write_json
+from src.services.multisource.localized_merge import LocalizedDatabaseMerger, MergeReport
+from src.services.multisource.state import SOURCE_YAML_YUGI, SOURCE_YGOPRODECK, SourceStateStore
+from src.services.multisource.yaml_yugi import (
     SUPPORTED_LANGUAGES,
     YAML_YUGI_CARDS_URL,
     YamlYugiCard,

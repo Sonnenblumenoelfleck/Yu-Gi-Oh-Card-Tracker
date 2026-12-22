@@ -57,6 +57,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Set, Tuple
 from src.core.file_locks import lock_for
 from src.core.models import ApiCard, ApiCardSet
 from src.core.utils import generate_variant_id
+from src.services.catalog_corrections import verified_ultra
 
 logger = logging.getLogger(__name__)
 
@@ -261,6 +262,9 @@ class OverlayStore:
     def __init__(self, path_provider):
         # ``path_provider`` returns the current file path (tests patch ``ygo_api.DB_DIR``).
         self._path_provider = path_provider
+        # Per language: the overlay the card database file was last saved against. Lets the next save
+        # record in the history what the change did to the cards (#643).
+        self.unsaved: Dict[str, Dict[str, Any]] = {}
 
     @property
     def path(self) -> str:
@@ -303,16 +307,22 @@ class OverlayStore:
         return self.load()["languages"].get(language) or empty_language()
 
     def save(self, doc: Dict[str, Any], *, summary: Optional[str] = None,
-             action: Optional[str] = None) -> None:
-        """Write ``doc`` atomically and record what changed (caller holds :meth:`lock`)."""
+             action: Optional[str] = None, updated_at: Optional[str] = None) -> None:
+        """Write ``doc`` atomically and record what changed (caller holds :meth:`lock`). ``updated_at``: for a change
+        that every device with this folder makes in the same way, so that they write the same file."""
         from src.core import audit_snapshots
 
         path = self.path
         before = audit_snapshots.read_json_document(path)
         doc["schema_version"] = SCHEMA_VERSION
-        doc["updated_at"] = utc_now()
+        doc["updated_at"] = updated_at or utc_now()
         validate_overlay(doc)  # never write a document that cannot be loaded again
         _atomic_write_json(path, doc)
+        old_languages = (before.get("languages") or {}) if isinstance(before, Mapping) else {}
+        for lang in set(old_languages) | set(doc["languages"]):
+            old = old_languages.get(lang)
+            if old != doc["languages"].get(lang):
+                self.unsaved.setdefault(lang, old or empty_language())
         try:
             _atomic_write_json(self.last_good_path, doc)
         except OSError as exc:
@@ -575,13 +585,16 @@ def _variant_key(variant: ApiCardSet) -> Tuple[str, str, str]:
     return _identity_key(variant.set_code, variant.set_rarity, variant.image_id, variant.set_name)
 
 
-def _match_keys(match: Optional[Mapping[str, Any]], rules: _RuleMapper) -> Set[Tuple[str, str, str]]:
+def _match_keys(cid: int, match: Optional[Mapping[str, Any]], rules: _RuleMapper) -> Set[Tuple[str, str, str]]:
     if not match:
         return set()
     code = match.get("set_code")
     rarity = match.get("set_rarity")
     image_id = match.get("card_image_id", match.get("image_id"))
     keys = {_identity_key(code, rarity, image_id, match.get("set_name"))}
+    # Old edits and tombstones can still refer to the upstream placeholder.
+    if rarity == "New" and verified_ultra(cid, code):
+        keys.add(_identity_key(code, "Ultra Rare", image_id))
     mapped = rules.code(code)
     if mapped:
         keys.add(_identity_key(mapped, rarity, image_id))
@@ -696,7 +709,7 @@ def apply_overlay(
         for vid, op in variants_ops.items():
             if op.get("op") != "delete":
                 continue
-            keys = _match_keys(op.get("match"), rules)
+            keys = _match_keys(cid, op.get("match"), rules)
             before = len(sets)
             sets = [s for s in sets if s.variant_id != vid and _variant_key(s) not in keys]
             stats["variants_deleted"] += before - len(sets)
@@ -706,14 +719,16 @@ def apply_overlay(
                 continue
             data = op.get("data") or {}
             targets = [s for s in sets if s.variant_id == vid]
-            if not targets:
-                keys = _match_keys(op.get("match"), rules)
-                targets = [s for s in sets if _variant_key(s) in keys]
+            match = op.get("match") or {}
+            # A corrected upstream copy can have a new ID alongside the
+            # already-edited local copy. Apply the same edit before deduping.
+            if not targets or (verified_ultra(cid, match.get("set_code"))
+                               and match.get("set_rarity") in {"New", "Ultra Rare"}):
+                keys = _match_keys(cid, match, rules)
+                targets = [s for s in sets if s.variant_id == vid or _variant_key(s) in keys]
             for variant in targets:
                 changed = False
                 for key, value in data.items():
-                    if key == "set_code":
-                        value = rules.code(value) or value
                     if getattr(variant, _MODEL_ATTR.get(key, key)) != value:
                         _set_field(variant, key, value)
                         changed = True
@@ -729,12 +744,9 @@ def apply_overlay(
                 continue
             data = dict(op.get("data") or {})
             data["variant_id"] = vid
-            variant = ApiCardSet(**data)
-            mapped = rules.code(variant.set_code)
-            if mapped is None:
-                continue
-            variant.set_code = mapped
-            sets.append(variant)
+            # The set code stands as recorded: a rename or set deletion rewrites the additions and edits that
+            # exist at that moment (record_prefix_*), so a rule never reaches one that was made after it.
+            sets.append(ApiCardSet(**data))
             present.add(vid)
             stats["variants_added"] += 1
         card.card_sets = sets

@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 
-from src.services.sources.state import (
+from src.services.multisource.state import (
     SOURCE_CM_CATALOG,
     SOURCE_CM_PRICE_GUIDE,
     SOURCE_VALUATION,
@@ -51,6 +51,17 @@ class JobStatus:
 
 def _noop_progress(_value: float, _message: str) -> None:
     pass
+
+
+def upstream_catalog_automation() -> bool:
+    """True when the upstream scheduler's reviewed catalog updates are active."""
+    try:
+        from src.services.sources import UpdateSettings
+        from src.services.update_scheduler import switched_off
+        settings = UpdateSettings().get()
+        return bool(settings["enabled"] and settings["catalog"] and not switched_off())
+    except Exception:  # pragma: no cover - settings unreadable: fall back to our own refresh
+        return False
 
 
 class DataUpdateManager:
@@ -314,6 +325,21 @@ class DataUpdateManager:
         self.state.update_stats(SOURCE_CM_CATALOG, self.cardmarket.mapping.stats)
         return True
 
+    async def update_supplements(self, progress: Optional[ProgressCallback] = None) -> Dict[str, Any]:
+        """Refresh YAML Yugi and apply the localized supplements to every loaded language database."""
+        async def job(report: ProgressCallback):
+            report(0.05, "Checking YAML Yugi...")
+            await self._off_loop(self.card_db_updater.refresh_yaml_yugi)
+            out: Dict[str, Any] = {}
+            langs = self.known_languages()
+            for i, lang in enumerate(langs):
+                report(0.1 + 0.85 * i / max(1, len(langs)), f"Applying localized printings ({lang})...")
+                out[lang] = await self.ygo_service.apply_supplements(lang)
+                self.ygo_service.generation[lang] = self.ygo_service.generation.get(lang, 0) + 1
+            self.state.mark_result(SOURCE_YAML_YUGI, True, changed=True, stats={"languages": out})
+            return {"languages": out}
+        return await self._run_job("supplements", job, progress)
+
     async def update_prices(self, progress: Optional[ProgressCallback] = None, force_mapping: bool = False) -> Dict[str, Any]:
         async def job(report: ProgressCallback):
             if self._worker_enabled():
@@ -454,7 +480,13 @@ class DataUpdateManager:
         yy_hours = self._interval_hours("auto_update_yaml_yugi_hours", 24)
         price_hours = self._interval_hours("auto_update_prices_hours", 24)
         try:
-            if self._due(SOURCE_YGOPRODECK, db_hours) or self._due(SOURCE_YAML_YUGI, yy_hours):
+            if upstream_catalog_automation():
+                # The reviewed automatic catalog updates (update_scheduler) keep the card databases
+                # current; a raw refresh here would bypass their review. Only the localized
+                # supplements are applied, without another YGOPRODeck download.
+                if self._due(SOURCE_YAML_YUGI, yy_hours):
+                    ran["supplements"] = await self.update_supplements()
+            elif self._due(SOURCE_YGOPRODECK, db_hours) or self._due(SOURCE_YAML_YUGI, yy_hours):
                 ran["card_db"] = await self.update_all_languages(languages=self.known_languages())
             if self._due(SOURCE_CM_PRICE_GUIDE, price_hours) or self._due(SOURCE_CM_CATALOG, price_hours):
                 ran["prices"] = await self.update_prices()

@@ -168,7 +168,8 @@ def _run_pipeline(manager, frame) -> Dict[str, Any]:
     worker.paused = False
     worker.debug_state = None
     worker.save_debug_images = False
-    options = {"tracks": ["easyocr"], "art_match_yolo": True, "save_debug_images": False, "save_raw_scan": False}
+    options = {"tracks": ["easyocr"], "art_match_yolo": True, "save_debug_images": False,
+               "save_raw_scan": False, "ranked_api": True}
     return worker._process_scan(frame, options)  # models and art index are shared with the manager
 
 
@@ -287,6 +288,9 @@ def identify(data: bytes, *, rotation: int = 0, max_candidates: int = 5) -> Dict
         "candidates": candidates,
         "overall_confidence": float(result.overall_confidence) if result else 0.0,
         "auto_accept": bool(result.auto_accept) if result else False,
+        # Card identity confirmed by the artwork (#626); False means "not sure which card".
+        "card_confident": bool(match.get("identity_confident")),
+        "identity": match.get("identity"),
         "ambiguous": bool(result.ambiguity_flag) if result else False,
         "review_reason": (result.review_reason if result else report.get("review_reason")) or (
             None if candidates else "no_match"),

@@ -14,7 +14,7 @@ from src.services.cardmarket.catalog import METRIC_LABELS, PRICE_METRICS
 from src.services.data_services import cardmarket_pricing, update_manager
 from src.services.data_update_manager import UpdateBusyError
 from src.services.valuation_service import parse_fallback_price
-from src.services.sources.state import (
+from src.services.multisource.state import (
     SOURCE_CM_CATALOG,
     SOURCE_CM_PRICE_GUIDE,
     SOURCE_VALUATION,

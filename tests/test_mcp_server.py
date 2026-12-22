@@ -100,7 +100,7 @@ def test_tools_are_grouped_described_and_flag_destructive_ones():
 
     tools = {t.name: t for t in run(listing())}
     prefixes = {"info", "catalog", "collection", "storage", "deck", "history", "settings", "keys", "prices",
-                "purchases", "scan", "backup", "images"}
+                "purchases", "scan", "backup", "images", "ledger", "sealed", "opening", "undo"}
     assert {name.split("_")[0] for name in tools} == prefixes
     for name, t in tools.items():
         assert t.description and len(t.description) > 30, name
@@ -109,9 +109,10 @@ def test_tools_are_grouped_described_and_flag_destructive_ones():
             assert t.annotations.destructive_hint, name
     # R1-06: every tool that can delete or overwrite says so, in the hint and the description.
     can_delete_or_overwrite = {
-        "catalog_delete_card", "catalog_delete_variant", "catalog_delete_set", "catalog_refresh_database",
+        "catalog_delete_card", "catalog_delete_variant", "catalog_delete_set", "catalog_update_apply",
         "catalog_resolve_possible_deletions", "collection_remove_card", "collection_set_quantity",
         "collection_edit_entry", "collection_batch", "deck_save", "deck_import", "settings_update", "backup_export",
+        "ledger_correct", "ledger_remove", "opening_take_out_card", "opening_cancel", "undo_apply",
     }
     assert {name for name, t in tools.items() if t.annotations.destructive_hint} == can_delete_or_overwrite
     for name in can_delete_or_overwrite:
@@ -206,7 +207,7 @@ def test_catalog_read_tools_and_feature_detection_on_the_real_app(app_env, monke
     assert isinstance(_data(sets)["sets"], list)
     me = _data(whoami)
     assert me["me"]["name"] == "agent-admin" and me["me"]["scope"] == "admin"
-    assert set(me["features"]) == {"catalog_admin", "prices", "purchases", "scan", "backup", "images"}
+    assert set(me["features"]) == {"catalog_admin", "prices", "purchases", "ledger", "sealed", "openings", "undo", "scan", "backup", "images"}
     assert not edit.is_error, edit.content[0].text  # the route exists now; the tool finds it
     assert "at least one filter" in _error(run(_call(api, "catalog_search_cards", {})))
     described = _data(run(_call(api, "info_describe_route", {"method": "POST", "path": "/collections/{filename}/cards"})))
@@ -256,7 +257,9 @@ OPTIONAL_ROUTES = {
     "/api/v1/db/sets/{prefix}/rename": ["post"],
     "/api/v1/db/sets/{prefix}/rarities": ["post"],
     "/api/v1/db/sets/{prefix}": ["delete"],
-    "/api/v1/db/refresh": ["post"],
+    "/api/v1/db/update/check": ["post"],
+    "/api/v1/db/update/items": ["get"],
+    "/api/v1/db/update/apply": ["post"],
     "/api/v1/db/overlay/summary": ["get"],
     "/api/v1/db/overlay/migration/report": ["get"],
     "/api/v1/db/overlay/migration/possible-deletions": ["post"],
@@ -266,6 +269,8 @@ OPTIONAL_ROUTES = {
     "/api/v1/prices/points/batch": ["post"],
     "/api/v1/prices/history": ["get"],
     "/api/v1/prices/latest": ["get"],
+    "/api/v1/prices/value": ["get"],
+    "/api/v1/prices/links": ["get", "put", "delete"],
     "/api/v1/purchases": ["get", "post"],
     "/api/v1/scan": ["post"],
     "/api/v1/scan/{scan_id}/commit": ["post"],
@@ -304,8 +309,11 @@ def fake():
             return httpx.Response(200, json={"count": 2, "message": "ok"}, headers=headers)
         if path.startswith("/api/v1/prices/points"):
             return httpx.Response(201, json={"accepted": 1, "unchanged": 0, "rejected": []}, headers=headers)
-        if path == "/api/v1/db/refresh":
-            return httpx.Response(200, json={"language": "en", "cards": 3}, headers=headers)
+        if path in ("/api/v1/prices/value", "/api/v1/prices/links"):
+            return httpx.Response(200, json={"asked": path.rsplit("/", 1)[1], **dict(request.url.params)})
+        if path.startswith("/api/v1/db/update"):
+            return httpx.Response(200, json={"report": {"counts": {"rename": 1}}, "items": [], "total": 0,
+                                             "dry_run": True, "would_apply": 0}, headers=headers)
         if method == "POST":
             return httpx.Response(201, json={"id": "p1"}, headers=headers)
         return httpx.Response(200, json=[{"ok": True}] if "prices" in path or "purchases" in path else {"ok": True})
@@ -336,7 +344,7 @@ def test_catalog_admin_tools_call_the_catalog_api(fake):
         ("catalog_rename_set_prefix", {"prefix": "WC08", "new_prefix": "WC8X"}),
         ("catalog_add_set_rarity", {"prefix": "LOB", "rarity": "Secret Rare"}),
         ("catalog_delete_set", {"prefix": "LOB"}),
-        ("catalog_refresh_database", {}),
+        ("catalog_update_check", {"max_requests": 0}),
         ("catalog_local_edits_summary", {}),
         ("catalog_migration_report", {"kind": "possible_deletions", "state": "pending"}),
         ("catalog_resolve_possible_deletions", {"action": "apply", "ids": ["c:4"]}),
@@ -356,7 +364,14 @@ def test_catalog_admin_tools_call_the_catalog_api(fake):
     assert _sent(seen, "POST", "/api/v1/db/sets/WC08/rename")[0] == {"new_prefix": "WC8X"}
     assert _sent(seen, "POST", "/api/v1/db/sets/LOB/rarities")[0] == {"rarity": "Secret Rare"}
     _sent(seen, "DELETE", "/api/v1/db/sets/LOB")
-    assert _sent(seen, "POST", "/api/v1/db/refresh")[0] == {"language": "en"}
+    assert _sent(seen, "POST", "/api/v1/db/update/check")[0] == {"refresh": False, "wait": True, "max_requests": 0}
+    update = run(_calls(api, ("catalog_update_items", {"category": "field:def", "language": "en"}),
+                        ("catalog_update_apply", {"categories": ["rename"]})))
+    assert _data(update[1])["dry_run"] is True
+    assert _sent(seen, "GET", "/api/v1/db/update/items")[1] == {"kind": "items", "limit": "50", "offset": "0",
+                                                                "category": "field:def", "language": "en"}
+    assert _sent(seen, "POST", "/api/v1/db/update/apply")[0] == {"include_flagged": False, "dry_run": True,
+                                                                 "categories": ["rename"]}
     report = _data(results[11])
     assert report["possible_deletions"]["total"] == 1 and "card" not in report["possible_deletions"]["rows"][0]
     assert _sent(seen, "POST", "/api/v1/db/overlay/migration/possible-deletions")[0] == {"action": "apply", "ids": ["c:4"]}
@@ -376,7 +391,7 @@ def test_price_purchase_scan_and_backup_tools(fake, tmp_path):
         ("prices_record", {"points": [point, point]}),
         ("prices_query", {"card_id": "1"}),
         ("prices_query", {"card_id": "1", "latest": False, "since": "2026-01-01"}),
-        ("purchases_record", {"order": {"seller": "S", "items": []}}),
+        ("purchases_record", {"order": {"seller": "S", "items": []}, "request_id": "p1"}),
         ("purchases_list", {"params": {"seller": "S"}}),
         ("scan_photo", {"image_base64": photo}),
         ("scan_commit", {"scan_id": "s1", "choice": {"rank": 0, "collection": "main.json"}}),
@@ -394,6 +409,16 @@ def test_price_purchase_scan_and_backup_tools(fake, tmp_path):
     assert _data(run(_call(api, "prices_query", {"card_id": 1})))  # R1-07: an integer id works too
     assert _sent(seen, "GET", "/api/v1/prices/latest")[1] == {"card_id": "1"}
     assert "not valid base64" in _error(run(_call(api, "scan_photo", {"image_base64": "***"})))
+
+
+def test_prices_value_reads_only(fake):
+    api, seen = fake
+    item = "card:1/v1"
+    value, both = run(_calls(api, ("prices_value", {"item": item, "day": "2026-12-01"}),
+                             ("prices_value", {"item": item, "products": True})))
+    assert _data(value) == {"asked": "value", "item": item, "day": "2026-12-01"}
+    assert _data(both)["products"] == {"asked": "links", "item": item}
+    assert {r.method for r in seen} == {"GET"}
 
 
 def test_optional_tools_say_when_the_server_lacks_the_feature():
@@ -550,7 +575,7 @@ def test_price_and_purchase_tools_against_the_real_routes(app_env, tmp_path, mon
         ("info_whoami", {}),
         ("prices_record", {"points": [point]}),
         ("prices_query", {"card_id": "1"}),
-        ("purchases_record", {"order": order}),
+        ("purchases_record", {"order": order, "request_id": "p2"}),
         ("purchases_list", {"params": {"seller": "fictional"}}),
     ))
     assert _data(whoami)["features"]["prices"] is True and _data(whoami)["features"]["purchases"] is True

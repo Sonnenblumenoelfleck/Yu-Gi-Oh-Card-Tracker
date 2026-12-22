@@ -31,8 +31,8 @@ from src.services.cardmarket.mapping import (
     normalize_product_name,
     slot_key,
 )
-from src.services.sources.downloader import DownloadError, SourceDownloader, atomic_write_json
-from src.services.sources.state import SOURCE_CM_CATALOG, SOURCE_CM_PRICE_GUIDE, SourceStateStore
+from src.services.multisource.downloader import DownloadError, SourceDownloader, atomic_write_json
+from src.services.multisource.state import SOURCE_CM_CATALOG, SOURCE_CM_PRICE_GUIDE, SourceStateStore
 
 logger = logging.getLogger(__name__)
 
@@ -398,13 +398,73 @@ class CardmarketPricing:
             self._identity_by_id.update(index)
 
     # ------------------------------------------------------------- update
+    UPSTREAM_DOCUMENTS = {SOURCE_CM_CATALOG: "cardmarket_singles", SOURCE_CM_PRICE_GUIDE: "cardmarket_guide"}
+
+    def _upstream_active(self) -> bool:
+        """True when the app's update scheduler collects Cardmarket's files (then we never download them)."""
+        try:
+            from src.services.sources import UpdateSettings
+            from src.services.update_scheduler import switched_off
+            settings = UpdateSettings().get()
+            return bool(settings["enabled"] and settings["sources"].get("cardmarket", True) and not switched_off())
+        except Exception:  # pragma: no cover
+            return False
+
+    def _from_upstream(self, source: str, path: str, validator) -> Optional[Dict[str, Any]]:
+        """Use the copy the update scheduler downloaded (data/sources/<name>.json.gz, the file verbatim)."""
+        import gzip
+        import hashlib
+        up = os.path.join(self.data_dir, "sources", f"{self.UPSTREAM_DOCUMENTS[source]}.json.gz")
+        if not os.path.exists(up):
+            return None
+        started = time.monotonic()
+        self.state.mark_attempt(source)
+        try:
+            with gzip.open(up, "rb") as fh:
+                body = fh.read()
+            old_sha = None
+            if os.path.exists(path):
+                with open(path, "rb") as fh:
+                    old_sha = hashlib.sha256(fh.read()).hexdigest()
+            sha = hashlib.sha256(body).hexdigest()
+            changed = sha != old_sha
+            if changed:
+                tmp = path + ".upstream.tmp"
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(tmp, "wb") as fh:
+                    fh.write(body)
+                try:
+                    validator(tmp)
+                except Exception as exc:
+                    os.remove(tmp)
+                    raise DownloadError(f"collected copy rejected: {exc}") from exc
+                os.replace(tmp, path)
+        except (OSError, EOFError, DownloadError) as exc:
+            self.state.mark_result(source, False, errors=[str(exc)], duration=time.monotonic() - started)
+            return {"ok": False, "error": str(exc), "changed": False, "available": os.path.exists(path)}
+        self.state.mark_result(source, True, changed=changed, stats={
+            "file_size": len(body), "from": "update scheduler", "collected_at": datetime.fromtimestamp(
+                os.path.getmtime(up), timezone.utc).isoformat()}, duration=time.monotonic() - started,
+            merge_stats=True)
+        return {"ok": True, "changed": changed, "available": True, "error": None, "sha256": sha,
+                "from_upstream": True}
+
     def download(self) -> Dict[str, Any]:
-        """Download catalog and price guide (conditional, validated). Blocking."""
+        """Catalog and price guide (conditional, validated). Blocking.
+
+        When the app's update scheduler collects Cardmarket's files every night, its copies are used
+        and nothing is downloaded a second time; otherwise the files are fetched here."""
         results: Dict[str, Any] = {}
+        upstream = self._upstream_active()
         for source, url, path, validator in (
             (SOURCE_CM_CATALOG, PRODUCTS_URL, self.catalog_path, validate_products_file),
             (SOURCE_CM_PRICE_GUIDE, PRICE_GUIDE_URL, self.price_guide_path, validate_price_guide_file),
         ):
+            if upstream:
+                res = self._from_upstream(source, path, validator)
+                results[source] = res or {"ok": False, "changed": False, "available": os.path.exists(path),
+                                          "error": "waiting for the update scheduler's first Cardmarket download"}
+                continue
             started = time.monotonic()
             self.state.mark_attempt(source)
             try:

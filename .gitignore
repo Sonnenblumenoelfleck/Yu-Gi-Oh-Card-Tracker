@@ -30,3 +30,4 @@ build/
 # Scanner model weights (downloaded by Ultralytics) and the art-index cache
 *.pt
 debug/scans/
+debug/scan_bench/

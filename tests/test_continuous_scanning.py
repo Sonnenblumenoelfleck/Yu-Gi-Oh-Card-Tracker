@@ -611,8 +611,14 @@ def test_r1_03_hands_free_zero_raw_disk_churn_and_state_machine_sync(tmp_path):
     page.save_raw_scan = True  # Even when global debug raw-save is True, hands-free defaults to False!
     page.art_match_threshold = 0.42
     page.rotation = 0
-    page.consumer_timer = MagicMock()
     page._timers = []
+
+    # This transport test bypasses image decoding. The real JPEG gate is tested below.
+    from types import SimpleNamespace
+    def accept_frame(content, trigger, absent, enqueue):
+        accepted = enqueue("new_card")
+        return SimpleNamespace(accepted=accepted, reason="new_card" if accepted else "queue_full")
+    page._gate_frame = accept_frame
 
     fake_jpeg_b64 = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff\xe0TEST\xff\xd9").decode("ascii")
     payload = {
@@ -629,9 +635,20 @@ def test_r1_03_hands_free_zero_raw_disk_churn_and_state_machine_sync(tmp_path):
         },
     }
 
-    with patch("src.ui.scan.scanner_service.scanner_manager", mgr):
-        for _ in range(3):
-            asyncio.run(page.handle_hands_free_frame(payload))
+    with patch("src.ui.scan.scanner_service.scanner_manager", mgr), patch("src.ui.scan.ui.run_javascript") as hud:
+        asyncio.run(page.handle_hands_free_frame(payload))
+        assert "triggerCapturePulse" in hud.call_args.args[0]
+        asyncio.run(page.handle_hands_free_frame(dict(payload, previous_b64=fake_jpeg_b64)))
+        prior = base64.b64encode(b"prior").decode("ascii")
+        asyncio.run(page.handle_hands_free_frame(dict(payload, previous_b64=prior)))
+        first, duplicate, burst = mgr.scan_queue
+        assert first.frames_bytes is None and duplicate.frames_bytes is None
+        assert burst.frames_bytes == [b"prior", first.image_bytes]
+        assert burst.image_bytes == first.image_bytes
+        mgr.max_queue_size = 3
+        asyncio.run(page.handle_hands_free_frame(payload))
+        assert "Queue full" in hud.call_args.args[0]
+        assert "triggerCapturePulse" not in hud.call_args.args[0]
 
     # Python state machine stays 100% synced across all 3 browser captures
     assert page.state_machine.total_captures == 3
@@ -643,7 +660,59 @@ def test_r1_03_hands_free_zero_raw_disk_churn_and_state_machine_sync(tmp_path):
     assert os.listdir(temp_dir) == []
 
 
-def test_r1_05_default_first_ed_and_start_camera_null_device_id(tmp_path):
+def test_queue_rejection_and_refocus_retry_real_jpeg():
+    cv2 = pytest.importorskip("cv2")
+    import numpy as np
+    from src.services.scanner.capture_gate import CaptureGate
+    from src.ui.scan import ScanPage
+
+    page = ScanPage.__new__(ScanPage)
+    page.hands_free_paused = False
+    page.stack_mode = True
+    page.capture_gate = CaptureGate()
+    page.state_machine = CardReplacementStateMachine()
+    page._build_scan_options = lambda **kwargs: {}
+    mgr = ScannerManager()
+    mgr.max_queue_size = 1
+    mgr.paused = False
+    assert mgr.submit_frame_bytes(b"occupied", {})
+
+    def send(frame, attempt, boosted=False):
+        jpeg = cv2.imencode(".jpg", frame)[1]
+        asyncio.run(page.handle_hands_free_frame({
+            "image_b64": base64.b64encode(jpeg).decode(),
+            "trigger": "settled_after_motion", "attempt": attempt,
+            "metrics": {"boosted": boosted},
+        }))
+
+    sharp = np.random.default_rng(42).integers(0, 256, (320, 480, 3), dtype=np.uint8)
+    with patch("src.ui.scan.scanner_service.scanner_manager", mgr), patch("src.ui.scan.ui.run_javascript") as hud:
+        send(np.zeros_like(sharp), 123)
+        assert 'retryHandsFreeCapture(123, "Out of focus")' in hud.call_args.args[0]
+        send(sharp, 124)
+        assert 'retryHandsFreeCapture(124, "Queue full")' in hud.call_args.args[0]
+        assert page.capture_gate.accepted == page.state_machine.total_captures == 0
+        mgr.scan_queue.pop()
+        send(sharp, 125)
+        assert "triggerCapturePulse" in hud.call_args.args[0]
+        assert page.capture_gate.accepted == page.state_machine.total_captures == 1
+        assert len(mgr.scan_queue) == 1
+        assert mgr.scan_queue[0].options["gate_reason"] == "new_card"
+        assert page.capture_gate.history[-1].trigger == "settled_after_motion"
+        mgr.scan_queue.clear()
+        page.capture_gate.config.cooldown_s = 0
+        # A delayed/replayed event cannot enqueue another placement.
+        send(np.flip(sharp, axis=1), 125)
+        send(np.flip(sharp, axis=1), 124)
+        assert not mgr.scan_queue
+        send(np.flip(sharp, axis=1), 126, boosted=True)
+        assert len(mgr.scan_queue) == 1
+        assert mgr.scan_queue[0].options["gate_reason"] == "dim_review"
+        assert "Dim capture queued for review" in hud.call_args.args[0]
+
+
+@pytest.mark.parametrize("hybrid_verified", [False, True])
+def test_r1_05_default_first_ed_and_start_camera_null_device_id(tmp_path, hybrid_verified):
     from src.ui.scan import ScanPage
 
     async def _fake_io_bound(fn, *args, **kwargs):
@@ -683,10 +752,11 @@ def test_r1_05_default_first_ed_and_start_camera_null_device_id(tmp_path):
             "set_code": "LOB-EN005",
             "rarity": "Ultra Rare",
             "language": "EN",
-            "first_edition": False,  # OCR did not detect 1st Ed -> default_first_ed applies
+            "first_edition": False,
+            "hybrid_verified": hybrid_verified,
         }))
 
-    assert page.recent_collection.cards[0].variants[0].entries[0].first_edition is True
+    assert page.recent_collection.cards[0].variants[0].entries[0].first_edition is (not hybrid_verified)
 
     # Verify start_camera passes JS null (never "None") when device_id is None
     js_calls = []
@@ -730,3 +800,125 @@ def test_r1_06_submit_frame_bytes_bounded_backpressure(tmp_path):
     assert len(mgr.scan_queue) == 3
     notif = mgr.get_latest_notification()
     assert notif is not None and notif[0] == "warning"
+
+
+def test_manual_and_force_copy_share_hands_free_placement():
+    cv2 = pytest.importorskip("cv2")
+    import numpy as np
+    from src.services.scanner.capture_gate import CaptureGate
+    from src.ui.scan import ScanPage
+
+    page = ScanPage.__new__(ScanPage)
+    page.hands_free_enabled = True
+    page.hands_free_paused = False
+    page.capture_gate = CaptureGate()
+    page.capture_gate.config.cooldown_s = 0
+    page.state_machine = CardReplacementStateMachine()
+    page._build_scan_options = lambda **kwargs: {}
+    page.scan_overlay_duration = 0
+    page.rotation = 0
+    mgr = ScannerManager()
+    mgr.paused = False
+    mgr.max_queue_size = 1
+    frame = np.random.default_rng(42).integers(0, 256, (320, 480, 3), dtype=np.uint8)
+    data = "data:image/jpeg;base64," + base64.b64encode(cv2.imencode(".jpg", frame)[1]).decode()
+
+    def javascript(code):
+        if code.startswith("captureSingleFrame("):
+            return asyncio.sleep(0, result=data)
+
+    with patch("src.ui.scan.scanner_service.scanner_manager", mgr), \
+         patch("src.ui.scan.ui.run_javascript", side_effect=javascript) as browser, \
+         patch("src.ui.scan.ui.notify"):
+        asyncio.run(page.trigger_live_scan())
+        assert len(mgr.scan_queue) == 1
+        assert browser.call_args.args[0] == "consumeManualPlacement()"
+        browser.reset_mock()
+        asyncio.run(page.force_copy_scan())
+        assert page.capture_gate.accepted == 1
+        assert not any("consumeManualPlacement" in c.args[0] for c in browser.call_args_list)
+        mgr.scan_queue.clear()
+        asyncio.run(page.handle_hands_free_frame(dict(image_b64=data, attempt=100)))
+        asyncio.run(page.trigger_live_scan())
+        asyncio.run(page.handle_hands_free_frame(dict(image_b64="YmFkCg==", attempt=101)))
+        assert len(mgr.scan_queue) == 0
+        asyncio.run(page.force_copy_scan())
+        assert page.capture_gate.accepted == 2 and len(mgr.scan_queue) == 1
+        assert any("consumeManualPlacement" in c.args[0] for c in browser.call_args_list)
+
+
+def test_page_consumes_final_result_after_idle_and_reviews_repeat():
+    from src.services.review_queue import ReviewQueueService
+    from src.services.scanner.models import ScanResult
+    from src.ui.scan import ScanPage
+
+    manager = ScannerManager()
+    page = ScanPage.__new__(ScanPage)
+    page.event_queue = pyqueue.Queue()
+    page.tabs = MagicMock(value="Live Scan")
+    page.capture_previews = MagicMock(page_id="test")
+    page._processed_captures = 0
+    page.review_queue = ReviewQueueService(storage_path=None)
+    page.on_card_confirmed = AsyncMock()
+    page.on_review_queue_changed = MagicMock()
+    page.refresh_debug_ui = MagicMock()
+
+    async def immediate(fn):
+        return fn()
+
+    async def run():
+        for i in range(2):
+            if i:
+                manager.result_queue.put(ScanResult(
+                    from_placement=True, hybrid={"signals": ["Camera frame"]}, review_reason="capture_error"))
+                await page.event_consumer()
+            # Camera continues sampling even when no work remains.
+            await page.event_consumer()
+            manager.result_queue.put(ScanResult(
+                from_placement=True, card_id=42, name="Test", set_code="TEST-EN001",
+                rarity="Common", auto_accept=True, overall_confidence=1.0,
+                candidates=[dict(card_id=42, set_code="TEST-EN001", rarity="Common", score=100)],
+            ))
+            await page.event_consumer()
+            assert manager.result_queue.empty()
+
+    with patch("src.ui.scan.scanner_service.scanner_manager", manager), \
+         patch("src.ui.scan.run.io_bound", immediate), patch("src.ui.scan.ui.notify") as notify:
+        asyncio.run(run())
+        assert not any(call.kwargs.get("type") == "negative" for call in notify.call_args_list)
+    page.on_card_confirmed.assert_awaited_once()
+    page.refresh_debug_ui.assert_not_called()
+    assert page._processed_captures == 3
+    assert page.review_queue.pending_count() == 2
+    assert not page.review_queue.batch_accept_above_threshold(0)
+
+
+def test_lookup_and_result_routing_across_tabs_and_page_deletion():
+    from src.services.scanner.models import ScanResult
+    from src.services.scanner.previews import CapturePreviews
+
+    from src.services.review_queue import ReviewQueueService
+
+    first, second = CapturePreviews(), CapturePreviews()
+    manager = ScannerManager()
+    manager.invoke_fallback_recognizer = AsyncMock()
+    for page, card in [(first, 1), (second, 2), (first, 3)]:
+        result = ScanResult(card_id=card, preview_page=page.page_id, auto_accept=True, hybrid_verified=True,
+                            overall_confidence=1.0, set_code="TEST-EN001", rarity="Common",
+                            candidates=[dict(card_id=card, set_code="TEST-EN001", rarity="Common", confidence=1.0)])
+        manager.lookup_queue.put(dict(precomputed_result=result, preview_page=page.page_id))
+
+    asyncio.run(manager.process_pending_lookups(second.page_id))
+    assert manager.get_latest_result(first.page_id) is None
+    assert manager.get_latest_result(second.page_id)["card_id"] == 2
+    asyncio.run(manager.process_pending_lookups(first.page_id))
+    assert manager.get_latest_result(second.page_id) is None
+    assert manager.get_latest_result(first.page_id)["card_id"] == 1
+    first.close()
+    asyncio.run(manager.process_pending_lookups(second.page_id))
+    recovered = manager.get_latest_result(second.page_id)
+    assert recovered["card_id"] == 3 and not recovered["auto_accept"]
+    queue = ReviewQueueService(storage_path=None)
+    item = queue.enqueue_scan_result(recovered)
+    assert not item.set_code and not queue.batch_accept_above_threshold(0)
+    assert manager.is_idle()

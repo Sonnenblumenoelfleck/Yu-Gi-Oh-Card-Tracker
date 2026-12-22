@@ -44,7 +44,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from src.core.models import ApiCard
 from src.services.cardmarket.catalog import CatalogProduct
-from src.services.sources.yaml_yugi import printing_key, rarity_key
+from src.services.multisource.yaml_yugi import printing_key, rarity_key
 
 MAPPING_VERSION = 2
 MAX_SAMPLES = 200

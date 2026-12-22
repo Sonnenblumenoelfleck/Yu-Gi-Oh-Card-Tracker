@@ -14,9 +14,9 @@ import requests
 from src.core.models import ApiCard
 from src.services.card_database_updater import CardDatabaseUpdater
 from src.services.data_update_manager import DataUpdateManager, UpdateBusyError
-from src.services.sources.downloader import DownloadError, SourceDownloader, load_meta
-from src.services.sources.state import SOURCE_YGOPRODECK, SourceStateStore, UpdateLock
-from src.services.sources.yaml_yugi import (
+from src.services.multisource.downloader import DownloadError, SourceDownloader, load_meta
+from src.services.multisource.state import SOURCE_YGOPRODECK, SourceStateStore, UpdateLock
+from src.services.multisource.yaml_yugi import (
     canonical_rarity,
     load_cards_from_payload,
     parse_set_code,
@@ -469,3 +469,90 @@ def test_cancelled_job_kills_worker(tmp_path, monkeypatch):
 
     asyncio.run(scenario())
     assert procs and procs[0].returncode is not None  # worker was killed, no orphan
+
+
+# --------------------------------------------------------------------------- coordination with upstream's scheduler
+def test_supplements_apply_without_a_new_download(isolated_db):
+    """With the reviewed automatic catalog updates, localized printings are applied to the stored base."""
+    service = _service(isolated_db)
+    asyncio.run(service.save_card_database([api_card(TROOPER_ID, "Vulkanischer Soldat", [
+        api_set(TROOPER_ID, "LD10-EN019", "Ultra Rare")])], "de"))
+
+    def hook(lang, cards):
+        for c in cards:
+            if c.id == TROOPER_ID and not any(s.set_code == "LD10-DE019" for s in c.card_sets):
+                c.card_sets.append(api_set(TROOPER_ID, "LD10-DE019", "Ultra Rare", source="yaml_yugi", print_language="DE"))
+        return cards
+    service.set_post_merge_hook(hook)
+    with patch("src.services.ygo_api.requests.get", MagicMock(side_effect=AssertionError("no download"))):
+        assert asyncio.run(service.apply_supplements("de")) == 1
+    codes = {s.set_code for s in service._cards_cache["de"][0].card_sets}
+    assert codes == {"LD10-EN019", "LD10-DE019"}
+    stored = json.load(open(service._get_db_file("de")))
+    assert {s["set_code"] for s in stored[0]["card_sets"]} == codes
+
+
+def test_scheduler_applies_only_supplements_when_upstream_catalog_automation_is_on(tmp_path, monkeypatch):
+    import src.services.data_update_manager as dum
+    mgr = DataUpdateManager.__new__(DataUpdateManager)
+    mgr._config = lambda key, default=None: default
+    mgr.lock = MagicMock(locked=False)
+    mgr._due = lambda source, hours: True
+    calls = []
+
+    async def supplements(*a, **k):
+        calls.append("supplements")
+        return {}
+
+    async def all_languages(*a, **k):
+        calls.append("raw refresh")
+        return {}
+
+    async def prices(*a, **k):
+        calls.append("prices")
+        return {}
+    mgr.update_supplements, mgr.update_all_languages, mgr.update_prices = supplements, all_languages, prices
+    mgr.known_languages = lambda: ["en"]
+    monkeypatch.setattr(dum, "upstream_catalog_automation", lambda: True)
+    asyncio.run(mgr.run_due_updates())
+    assert calls == ["supplements", "prices"]
+    calls.clear()
+    monkeypatch.setattr(dum, "upstream_catalog_automation", lambda: False)
+    asyncio.run(mgr.run_due_updates())
+    assert calls == ["raw refresh", "prices"]
+
+
+def test_cardmarket_files_come_from_the_update_scheduler(tmp_path, monkeypatch):
+    """No second Cardmarket download: the scheduler's verbatim copies are validated and used."""
+    import gzip
+    from src.services.cardmarket.service import CardmarketPricing
+    from src.services.multisource.state import SOURCE_CM_CATALOG, SOURCE_CM_PRICE_GUIDE
+    data = tmp_path / "data"
+    (data / "sources").mkdir(parents=True)
+    products = {"version": 1, "createdAt": "2026-12-22T02:00:00+0100",
+                "products": [{"idProduct": 1, "name": "Card", "idCategory": 5, "categoryName": "Yugioh Single",
+                              "idExpansion": 9, "idMetacard": 1, "dateAdded": "2020-01-01 00:00:00"}] * 1}
+    guide = {"version": 1, "createdAt": "2026-12-22T02:47:00+0100",
+             "priceGuides": [{"idProduct": 1, "idCategory": 5, "avg": 1.0, "low": 0.5, "trend": 0.9}]}
+    (data / "sources" / "cardmarket_singles.json.gz").write_bytes(gzip.compress(json.dumps(products).encode()))
+    (data / "sources" / "cardmarket_guide.json.gz").write_bytes(gzip.compress(json.dumps(guide).encode()))
+    downloader = MagicMock()
+    downloader.fetch.side_effect = AssertionError("must not download")
+    svc = CardmarketPricing(SourceStateStore(str(data / "sources" / "state.json")), data_dir=str(data),
+                            downloader=downloader)
+    monkeypatch.setattr(svc, "_upstream_active", lambda: True)
+    monkeypatch.setattr("src.services.cardmarket.service.validate_products_file", lambda p: None)
+    monkeypatch.setattr("src.services.cardmarket.service.validate_price_guide_file", lambda p: None)
+    res = svc.download()
+    assert res[SOURCE_CM_CATALOG]["from_upstream"] and res[SOURCE_CM_PRICE_GUIDE]["from_upstream"]
+    assert json.load(open(svc.price_guide_path))["priceGuides"][0]["trend"] == 0.9
+    assert svc.download()[SOURCE_CM_PRICE_GUIDE]["changed"] is False      # same copy: unchanged
+    # a damaged / invalid collected copy is rejected and the last good file stays
+    (data / "sources" / "cardmarket_guide.json.gz").write_bytes(gzip.compress(b'{"priceGuides": []}'))
+
+    def reject(path):
+        raise ValueError("no prices")
+    monkeypatch.setattr("src.services.cardmarket.service.validate_price_guide_file", reject)
+    res = svc.download()
+    assert not res[SOURCE_CM_PRICE_GUIDE]["ok"] and res[SOURCE_CM_PRICE_GUIDE]["available"]
+    assert json.load(open(svc.price_guide_path))["priceGuides"][0]["trend"] == 0.9

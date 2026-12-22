@@ -7,9 +7,14 @@ from src.ui.components.single_card_view import SingleCardView
 from src.ui.theme import page_header, TILE_GRID_COLUMNS
 from src.ui.collection import build_collector_rows, CollectorRow, CardViewModel, CARD_GRID_COLUMNS
 from src.core.persistence import persistence
-from src.ui.save_conflict import save_collection_from_ui
+from src.core.changelog_manager import changelog_manager
+from src.services.collection_editor import CollectionEditor, EditError
+from src.services.pending_changelog import PendingChangelog
+from src.ui.collection_saving import CollectionSaving
+from src.ui.save_conflict import save_collection_from_ui, error_text
 from src.core.utils import transform_set_code, normalize_set_code
 from src.services.card_text_match import card_identity_matches
+from src.services.catalog_sets import image_key, is_set_id, prefix_of
 import asyncio
 import logging
 from datetime import datetime
@@ -17,7 +22,8 @@ import re
 
 logger = logging.getLogger(__name__)
 
-def build_set_rows(api_cards, collection, target_set_code):
+def build_set_rows(api_cards, collection, target_set_code, set_id=None, matcher=None):
+    """Rows of one set. ``set_id`` with ``matcher`` leaves out other sets with the same prefix."""
     rows = []
     # Build ownership map
     owned_map = {} # card_id -> CollectionCard
@@ -33,7 +39,8 @@ def build_set_rows(api_cards, collection, target_set_code):
 
         # Filter sets for this specific target set
         # We match if the set code starts with the prefix (case insensitive)
-        matching_sets = [s for s in card.card_sets if s.set_code.split('-')[0].lower() == prefix]
+        matching_sets = [s for s in card.card_sets if s.set_code.split('-')[0].lower() == prefix
+                         and (matcher is None or matcher.set_id(s.set_code, s.set_name) == set_id)]
 
         for s in matching_sets:
             # Check ownership
@@ -128,7 +135,7 @@ def build_consolidated_rows(api_cards, collection):
         ))
     return rows
 
-class BrowseSetsPage:
+class BrowseSetsPage(CollectionSaving):
     def __init__(self):
         self.state = {
             'view': 'gallery', # gallery, detail
@@ -227,6 +234,38 @@ class BrowseSetsPage:
         self.single_card_view = SingleCardView()
         self.filter_pane = None # For detail view
         self.filter_dialog = None
+        # Undo entries (Collection > Undo Last) are written once a change is saved.
+        self.pending_log = PendingChangelog(changelog_manager)
+
+    # What CollectionSaving needs to know about this page
+    def _selected_file(self): return self.state['selected_collection_file']
+    def _select_file(self, filename): self.state['selected_collection_file'] = filename
+    def _get_collection(self): return self.state['current_collection']
+    def _set_collection(self, collection): self.state['current_collection'] = collection
+
+    async def _write_collection(self, collection, filename):
+        await save_collection_from_ui(collection, filename, self.pending_log)
+
+    async def load_selected_collection(self) -> bool:
+        """Load the selected file (or none); ``False`` if that failed or another one was selected."""
+        if not await self.save_before_load():
+            return False
+        load_id = self.begin_load()
+        filename = self.state['selected_collection_file']
+        self.show_collection(None, None)  # no edits while loading, and none if it fails
+        collection = None
+        if filename:
+            try:
+                collection = await run.io_bound(persistence.load_collection, filename)
+            except Exception as e:
+                logger.error(f"Error loading collection: {e}")
+                if self.load_is_current(load_id):
+                    ui.notify(f"Error loading collection: {error_text(e)}", type='negative')
+                return False
+        if not self.load_is_current(load_id):
+            return False
+        self.show_collection(collection, filename)
+        return True
 
     async def select_collection_dialog(self):
         files = persistence.list_collections()
@@ -265,31 +304,38 @@ class BrowseSetsPage:
     async def handle_card_save(self, c, set_code, rarity, language, quantity, condition, first_edition, image_id, variant_id, mode, **kwargs):
         # Check if collection is selected
         if not self.state['current_collection']:
+             if self.state['selected_collection_file']:
+                 ui.notify('The selected collection is not loaded (yet); nothing was changed.', type='warning')
+                 return
              # Prompt user
              filename = await self.select_collection_dialog()
              if not filename:
                  return # Cancelled
 
              # Set and Load
-             self.state['selected_collection_file'] = filename
-             try:
-                 persistence.save_ui_state({'last_collection': filename})
-                 self.state['current_collection'] = await run.io_bound(persistence.load_collection, filename)
-                 # Update Header UI (Dropdown)
-                 if hasattr(self, 'render_set_header'):
-                     self.render_set_header.refresh()
-             except Exception as e:
-                 logger.error(f"Error loading selected collection: {e}")
-                 ui.notify(f"Error loading collection: {e}", type='negative')
+             if not await self.switch_collection(filename) or not await self.load_selected_collection():
                  return
+             persistence.save_ui_state({'last_collection': filename})
+             # Update Header UI (Dropdown)
+             if hasattr(self, 'render_set_header'):
+                 self.render_set_header.refresh()
 
-        # Proceed with Save
-        col = self.state['current_collection']
-        from src.services.collection_editor import CollectionEditor
+        # Proceed with Save, into the collection the card view was opened for
+        current = self.editing()
+        if not current:
+            return
+        col, col_file = current
 
         try:
-            CollectionEditor.apply_change(col, c, set_code, rarity, language, quantity, condition, first_edition, image_id, variant_id, mode, **kwargs)
-            await save_collection_from_ui(col, self.state['selected_collection_file'])
+            records = self.record(col, col_file, [c.id], lambda: CollectionEditor.apply_copies(
+                col, c, set_code=set_code, rarity=rarity, language=language, quantity=quantity,
+                condition=condition, first_edition=first_edition, image_id=image_id, variant_id=variant_id,
+                mode=mode, **kwargs), f"Edited {c.name}")
+            if not records:
+                ui.notify('Nothing changed: the collection already has these values.', type='info')
+                return
+            if not await self.save_collection_now(col, col_file):
+                return  # the user was told; the change is kept and saved with the next one
 
             # Refresh Details
             # If we are in detail view, we likely want to reload the set details to update counts
@@ -301,9 +347,11 @@ class BrowseSetsPage:
                     self.render_set_header.refresh()
 
             ui.notify('Collection Updated', type='positive')
+        except EditError as e:
+            ui.notify(str(e), type='warning')
         except Exception as e:
             logger.error(f"Error saving card: {e}")
-            ui.notify(f"Error saving card: {e}", type='negative')
+            ui.notify(f"Error saving card: {error_text(e)}", type='negative')
 
     async def load_data(self):
         # Load Sets
@@ -312,7 +360,11 @@ class BrowseSetsPage:
         # Override with real counts from local DB
         try:
             real_counts = await ygo_service.get_real_set_counts()
+            by_id = await ygo_service.get_set_counts_by_id()
             for s in sets_info:
+                if s.get('id'):
+                    s['count'] = by_id.get(s['id'], s.get('count') or 0)
+                    continue
                 code = s.get('code')
                 if code:
                     prefix = code.split('-')[0].upper()
@@ -328,16 +380,7 @@ class BrowseSetsPage:
 
         await self.apply_set_filters()
 
-        # Reset current collection
-        self.state['current_collection'] = None
-
-        # Load Collection
-        self.state['current_collection'] = None
-        if self.state['selected_collection_file']:
-             try:
-                self.state['current_collection'] = await run.io_bound(persistence.load_collection, self.state['selected_collection_file'])
-             except Exception as e:
-                logger.error(f"Error loading collection: {e}")
+        await self.load_selected_collection()
 
     def date_to_int(self, date_str):
         # YYYY-MM-DD -> total_months
@@ -473,8 +516,11 @@ class BrowseSetsPage:
         cards = await ygo_service.get_set_cards(set_code)
         self.state['detail_cards'] = cards
 
-        # Build Rows
-        rows = await run.io_bound(build_set_rows, cards, self.state['current_collection'], set_code)
+        # Build Rows (a set id also tells sets with the same prefix apart)
+        info = self.state.get('selected_set_info') or {}
+        matcher = ygo_service.set_matcher() if is_set_id(set_code) else None
+        rows = await run.io_bound(build_set_rows, cards, self.state['current_collection'],
+                                  info.get('code') if matcher else set_code, set_code if matcher else None, matcher)
         self.state['detail_rows_collectors'] = rows
         self.state['detail_rows'] = rows # Keep legacy ref just in case
 
@@ -621,7 +667,7 @@ class BrowseSetsPage:
         elif key == 'Owned':
              res.sort(key=lambda x: get_qty(x), reverse=desc)
         elif key == 'Set Code':
-             current_set_prefix = self.state.get('selected_set', '').split('-')[0].lower() if is_cons else ""
+             current_set_prefix = prefix_of(self.state.get('selected_set', '')).lower() if is_cons else ""
              def get_set_code(x):
                  if is_cons:
                      # For consolidated, try to find the matching set code for current set
@@ -747,7 +793,7 @@ class BrowseSetsPage:
 
                         # Sort by rarity (rarest first)
                         def get_card_rarity_index(c):
-                             target_prefix = set_code.split('-')[0].lower()
+                             target_prefix = prefix_of(set_code).lower()
                              best_idx = 999
                              if c.card_sets:
                                  for s in c.card_sets:
@@ -854,7 +900,7 @@ class BrowseSetsPage:
     def render_set_card(self, set_info):
         async def on_click(e):
             logger.info(f"Click detected on set: {set_info['code']}")
-            await self.open_set_detail(set_info['code'])
+            await self.open_set_detail(set_info.get('id') or set_info['code'])
 
         # Use a plain div with q-card class
         with ui.element('div').classes('oy-accent-border-hover q-card w-full p-0 overflow-hidden cursor-pointer hover:-translate-y-0.5 transition-all relative') \
@@ -865,7 +911,7 @@ class BrowseSetsPage:
             with ui.element('div').classes('relative w-full h-[240px] sm:h-[320px] md:h-[420px] xl:h-[480px] 2xl:h-[600px] bg-black/40 overflow-hidden'):
                 # Content Container
                 content_container = ui.element('div').classes('w-full h-full')
-                self.render_set_visual(content_container, set_info['code'], set_info.get('image'))
+                self.render_set_visual(content_container, image_key(set_info), set_info.get('image'))
 
             # Text Area
             with ui.column().classes('px-4 py-3 w-full gap-0'):
@@ -1190,7 +1236,7 @@ class BrowseSetsPage:
             # Image
             with ui.element('div').classes('w-32 h-64 relative bg-black/40 rounded-xl border border-white/10 shadow-lg overflow-hidden flex-none'):
                  container = ui.element('div').classes('w-full h-full')
-                 self.render_set_visual(container, info['code'], info.get('image'))
+                 self.render_set_visual(container, image_key(info), info.get('image'))
 
             # Info
             with ui.column().classes('gap-2 flex-grow min-w-0'):
@@ -1212,7 +1258,9 @@ class BrowseSetsPage:
                     file_options[f] = (f[:-5] if f.endswith('.json') else f)
 
                 async def change_col(e):
-                    self.state['selected_collection_file'] = e.value
+                    if not await self.switch_collection(e.value):
+                        self.render_set_header.refresh()  # show the collection the page still has
+                        return
                     try:
                        await run.io_bound(persistence.save_ui_state, {'last_collection': e.value})
                     except Exception as exc:

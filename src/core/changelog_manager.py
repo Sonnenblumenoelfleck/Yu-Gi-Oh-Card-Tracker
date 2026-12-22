@@ -1,3 +1,4 @@
+import hashlib
 import os
 import json
 import time
@@ -28,32 +29,43 @@ class ChangelogManager:
         # Distinct log file for each collection file
         return os.path.join(self.data_dir, f"{safe_name}.log")
 
-    def log_change(self, collection_name: str, action_type: str, card_data: Dict[str, Any], quantity: int):
+    def log_change(self, collection_name: str, action_type: str, card_data: Dict[str, Any], quantity: int,
+                   stacks: Optional[List[Dict[str, Any]]] = None):
         """
         Logs a single change to the collection's changelog.
-        action_type: 'ADD' or 'REMOVE'
+        action_type: 'ADD', 'REMOVE' or 'EDIT' (same copies, other price, date or value)
         card_data: dict containing card identifiers and variant properties
+        stacks: the changed stacks before and after, so undo restores them exactly
+                (see ``src.services.undo_service.change_records``)
         """
-        self._write_entry(collection_name, {
+        entry = {
             "action": action_type,
             "quantity": quantity,
             "card_data": card_data,
             "type": "single"
-        })
+        }
+        if stacks:
+            entry["stacks"] = stacks
+        return self._write_entry(collection_name, entry)
 
-    def log_batch_change(self, collection_name: str, description: str, changes: List[Dict[str, Any]]):
+    def log_batch_change(self, collection_name: str, description: str, changes: List[Dict[str, Any]],
+                         operation_id: Optional[str] = None):
         """
         Logs a batch of changes as a single transaction.
         changes: List of dicts, each containing {'action':..., 'quantity':..., 'card_data':...}
+        operation_id: the change is one part of this operation (``src.services.operations``),
+                      which also changed other stores and is undone as a whole
         """
-        self._write_entry(collection_name, {
+        return self._write_entry(collection_name, {
             "action": "BATCH",
             "description": description,
             "changes": changes,
-            "type": "batch"
-        })
+            "type": "batch",
+            **({"operation_id": operation_id} if operation_id else {}),
+        }, raise_errors=operation_id is not None)  # the operation tries again
 
-    def _write_entry(self, collection_name: str, entry_data: Dict[str, Any], raise_errors: bool = False):
+    def _write_entry(self, collection_name: str, entry_data: Dict[str, Any], raise_errors: bool = False) -> int:
+        """Append one line and return its id."""
         filepath = self._get_filepath(collection_name)
         timestamp_ns = time.time_ns()
         entry_data['id'] = next(self._entry_ids)
@@ -61,8 +73,10 @@ class ChangelogManager:
 
         try:
             os.makedirs(self.data_dir, exist_ok=True)
-            with open(filepath, 'a', encoding='utf-8') as f:
-                f.write(json.dumps(entry_data) + "\n")
+            with open(filepath, 'ab') as f:
+                # A line that a crash or a full disk cut off must not swallow this one.
+                torn = f.tell() > 0 and not self._ends_with_newline(filepath)
+                f.write(("\n" if torn else "").encode() + json.dumps(entry_data).encode("utf-8") + b"\n")
                 f.flush()
                 os.fsync(f.fileno())
 
@@ -74,6 +88,43 @@ class ChangelogManager:
             logger.error(f"Failed to log change for {collection_name}: {e}")
             if raise_errors:
                 raise
+        return entry_data['id']
+
+    def _deleted(self) -> List[str]:
+        folder = os.path.join(self.data_dir, "deleted")
+        return [os.path.join(folder, name) for name in sorted(os.listdir(folder))] if os.path.isdir(folder) else []
+
+    def put_aside(self, collection_name: str, content: Any = None) -> None:
+        """The collection was deleted: a new one of its name must not get its changes. ``content``: what it held."""
+        path = self._get_filepath(collection_name)
+        if os.path.exists(path):
+            folder = os.path.join(self.data_dir, "deleted")
+            os.makedirs(folder, exist_ok=True)
+            os.replace(path, os.path.join(folder, f"{os.path.basename(collection_name)}.{_mark(content)}.{time.time_ns()}.log"))
+
+    def follow_new_file(self, collection_name: str, content: Any) -> None:
+        """A file of this name was made. If it holds what a deleted one of the name held, the deletion was undone and
+        its changes are back; else it has none yet."""
+        start = f"{os.path.basename(collection_name)}.{_mark(content)}."
+        old = [path for path in self._deleted() if os.path.basename(path).startswith(start)] if content else []
+        self.put_aside(collection_name)
+        if old:
+            os.replace(old[-1], self._get_filepath(collection_name))
+
+    def was_deleted_with(self, operation_id: str) -> bool:
+        """Whether a deleted collection holds the changes of this operation."""
+        wanted = json.dumps(operation_id).encode()
+        for path in self._deleted():
+            with open(path, "rb") as handle:
+                if any(wanted in line for line in handle):
+                    return True
+        return False
+
+    @staticmethod
+    def _ends_with_newline(filepath: str) -> bool:
+        with open(filepath, 'rb') as f:
+            f.seek(-1, os.SEEK_END)
+            return f.read(1) == b"\n"
 
     def get_last_change(self, collection_name: str) -> Optional[Dict[str, Any]]:
         """Returns the last change that has not been undone, or None."""
@@ -124,8 +175,11 @@ class ChangelogManager:
             effective.append(entry)
         return effective
 
-    def undo_last_change(self, collection_name: str) -> Optional[Dict[str, Any]]:
+    def undo_last_change(self, collection_name: str, expected_id: Optional[int] = None) -> Optional[Dict[str, Any]]:
         """Mark the last effective change as undone and return it.
+
+        With ``expected_id``, only if the last change still is that one; otherwise
+        nothing is written and ``None`` is returned.
 
         Appends a compensating ``undo`` line (the original stays in the file)
         and records an ``undo`` entry in the audit history. The caller applies
@@ -136,6 +190,17 @@ class ChangelogManager:
             return None
 
         last_item = history[-1]
+        if expected_id is not None and last_item.get('id') != expected_id:
+            return None
+        return self._mark_undone(collection_name, last_item)
+
+    def undo_change(self, collection_name: str, change_id: int) -> Optional[Dict[str, Any]]:
+        """Mark one change as undone, wherever it is in the history; ``None`` if it
+        does not exist or was undone before."""
+        change = next((c for c in self.load_history(collection_name) if c.get('id') == change_id), None)
+        return self._mark_undone(collection_name, change) if change else None
+
+    def _mark_undone(self, collection_name: str, last_item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         marker = {
             "action": "UNDO",
             "type": "undo",
@@ -157,6 +222,10 @@ class ChangelogManager:
             metadata={"undoes_changelog_id": last_item.get('id')},
         )
         return last_item
+
+
+def _mark(content: Any) -> str:
+    return hashlib.sha256(json.dumps(content, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16] if content else "0" * 16
 
 
 def _inverse_change(change: Dict[str, Any]) -> Dict[str, Any]:
