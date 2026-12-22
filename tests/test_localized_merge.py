@@ -224,3 +224,20 @@ def test_english_merge_is_idempotent_for_cards_unknown_to_ygoprodeck():
     second = LocalizedDatabaseMerger().merge("en", copy.deepcopy(first.cards), yy_cards([raw]))
     assert [c.model_dump() for c in second.cards] == snapshot
     assert by_id(second.cards)[12345679].name_en is None
+
+
+def test_child_processes_get_absolute_paths(tmp_path, monkeypatch):
+    """The checks run in the program folder; a data folder elsewhere must still be found (found in a container)."""
+    import os
+    import subprocess
+    from types import SimpleNamespace
+
+    from src.services.multisource import yaml_yugi
+
+    seen = []
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: seen.append(cmd) or SimpleNamespace(returncode=0, stderr="", stdout=""))
+    monkeypatch.chdir(tmp_path)
+    yaml_yugi.build_compact_in_subprocess("data/sources/yaml_yugi/cards.json", "data/sources/yaml_yugi/cards.compact.json", "x")
+    yaml_yugi.validate_cards_file_isolated("data/sources/yaml_yugi/cards.json")
+    paths = [part for cmd in seen for part in cmd if str(part).endswith(".json")]
+    assert len(paths) == 3 and all(os.path.isabs(p) for p in paths)

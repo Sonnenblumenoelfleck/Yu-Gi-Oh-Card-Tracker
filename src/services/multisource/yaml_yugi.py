@@ -373,6 +373,8 @@ def build_compact_in_subprocess(raw_path: str, compact_path: str, source_sha256:
     if getattr(sys, "frozen", False):  # PyInstaller build: no separate interpreter available
         return False
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    # The child runs in the program folder: paths relative to the data folder would point elsewhere.
+    raw_path, compact_path = os.path.abspath(raw_path), os.path.abspath(compact_path)
     cmd = [sys.executable, "-m", "src.services.multisource.yaml_yugi", raw_path, compact_path, source_sha256 or ""]
     try:
         proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=timeout)
@@ -393,7 +395,7 @@ def validate_cards_file_isolated(path: str) -> None:
         validate_cards_file(path)
         return
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-    cmd = [sys.executable, "-m", "src.services.multisource.yaml_yugi", "--validate", path]
+    cmd = [sys.executable, "-m", "src.services.multisource.yaml_yugi", "--validate", os.path.abspath(path)]
     try:
         proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=600)
     except (OSError, subprocess.TimeoutExpired):
