@@ -64,6 +64,8 @@ SOURCES: Dict[str, Source] = {s.key: s for s in (
     Source("cardmarket", "Cardmarket price guide", ("downloads.s3.cardmarket.com",), 2.0,
            "Published files with prices in EUR, for private use in this app only"),
     Source("tcgcsv", "TCGCSV", ("tcgcsv.com",), 0.2, "TCGplayer prices in USD"),
+    Source("tcgtracking", "TCGTracking", ("openapi.tcgtracking.com",), 1.0,
+           "Which Cardmarket product is which TCGplayer product, as CardTrader links them; open API, no key"),
     Source("ecb", "European Central Bank", ("www.ecb.europa.eu",), 2.0, "Exchange rate EUR to USD"),
     Source("konami", "Konami", ("www.yugioh-card.com",), 6.0,
            "TCG ban list and Genesys points only: weekly, daily around an announced date"),

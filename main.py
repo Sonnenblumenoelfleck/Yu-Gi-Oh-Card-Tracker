@@ -85,6 +85,29 @@ def _migrate_scanner_timestamps() -> None:
 
 # #573: move scanner timestamps out of purchase_date once (idempotent, audited, off the event loop).
 app.on_startup(_migrate_scanner_timestamps)
+
+
+def _migrate_manual_mappings() -> None:
+    import logging
+    import threading
+
+    logger = logging.getLogger("openyugi.migration")
+
+    def run() -> None:
+        try:
+            from src.services.data_services import migrate_manual_mappings
+
+            counts = migrate_manual_mappings()
+            if counts.get("carried"):
+                logger.info("Manual Cardmarket mappings carried over to stated links: %s", counts)
+        except Exception:
+            logger.exception("Carrying over manual Cardmarket mappings failed; the old file is unchanged")
+
+    threading.Thread(target=run, name="manual-mapping-migration", daemon=True).start()
+
+
+# Phase 5: manual Cardmarket mappings of the older pricing become stated links of the price book (idempotent).
+app.on_startup(_migrate_manual_mappings)
 # Keep retrying them in the background (every 60 s while any are waiting).
 app.on_startup(audit.start_retry_worker)
 # One-time: move catalog edits made before the overlay existed into it (retries while offline).

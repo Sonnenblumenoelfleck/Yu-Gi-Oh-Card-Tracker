@@ -29,7 +29,7 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Seque
 from src.core import rarities
 from src.core.audit import audit
 from src.core.file_locks import lock_for
-from src.services import market_links, price_rule
+from src.services import cross_references, market_links, price_rule
 from src.services.art_sources import code_key
 from src.services.market_links import OPEN, RECORDED, Link, Printing
 from src.services.offload import Check, never
@@ -41,7 +41,7 @@ from src.services.sources import SourceStore, iso, now, read_original, write_ato
 
 logger = logging.getLogger(__name__)
 
-LINKS_VERSION = 1
+LINKS_VERSION = 2  # 2: cross references (CardTrader) and elimination
 CURRENT_VERSION = 2
 LISTED = ("products", "idProduct", "name", "idExpansion", "categoryName")
 PRICE_AGE = 7  # a collected price is used for this many days when a later day is missing
@@ -50,9 +50,10 @@ HISTORY_DAYS = 30
 MAX_POINTS = 400
 # Why a value is less than an exact match of a European price. Several can apply. New ones go at the end: the bulk file
 # stores them as bits.
-UNPROVEN, BY_PRICE, OTHER_LANGUAGE, LINK_BY_HAND, LINK_BY_AGENT, PRICE_BY_HAND, PRICE_BY_AGENT, CONVERTED, DERIVED, FAR = MARKS = (
+(UNPROVEN, BY_PRICE, OTHER_LANGUAGE, LINK_BY_HAND, LINK_BY_AGENT, PRICE_BY_HAND, PRICE_BY_AGENT, CONVERTED, DERIVED, FAR,
+ BY_ELIMINATION, CROSS_LINKED) = MARKS = (
     "unconfirmed", "proven_by_price", "other_language", "link_by_hand", "link_by_agent", "price_by_hand", "price_by_agent",
-    "converted", "from_contents", "far_from_reference")
+    "converted", "from_contents", "far_from_reference", "by_elimination", "cross_reference")
 ITEM = re.compile(r"^(?:card:(?P<card>\d{1,12})/(?P<variant>[A-Za-z0-9_-]{1,64})|sealed:(?P<sealed>[A-Za-z0-9_-]{1,64}))$")
 
 
@@ -114,6 +115,7 @@ class PriceBook:
         self._links: Optional[Tuple[Any, Dict[str, Any]]] = None
         self._current: Optional[Tuple[Any, Dict[str, Any]]] = None
         self._recorded: Optional[Tuple[Any, Dict[str, Dict[str, Any]]]] = None
+        self._recorded_twins: Optional[Tuple[Any, Dict[Tuple[int, str, str], List[Dict[str, Any]]]]] = None
         self._recorded_index: Optional[Tuple[Any, Dict[str, List[Dict[str, Any]]]]] = None
 
     # files ---------------------------------------------------------------
@@ -192,7 +194,8 @@ class PriceBook:
                  self._stamp(self.history().path), self.today().isoformat(),  # prices grow too old without any new file
                  *([len(d), self._stamp(self.archive.path(source, d[-1]))] for source, d in days.items() if d),
                  self._stamp(self.archive.rates_path),
-                 *(self._stamp(self.sources.document_path(n)) for n in ("cardmarket_singles", "cardmarket_sealed", "tcgplayer_products"))]
+                 *(self._stamp(self.sources.document_path(n)) for n in ("cardmarket_singles", "cardmarket_sealed", "tcgplayer_products",
+                                                                         cross_references.DOCUMENT))]
         return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:20]
 
     def build(self, cards: Iterable[Any], signature: str, owned: Iterable[CardRef] = (),
@@ -213,6 +216,13 @@ class PriceBook:
         theirs = self.sources.read("tcgplayer_products") or {"products": [], "sets": {}}
         tcg = market_links.tcgplayer_links(sets, theirs["products"], theirs["sets"])
         only = {p: ids[0] for p, ids in tcg.items() if len(ids) == 1}
+        named = cross_references.links_of(self.sources.read(cross_references.DOCUMENT))
+        cross = {}
+        for printing, ids in tcg.items():
+            said = {named[i] for i in ids if i in named}
+            if len(said) == 1:
+                cross[printing] = said.pop()
+        del named
         check()
         sealed = self._listed("cardmarket_sealed")
         sealed_rows = market_links.sealed_rows(sealed, theirs["products"])
@@ -226,12 +236,15 @@ class PriceBook:
         check()
         guide = self.series.table("cardmarket", day) if day else {}
         europe = {i: g["avg30"] or g["trend"] or 0.0 for i, g in guide.items()}
-        links = market_links.cardmarket_links(sets, singles, expansions, europe, us_price)
-        del singles, europe, sets
+        expansions = market_links.expansions_from_cross(sets, singles, expansions, cross)
+        conflicts: Dict[Printing, Tuple[int, ...]] = {}
+        links = market_links.cardmarket_links(sets, singles, expansions, europe, us_price, cross, conflicts)
+        del singles, europe, sets, cross
         check()
         nothing = Link((), OPEN)
         rows = [[*p, links.get(p, nothing).products, links.get(p, nothing).method, only.get(p)] for p in sorted({*links, *only})]
-        document = {"schema_version": LINKS_VERSION, "made_at": iso(now()), "printings": rows, "sealed": sealed_rows}
+        document = {"schema_version": LINKS_VERSION, "made_at": iso(now()), "printings": rows, "sealed": sealed_rows,
+                    "conflicts": [[*p, list(c)] for p, c in sorted(conflicts.items())]}
         write_atomic(self.links_path, gzip.compress(json.dumps(document, separators=(",", ":")).encode(), 6, mtime=0))
 
     def _listed(self, name: str) -> List[Dict[str, Any]]:
@@ -382,13 +395,31 @@ class PriceBook:
             # Two printings of other regions with the same number: neither may answer for a third.
             found = replace(same.pop(), other_language=True) if len(same) == 1 else None
         recorded = self._recorded_links()
-        stated = recorded.get(ref.key) or recorded.get(CardRef(*ref.printing).key)
+        stated = recorded.get(ref.key) or recorded.get(CardRef(*ref.printing).key) or (
+            self._stated_elsewhere(ref) if found is not None else None)  # only for a printing the links know
         if stated:
             old = found or Products(Link((), OPEN))
+            if stated.get("blocked"):  # somebody said the found product is wrong: no value until a product is stated
+                return replace(old, link=Link((), RECORDED), other_language=False, stated_by=stated.get("source") or "")
             if stated.get("cardmarket"):
                 old = replace(old, link=Link((stated["cardmarket"],), RECORDED), other_language=False, stated_by=stated.get("source") or "")
             return replace(old, tcgplayer=stated.get("tcgplayer") or old.tcgplayer)
         return found
+
+    def _stated_elsewhere(self, ref: CardRef) -> Optional[Dict[str, Any]]:
+        """A link stated for the same number and rarity in another language: Cardmarket has one product for all
+        languages. Only if all such statements agree."""
+        stamp = self._stamp(self.recorded_path)
+        if self._recorded_twins is None or self._recorded_twins[0] != stamp:
+            twins: Dict[Tuple[int, str, str], List[Dict[str, Any]]] = defaultdict(list)
+            for key, stated in self._recorded_links().items():
+                parts = key.split("|")
+                if len(parts) == 4 and parts[0].startswith("card:") and parts[0][5:].isdigit():
+                    twins[int(parts[0][5:]), code_key(parts[1]), parts[2]].append(stated)
+            self._recorded_twins = (stamp, twins)
+        found = self._recorded_twins[1].get((ref.card_id, code_key(ref.set_code), rarities.key(ref.rarity))) or []
+        said = {(s.get("cardmarket"), bool(s.get("blocked"))) for s in found}
+        return found[0] if len(said) == 1 else None
 
     def _recorded_links(self) -> Dict[str, Dict[str, Any]]:
         stamp = self._stamp(self.recorded_path)
@@ -409,6 +440,42 @@ class PriceBook:
     def products(self, item: Any) -> Optional[Products]:
         return self._products(item) if isinstance(item, CardRef) else self._sealed(str(item))
 
+    def ready(self) -> bool:
+        """Whether links and at least one Cardmarket day are here, so that values can be given."""
+        return os.path.exists(self.links_path) and bool(self.series.days("cardmarket"))
+
+    def details(self, ref: CardRef, day: Optional[str] = None) -> Dict[str, Any]:
+        """What the card screen shows about the prices of one printing: the value, how sure the product is, every
+        Cardmarket figure of the product (or of each possible one) and TCGplayer's prices per edition in dollars."""
+        day = day or self.today().isoformat()
+        products = self.products(ref)
+        value = self.values([ref], day)[0]
+        ids = list(products.link.products) if products else []
+        guide_day = _last(sorted(self.series.days("cardmarket")), day)
+        us_day = _last(sorted(self.series.days("tcgplayer")), day)
+        rate = self.archive.rate(us_day or day)
+        cardmarket: Dict[int, Dict[str, Optional[float]]] = {}
+        if guide_day and ids:
+            for i, days in self.series.read_many("cardmarket", ids, guide_day, guide_day).items():
+                if days:
+                    cardmarket[i] = {k: v for k, v in days[-1].prices.items() if k in GUIDE_FIGURES}
+        tcgplayer: Dict[str, Dict[str, Optional[float]]] = {}
+        tcg_id = products.tcgplayer if products else None
+        if us_day and tcg_id:
+            keys = {tcg_key(tcg_id, e): e for e in (*EDITIONS, "Other")}
+            for key, days in self.series.read_many("tcgplayer", list(keys), us_day, us_day).items():
+                if days and any(days[-1].prices.values()):
+                    tcgplayer[keys[key]] = dict(days[-1].prices)
+        method = products.link.method if products else None
+        return {
+            "value": value, "certainty": certainty(value),
+            "method": method, "blocked": bool(products and method == RECORDED and not ids),
+            "other_language": bool(products and products.other_language), "stated_by": products.stated_by if products else "",
+            "cardmarket_products": ids, "cardmarket": cardmarket, "cardmarket_date": guide_day if cardmarket else None,
+            "tcgplayer_product": tcg_id, "tcgplayer": tcgplayer, "tcgplayer_date": us_day if tcgplayer else None,
+            "rate": rate[1] if rate else None, "rate_date": rate[0] if rate else None,
+        }
+
     # values --------------------------------------------------------------
 
     def _market(self, products: Optional[Products], context: "PriceBook.Context") -> Value:
@@ -426,7 +493,8 @@ class PriceBook:
         marks = [OTHER_LANGUAGE] if products.other_language else []
         if products.link.products:
             by = LINK_BY_AGENT if _agent(products.stated_by) else LINK_BY_HAND
-            marks += {market_links.ORDERED: [BY_PRICE], RECORDED: [by], OPEN: [UNPROVEN]}.get(products.link.method, [])
+            marks += {market_links.ORDERED: [BY_PRICE], market_links.ELIMINATED: [BY_ELIMINATION], market_links.CROSS: [CROSS_LINKED],
+                      RECORDED: [by], OPEN: [UNPROVEN]}.get(products.link.method, [])
         return marks
 
     def _plain_market(self, products: Optional[Products], context: "PriceBook.Context") -> Value:
@@ -656,6 +724,28 @@ def _rarity(name: str) -> str:
 
 def _before(day: str, days: int) -> str:
     return (date.fromisoformat(day) - timedelta(days=days)).isoformat()
+
+
+GUIDE_FIGURES = ("trend", "low", "avg", "avg1", "avg7", "avg30")
+# How a value came about, from the most to the least sure. ``manual``: a price the owner recorded.
+CERTAINTIES = ("verified", "manual", "inferred", "estimated", "unknown")
+
+
+def certainty(value: Value) -> str:
+    """verified: the European price of a product that is certainly this printing (one product for the card in the
+    set, a stated link, or CardTrader's link confirmed by Cardmarket's list). inferred: the product was concluded from
+    prices or from the other versions. estimated: lowest of several possible products, a dollar price converted, or an
+    assistant's price. manual: a price the owner recorded. unknown: no value."""
+    if value.price.value is None:
+        return "unknown"
+    marks = set(value.marks)
+    if PRICE_BY_HAND in marks:
+        return "manual"
+    if marks & {UNPROVEN, CONVERTED, PRICE_BY_AGENT, DERIVED} or not value.confirmed:
+        return "estimated"
+    if marks & {BY_PRICE, BY_ELIMINATION}:
+        return "inferred"
+    return "verified"
 
 
 def _last(days: Sequence[str], day: str) -> Optional[str]:

@@ -12,7 +12,7 @@ import statistics
 from dataclasses import dataclass, replace
 from typing import List, Mapping, Optional, Sequence, Tuple
 
-RULE = "combined-3"
+RULE = "combined-4"  # 4: versions also linked by CardTrader cross references and by elimination
 
 AGREE = 1.5  # trend and average sale are the same price up to this factor
 FAR = 2.0  # further from the average than this: the trend is an accident

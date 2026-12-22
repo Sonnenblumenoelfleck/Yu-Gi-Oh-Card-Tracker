@@ -16,7 +16,7 @@ How the prices get here is described in [Updates.md](Updates.md).
   where the market gives no sure value.
 
 `state` says how sure it is: `normal`, `medium`, `low`, `converted`, `offer_only`, `none`. The rule has a version
-(`rule`, now `combined-3`), so a value that was stored earlier can be explained later. The numbers in the rule are in
+(`rule`, now `combined-4`), so a value that was stored earlier can be explained later. The numbers in the rule are in
 `src/services/price_rule.py`.
 
 `marks` says how the value came about. No mark: it is the European price of exactly this printing.

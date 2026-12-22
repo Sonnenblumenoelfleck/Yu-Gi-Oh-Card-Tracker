@@ -70,7 +70,8 @@ PRICE_DAYS, PRICE_RATES, SOURCE_STATUS = "prices/raw/", "prices/rates.json", "so
 TOTALS, STATED_LINKS = "prices/collection_totals.json", "prices/recorded_links.json"
 # Left out of bundles: the app builds them from the recorded days and the product lists.
 REBUILT = frozenset({"prices/links.json.gz", "prices/current.json.gz", "prices/values_state.json"})
-PRODUCT_LISTS = tuple(f"sources/{name}.json.gz" for name in ("cardmarket_singles", "cardmarket_sealed", "tcgplayer_products"))
+PRODUCT_LISTS = tuple(f"sources/{name}.json.gz" for name in ("cardmarket_singles", "cardmarket_sealed", "tcgplayer_products",
+                                                             "tcgtracking_links"))
 # Moved from the old data/ into the restored one: secrets and local-only folders.
 CARRY_OVER = (".storage_secret", "api_keys.json", ".api_keys.json.lock", ".nicegui", BACKUPS_DIR_NAME,
               *REGENERABLE_DIRS, *GENERATED_FILES)

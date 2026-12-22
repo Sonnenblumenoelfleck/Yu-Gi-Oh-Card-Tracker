@@ -40,7 +40,30 @@ state_store = SourceStateStore()
 update_lock = UpdateLock()
 card_db_updater = CardDatabaseUpdater(ygo_service, state_store, data_dir=DATA_DIR, config_getter=_config_get)
 cardmarket_pricing = CardmarketPricing(state_store, data_dir=DATA_DIR, config_getter=_config_get)
-valuation_service = ValuationService(cardmarket_pricing, lambda: pricing_service, _card_lookup, config_getter=_config_get)
+
+
+def _price_book():
+    from src.services import updates  # late: the update services import the persistence layer
+
+    return updates.price_book
+
+
+def _state_link(*args, **kwargs) -> None:
+    from src.services import stated_links
+
+    stated_links.state(_price_book(), *args, **kwargs)
+
+
+def migrate_manual_mappings() -> dict:
+    """Once per start, off the event loop: old manual mappings become stated links of the price book."""
+    from src.services import stated_links
+
+    return stated_links.migrate(_price_book(), cardmarket_pricing.load_overrides())
+
+
+cardmarket_pricing.on_override = _state_link
+valuation_service = ValuationService(cardmarket_pricing, lambda: pricing_service, _card_lookup, config_getter=_config_get,
+                                     book_getter=_price_book)
 valuation_history = ValuationHistory(os.path.join(DATA_DIR, "prices", "valuation_history.json"))
 update_manager = DataUpdateManager(
     ygo_service,

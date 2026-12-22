@@ -1,5 +1,16 @@
 """Collection valuation based on exact-printing market prices.
 
+With the price book (``market_values.PriceBook``, filled by the update scheduler) every value comes from it, so that
+screens, totals, the advisor and the generator show the same number. Each value says how sure it is (verified,
+manual, inferred, estimated); the pricing mode decides which of them a total contains:
+
+* ``strict``: verified and recorded by hand.
+* ``balanced`` (default): also inferred (version concluded from prices or as the one left).
+* ``estimated``: also estimated (lowest of several possible versions, a converted dollar price).
+
+The other values are reported next to the total, never hidden in it, and unknown is never 0.
+Without a price book (automatic updates off, first start) the older rules below apply.
+
 Value is only ever computed from prices that belong to the exact printing
 (card + set number + rarity):
 
@@ -35,6 +46,16 @@ from src.services.cardmarket.service import (
 
 logger = logging.getLogger(__name__)
 
+PRICING_MODES = ("strict", "balanced", "estimated")
+DEFAULT_PRICING_MODE = "balanced"
+COUNTED = {"strict": ("verified", "manual"), "balanced": ("verified", "manual", "inferred"),
+           "estimated": ("verified", "manual", "inferred", "estimated")}
+
+
+def pricing_mode(config_get: Callable[..., Any]) -> str:
+    mode = config_get("pricing_mode", DEFAULT_PRICING_MODE)
+    return mode if mode in PRICING_MODES else DEFAULT_PRICING_MODE
+
 
 @dataclass
 class CollectionValuation:
@@ -58,6 +79,10 @@ class CollectionValuation:
     fallback_price: Optional[float] = None
     fallback_value: float = 0.0
     fallback_qty: int = 0
+    # Price book: copies, printings and value by certainty; the mode says which of them total_value contains.
+    mode: str = DEFAULT_PRICING_MODE
+    by_certainty: Dict[str, Dict[str, float]] = field(default_factory=dict)
+    source: str = "price_book"
 
     @property
     def unpriced_qty(self) -> int:
@@ -120,7 +145,9 @@ class ValuationService:
         card_lookup: Callable[[int], Optional[ApiCard]],
         legacy_stale_days: float = 14.0,
         config_getter: Optional[Callable[..., Any]] = None,
+        book_getter: Optional[Callable[[], Any]] = None,
     ):
+        self._book_getter = book_getter
         self.cardmarket = cardmarket
         self._legacy = legacy_pricing_getter
         self._card_lookup = card_lookup
@@ -130,6 +157,43 @@ class ValuationService:
     def fallback(self) -> tuple:
         """(enabled, price per card) of the optional unpriced-card fallback."""
         return fallback_settings(self._config)
+
+    def mode(self) -> str:
+        return pricing_mode(self._config)
+
+    def book(self) -> Optional[Any]:
+        """The price book if it can give values, else None (then the older rules apply)."""
+        if self._book_getter is None:
+            return None
+        try:
+            book = self._book_getter()
+            return book if book is not None and book.ready() else None
+        except Exception:
+            logger.debug("Price book not available", exc_info=True)
+            return None
+
+    @staticmethod
+    def _ref(card_id: int, set_code: str, rarity: str, variant_id: Optional[str], image_id: Optional[int] = None):
+        from src.services.market_values import CardRef
+
+        return CardRef(int(card_id), set_code or "", rarity or "", image_id, variant_id or "")
+
+    @staticmethod
+    def quote_from_value(value: Any) -> PriceQuote:
+        """A price book value as a quote. Unknown stays unknown: no price, never 0."""
+        from src.services.market_values import certainty
+
+        price = value.price
+        kind = certainty(value)
+        products = tuple(int(i) for i in (value.products if hasattr(value, "products") else ()))
+        common = dict(certainty=kind, method=value.link, marks=tuple(value.marks), products=products,
+                      low=price.low, high=price.high, state=price.state, offer=price.lowest_offer,
+                      as_of=value.price_date, source="price_book")
+        if price.value is None:
+            status = STATUS_AMBIGUOUS if value.link == "unconfirmed" else STATUS_NO_PRICE if value.link else STATUS_UNMAPPED
+            return PriceQuote(status, None, None, None, **common)
+        return PriceQuote(STATUS_KNOWN, round(float(price.value), 4), price.basis if hasattr(price, "basis") else None,
+                          None, **common)
 
     # ----------------------------------------------------------- quotes
     def _pinned_product(self, card: Optional[ApiCard], variant_id: Optional[str], set_code: str, rarity: str) -> Optional[int]:
@@ -177,7 +241,12 @@ class ValuationService:
         rarity: str,
         variant_id: Optional[str] = None,
         card: Optional[ApiCard] = None,
+        image_id: Optional[int] = None,
     ) -> PriceQuote:
+        book = self.book()
+        if book is not None:
+            ref = self._ref(card_id, set_code, rarity, variant_id, image_id)
+            return self.quote_from_value(book.values([ref])[0])
         if card is None:
             card = self._card_lookup(card_id)
         pinned = self._pinned_product(card, variant_id, set_code, rarity)
@@ -192,10 +261,15 @@ class ValuationService:
     # ------------------------------------------------------- collections
     def value_collection(self, collection: Optional[Collection], entry_filter=None) -> CollectionValuation:
         """Value a collection. ``entry_filter(variant, entry) -> bool`` limits entries."""
-        result = CollectionValuation(metric=self.cardmarket.metric())
+        result = CollectionValuation(metric=self.cardmarket.metric() if self.cardmarket is not None else "trend")
         result.fallback_enabled, result.fallback_price = self.fallback()
+        result.mode = self.mode()
         if collection is None:
             return result
+        book = self.book()
+        if book is not None:
+            return self._value_with_book(book, collection, entry_filter, result)
+        result.source = "cardmarket_mapping"
         self.cardmarket.ensure_loaded()
         result.as_of = self.cardmarket.price_created_at
         for c_card in collection.cards:
@@ -239,6 +313,59 @@ class ValuationService:
         return result
 
 
+    def _value_with_book(self, book: Any, collection: Collection, entry_filter, result: CollectionValuation) -> CollectionValuation:
+        rows = []
+        for c_card in collection.cards:
+            for variant in c_card.variants:
+                qty = sum(e.quantity for e in variant.entries
+                          if e.quantity > 0 and (entry_filter is None or entry_filter(variant, e)))
+                if qty > 0:
+                    rows.append((self._ref(c_card.card_id, variant.set_code, variant.rarity, variant.variant_id,
+                                           variant.image_id), qty))
+        counted = COUNTED[result.mode]
+        groups: Dict[str, Dict[str, float]] = {k: {"qty": 0, "variants": 0, "value": 0.0} for k in
+                                               ("verified", "manual", "inferred", "estimated", "unknown")}
+        dates = []
+        for (ref, qty), value in zip(rows, book.values([r for r, _ in rows]) if rows else []):
+            quote = self.quote_from_value(value)
+            kind = quote.certainty or "unknown"
+            group = groups[kind]
+            group["qty"] += qty
+            group["variants"] += 1
+            result.total_qty += qty
+            result.total_variants += 1
+            if quote.price is not None:
+                group["value"] += quote.price * qty
+                if quote.as_of:
+                    dates.append(quote.as_of)
+            if quote.price is not None and kind in counted:
+                result.total_value += quote.price * qty
+                result.priced_qty += qty
+                result.priced_variants += 1
+                result.sources[kind] = result.sources.get(kind, 0) + qty
+                if kind in ("verified", "manual"):
+                    result.known_value += quote.price * qty
+            else:
+                if quote.status == STATUS_AMBIGUOUS or kind == "estimated":
+                    result.ambiguous_qty += qty
+                elif quote.status == STATUS_NO_PRICE:
+                    result.no_price_qty += qty
+                else:
+                    result.unmapped_qty += qty
+                if result.fallback_enabled:
+                    result.fallback_qty += qty
+                    result.fallback_value += result.fallback_price * qty
+        for group in groups.values():
+            group["value"] = round(group["value"], 2)
+        result.by_certainty = groups
+        result.as_of = max(dates) if dates else None
+        result.metric = "price book"
+        result.total_value = round(result.total_value, 2)
+        result.known_value = round(result.known_value, 2)
+        result.fallback_value = round(result.fallback_value, 2)
+        return result
+
+
 STATUS_LABELS = {
     STATUS_KNOWN: "Market price",
     STATUS_STALE: "Stale price",
@@ -248,8 +375,20 @@ STATUS_LABELS = {
 }
 
 
+CERTAINTY_LABELS = {
+    "verified": "verified", "manual": "recorded by hand", "inferred": "inferred",
+    "estimated": "estimate", "unknown": "unknown",
+}
+
+
 def describe_quote(quote: PriceQuote) -> str:
     label = STATUS_LABELS.get(quote.status, quote.status)
+    if quote.source == "price_book":
+        if quote.price is None:
+            if quote.offer:
+                return f"No sales; lowest offer €{quote.offer:,.2f}"
+            return label
+        return f"€{quote.price:,.2f} ({CERTAINTY_LABELS.get(quote.certainty or '', quote.certainty)})"
     if quote.has_price:
         return f"€{quote.price:,.2f} ({label}{', ' + quote.metric if quote.metric else ''})"
     return label

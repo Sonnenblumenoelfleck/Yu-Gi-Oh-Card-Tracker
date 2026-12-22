@@ -63,7 +63,16 @@ class PriceQuote:
     metric: Optional[str] = None
     product_id: Optional[int] = None
     as_of: Optional[str] = None
-    source: Optional[str] = None  # "cardmarket_price_guide" | "imported"
+    source: Optional[str] = None  # "cardmarket_price_guide" | "imported" | "price_book"
+    # From the price book (one value for every screen): how sure, how the product was found, why less than sure.
+    certainty: Optional[str] = None  # verified | manual | inferred | estimated | unknown
+    method: Optional[str] = None
+    marks: Tuple[str, ...] = ()
+    products: Tuple[int, ...] = ()
+    low: Optional[float] = None
+    high: Optional[float] = None
+    state: Optional[str] = None
+    offer: Optional[float] = None
 
     @property
     def has_price(self) -> bool:
@@ -97,6 +106,7 @@ class CardmarketPricing:
         self.downloader = downloader or SourceDownloader()
         self._config = config_getter or (lambda key, default=None: default)
         self._lock = threading.RLock()
+        self.on_override: Optional[Callable[..., None]] = None
         self.mapping: CardmarketMapping = CardmarketMapping()
         self.prices = PriceTable()
         self.price_created_at: Optional[str] = None
@@ -208,6 +218,8 @@ class CardmarketPricing:
             self._backup_overrides()
             atomic_write_json(self.overrides_path, overrides, indent=2)
             self._mapping_signature = None  # force re-application on next load
+        if self.on_override is not None:  # the price book states the same link (one place for all values)
+            self.on_override(card.id, set_code, rarity, product_id, block=block, note=note, variant_id=variant_id)
         self.ensure_loaded()
         return key
 
