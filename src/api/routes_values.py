@@ -361,7 +361,14 @@ async def record_product_link(body: ProductLinkIn) -> Any:
 async def forget_product_link(item: str = Query(description=ITEM_HELP)) -> Any:
     """Go back to the estimated link."""
     book, found = updates.price_book, await resolve(item)
-    if await io_bound(book.record_link, book.link_key(found), None, f"Took back the stated product of {item}") is None:
+    keys = [book.link_key(found)]
+    if isinstance(found, CardRef) and CardRef(*found.printing).key not in keys:
+        keys.append(CardRef(*found.printing).key)  # stated for the printing as a whole (without its artwork)
+
+    def forget() -> bool:
+        return any([book.record_link(key, None, f"Took back the stated product of {item}") is not None for key in keys])
+
+    if not await io_bound(forget):
         raise not_found("Nothing was stated for this item")
     return await io_bound(_link, book, item, found)
 

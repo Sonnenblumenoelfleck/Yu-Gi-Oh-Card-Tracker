@@ -185,3 +185,16 @@ def test_the_coverage_report_reads_and_never_writes(world, tmp_path):  # noqa: F
     assert result["printings"]["verified"] > 0 and result["link_methods"]["cross reference"] == 1
     assert result["collections"]["copies"] == 3 and result["collections"]["copies_pct"] == {"verified": 66.67, "unknown": 33.33}
     assert {p: p.stat().st_mtime_ns for p in data.rglob("*") if p.is_file()} == before
+
+
+def test_decisions_of_the_review_and_printing_statements_can_be_taken_back_through_the_api(world):  # noqa: F811
+    from src.services import price_review
+
+    run(world)
+    rows = price_review.review_rows(world.book, [("mine.json", mine((5, "secret5", "MIX-EN005", "Secret Rare", 1)))])
+    price_review.confirm(world.book, rows[0], 3005)
+    assert world.api.delete("/api/v1/prices/links", params={"item": "card:5/secret5"}).status_code == 200
+    assert certainty(world.book.values([CardRef(5, "MIX-EN005", "Secret Rare")])[0]) == "estimated"
+    world.book.record_link(CardRef(5, "MIX-EN005", "Secret Rare").key, {"cardmarket": 3005, "source": "owner"}, "test")
+    assert world.api.delete("/api/v1/prices/links", params={"item": "card:5/secret5"}).status_code == 200
+    assert world.book.recorded() == {}
