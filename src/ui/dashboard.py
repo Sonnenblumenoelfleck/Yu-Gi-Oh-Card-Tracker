@@ -1,4 +1,5 @@
 from nicegui import ui, run
+from src.ui.components.page_timer import page_timer
 from src.core.persistence import persistence
 from src.services.ygo_api import ygo_service
 from src.core.config import config_manager
@@ -418,6 +419,8 @@ def dashboard_page():
             # Load Initial Data
             spinner = ui.spinner('dots').classes('self-center q-my-xl')
             stats, files, current_file = await load_dashboard_data()
+            if content.is_deleted:
+                return  # left while the data loaded (the first start loads the card database): nothing to build
             spinner.delete()
 
             if stats is None:
@@ -467,7 +470,7 @@ def dashboard_page():
                     if new_stats:
                         render_metrics.refresh(new_stats)
 
-            ui.timer(5.0, refresh_if_prices_changed)
+            page_timer(5.0, refresh_if_prices_changed)
 
             render_value_history(current_file)
 

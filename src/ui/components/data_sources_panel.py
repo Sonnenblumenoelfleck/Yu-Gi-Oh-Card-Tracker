@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from nicegui import run, ui
+from src.ui.components.page_timer import page_timer
 
 from src.core.config import config_manager
 from src.services.cardmarket.catalog import METRIC_LABELS, PRICE_METRICS
@@ -421,4 +422,4 @@ def data_sources_section() -> None:
                 progress_row.set_visibility(False)
             render_sources.refresh()
 
-        ui.timer(10.0, tick)
+        page_timer(10.0, tick)

@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import urlencode
 
 from nicegui import ui
+from src.ui.components.page_timer import page_timer
 
 from src.core.config import config_manager
 from src.core.persistence import persistence
@@ -273,7 +274,7 @@ class DeckGeneratorPanel:
         self.job = generator_service.start(op, settings)
         self.render_status.refresh()
         if self._timer is None:
-            self._timer = ui.timer(0.5, self._poll)
+            self._timer = page_timer(0.5, self._poll)
         else:
             self._timer.activate()
 
@@ -819,7 +820,7 @@ class DeckGeneratorPanel:
         settings["prices"] = prices
         self.job = generator_service.start("upgrade", settings)
         if self._timer is None:
-            self._timer = ui.timer(0.5, self._poll)
+            self._timer = page_timer(0.5, self._poll)
         else:
             self._timer.activate()
 

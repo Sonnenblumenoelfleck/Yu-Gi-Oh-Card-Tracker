@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from nicegui import ui
+from src.ui.components.page_timer import page_timer
 
 from src.core.config import config_manager
 from src.services.duel import resources_client
@@ -87,4 +88,4 @@ def duel_engine_section() -> None:
                   ).classes("min-w-[280px] q-mt-sm")
         ui.label("Manual install from a shell: python -m duel_service.resources install (needs git, meson, ninja, "
                  "g++). Source code & licences: /duel/licenses").classes("text-caption text-grey-5 q-mt-sm")
-        ui.timer(3.0, lambda: body.refresh() if resources_client.status().get("running") else None)
+        page_timer(3.0, lambda: body.refresh() if resources_client.status().get("running") else None)

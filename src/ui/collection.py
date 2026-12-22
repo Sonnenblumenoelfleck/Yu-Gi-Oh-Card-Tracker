@@ -1,4 +1,5 @@
 from nicegui import ui, run
+from src.ui.components.page_timer import page_timer
 from src.core.audit import audited
 from src.core.persistence import persistence
 from src.ui.save_conflict import save_collection_from_ui, error_text
@@ -1917,7 +1918,7 @@ class CollectionPage(CollectionSaving):
 
         self.content_area()
         ui.timer(0.1, self.load_data, once=True)
-        ui.timer(5.0, self._refresh_value_if_pricing_changed)
+        page_timer(5.0, self._refresh_value_if_pricing_changed)
 
     async def _refresh_value_if_pricing_changed(self):
         """Recalculate the value when prices, mappings or valuation settings change."""

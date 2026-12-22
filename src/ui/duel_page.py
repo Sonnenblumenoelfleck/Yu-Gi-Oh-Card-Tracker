@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import urlencode
 
 from nicegui import app, run, ui
+from src.ui.components.page_timer import page_timer
 
 from src.core.config import config_manager
 from src.services.duel import history as duel_history
@@ -195,7 +196,7 @@ class DuelView:
             self.session.connect(self.seat)
         self.client.on_disconnect(self._on_disconnect)
         ui.timer(0.1, self.refresh, once=True)
-        ui.timer(1.0, self._tick)
+        page_timer(1.0, self._tick)
 
     def _on_disconnect(self) -> None:
         if self.listener_key:
@@ -239,7 +240,8 @@ class DuelView:
                       "p2": f"{self.session.seats[1 - seat].name} · {self.session.seats[1 - seat].deck_name}"}
         payload = BoardBuilder(self.text, side_names).build(view, hl, lines)
         encoded = json.dumps(payload, separators=(",", ":"))
-        self.client.run_javascript(f"window.OpenYuGiDuel && window.OpenYuGiDuel.render({encoded});")
+        if self.client.has_socket_connection:  # a page that is being left gets no more drawing calls
+            self.client.run_javascript(f"window.OpenYuGiDuel && window.OpenYuGiDuel.render({encoded});")
 
     def card_label(self, ref: Dict[str, Any]) -> str:
         code = ref.get("code", 0)
@@ -948,7 +950,7 @@ class RoomPanel:
         self.container = ui.column().classes("w-full gap-2")
         with self.container:
             self.lobby()
-        ui.timer(1.0, self.poll)
+        page_timer(1.0, self.poll)
 
     def poll(self) -> None:
         sess = duel_manager.get(self.room.session_id)
