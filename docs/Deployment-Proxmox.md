@@ -551,6 +551,8 @@ other schedulers. `OPENYUGI_ADVISOR_AUTOBUILD=0` disables automatic index work a
 
 # Upgrade to printing-specific pricing (Phase 5, `feature/multi-source-database-and-pricing`)
 
+> Since 22 December 2026 the fork's `main` is this branch. `BRANCH=main` gives the same result.
+
 From `feature/automatic-deck-generator` (`12e7c1d`) this branch adds:
 * everything from the generator branch;
 * upstream up to `2d29e78`, including the update scheduler, the price book and the reviewed catalog updates;
@@ -604,7 +606,7 @@ as_app $VENV/bin/pip install -r $APP/requirements.txt
 # 5 start and check
 systemctl start $SVC
 journalctl -u $SVC -n 50 --no-pager | grep -E "openyugi.startup|carried over|ERROR"
-curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$PORT/
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$PORT/   # 303 (to the login page) or 200
 # 6 after the first price update (about 20-30 minutes): read-only coverage report, numbers only
 as_app bash -c "cd $APP && $VENV/bin/python -m src.tools.price_coverage --collections"
 ```

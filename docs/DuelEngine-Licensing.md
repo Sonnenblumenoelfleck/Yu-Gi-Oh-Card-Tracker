@@ -84,8 +84,10 @@ at install time **do not by themselves remove AGPL obligations**:
    * What is **not** permitted under that reading: distributing or offering the combined application
      (including the duel feature) to others as closed source.
 5. **MIT notices are preserved.** The upstream `LICENSE` (MIT, © 2026 DJ-Cat-N-Cheese) and all upstream
-   copyright notices are unchanged. No MIT file was relicensed. The completed database and pricing branch
-   (`feature/multi-source-database-and-pricing`) contains no AGPL duel code and is unchanged.
+   copyright notices are unchanged. No MIT file was relicensed. Since its integration on 22 December 2026
+   the database and pricing branch (`feature/multi-source-database-and-pricing`) contains all feature
+   branches, the duel service included; the duel service is still optional at run time (see
+   [Licensing-Audit.md](Licensing-Audit.md)).
 6. **Card databases.** BabelCDB has no stated licence. It is downloaded for local use and never committed
    or redistributed by this repository. Card texts and artwork are Konami's.
 
