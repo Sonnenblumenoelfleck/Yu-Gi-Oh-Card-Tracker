@@ -7,6 +7,7 @@ from src.services import image_sync
 from src.services.pricing_service import pricing_service
 from src.services.purchases_service import purchases_service
 from src.services.async_utils import io_bound
+from src.ui.components import printing_prices
 from src.core.utils import transform_set_code, generate_variant_id, normalize_set_code, extract_language_code, LANGUAGE_COUNTRY_MAP
 from src.core.constants import CARD_CONDITIONS
 from typing import List, Optional, Dict, Set, Callable, Any
@@ -18,6 +19,7 @@ import os
 from PIL import Image
 import io
 import base64
+
 
 logger = logging.getLogger(__name__)
 
@@ -230,6 +232,21 @@ class SingleCardView:
                     on_change_callback()
 
                 set_select.on_value_change(on_set_change)
+
+                def choose_printing(code: str, rarity_now: str) -> None:
+                    """A printing clicked in the list of sets: chosen here, so prices and quantities follow."""
+                    base = next((k for k in set_options if k == code), None) or next(
+                        (k for k in set_options if normalize_set_code(k) == normalize_set_code(code)), None)
+                    if base is None:
+                        return
+                    if set_select.value != base:
+                        set_select.value = base  # runs on_set_change
+                    if rarity_now in (rarity_select.options or []) and rarity_select.value != rarity_now:
+                        rarity_select.value = rarity_now  # runs the update
+                    else:
+                        on_change_callback()
+
+                input_state['_choose_printing'] = choose_printing
 
                 ui.select(CARD_CONDITIONS, label='Condition', value=input_state['condition'],
                             on_change=lambda e: [input_state.update({'condition': e.value}), on_change_callback()]).classes('col-span-6 sm:col-span-3').props('dense options-dense dark')
@@ -449,32 +466,48 @@ class SingleCardView:
                 elif total_owned == 0:
                     ui.label('Not in collection').classes('oy-text-faint italic')
 
-    def _render_available_sets(self, card: ApiCard):
+    def _render_available_sets(self, card: ApiCard, on_select: Optional[Callable[[str, str], None]] = None):
+        """Every printing of the card with its value and how sure it is; a click chooses it where that is possible."""
         ui.label('Available Sets').classes('oy-seclabel mt-2 select-none')
 
-        if card.card_sets:
-            with ui.element('div').classes('oy-single-card-panel oy-single-card-set-list w-full'):
-                with ui.grid(columns=4).classes('oy-single-card-set-header w-full gap-3 px-4 py-3'):
-                    ui.label('Set Code')
-                    ui.label('Set Name')
-                    ui.label('Rarity')
-                    ui.label('Price')
-                for s in card.card_sets:
-                    with ui.grid(columns=4).classes('oy-single-card-set-row w-full gap-3 px-4 py-3 text-sm items-center'):
-                        ui.label(s.set_code).classes('oy-mono oy-text-gold font-semibold')
-                        ui.label(s.set_name).classes('truncate')
-                        ui.label(s.set_rarity).classes('oy-text-soft')
-                        price = s.set_price
-                        if price:
-                            try:
-                                price_str = f"${float(price):.2f}"
-                            except:
-                                price_str = str(price)
-                        else:
-                            price_str = "-"
-                        ui.label(price_str).classes('oy-text-green font-semibold')
-        else:
+        if not card.card_sets:
             ui.label('No set information available.').classes('oy-single-card-panel w-full p-4 oy-text-faint italic')
+            return
+        rows = printing_prices.printing_rows(card)
+        cells = []
+        with ui.element('div').classes('oy-single-card-panel oy-single-card-set-list w-full').props('data-testid="available-sets"'):
+            with ui.grid(columns=5).classes('oy-single-card-set-header w-full gap-3 px-4 py-3'):
+                ui.label('Set Code')
+                ui.label('Set Name')
+                ui.label('Rarity')
+                ui.label('Value (EUR)')
+                ui.label('Status')
+            for code, rarity, variant_id, image_id, set_name in rows:
+                row = ui.grid(columns=5).classes('oy-single-card-set-row w-full gap-3 px-4 py-3 text-sm items-center')
+                row.props(f'data-testid="set-row-{code}-{rarity}"')
+                if on_select is not None:
+                    row.classes('cursor-pointer')
+                    row.on('click', lambda _, c=code, r=rarity: on_select(c, r))
+                with row:
+                    ui.label(code).classes('oy-mono oy-text-gold font-semibold')
+                    ui.label(set_name).classes('truncate')
+                    ui.label(rarity).classes('oy-text-soft')
+                    price_label = ui.label('…').classes('oy-text-green font-semibold')
+                    status_box = ui.row().classes('items-center')
+                cells.append((price_label, status_box))
+
+        async def fill() -> None:
+            quotes = await printing_prices.load_quotes(card.id, [(c, r, v, i) for c, r, v, i, _ in rows])
+            for (price_label, status_box), quote in zip(cells, quotes):
+                if price_label.is_deleted:
+                    return
+                text, kind = printing_prices.describe(quote)
+                price_label.text = text
+                status_box.clear()
+                with status_box:
+                    printing_prices.status_chip(kind)
+
+        background_tasks.create(fill(), name='available-set-prices')
 
     async def open_consolidated(
         self,
@@ -780,28 +813,39 @@ class SingleCardView:
                                     lbl_edition = info_label('Edition', "1st Edition" if first_edition else "Unlimited")
                                     lbl_edition.parent_slot.parent.set_visibility(False)
 
-                        # Market Prices
-                        with ui.element('section').classes('oy-single-card-panel w-full p-5 sm:p-6 mb-5'):
+                        # Market Prices: one value from the price book, with how sure it is (loaded off the event loop).
+                        with ui.element('section').classes('oy-single-card-panel w-full p-5 sm:p-6 mb-5').props('data-testid="market-prices"'):
                             ui.label('Market Prices').classes('oy-seclabel mb-3 select-none')
-                            with ui.element('div').classes('grid grid-cols-2 lg:grid-cols-4 gap-3 w-full'):
-                                tcg_price = '-'
-                                cm_price = '-'
-                                csi_price = '-'
-                                if card.card_prices:
-                                    p = card.card_prices[0]
-                                    if p.tcgplayer_price: tcg_price = f"${p.tcgplayer_price}"
-                                    if p.cardmarket_price: cm_price = f"€{p.cardmarket_price}"
-                                    if p.coolstuffinc_price: csi_price = f"${p.coolstuffinc_price}"
+                            prices_box = ui.column().classes('w-full gap-1')
+                            with prices_box:
+                                ui.label('Loading prices…').classes('oy-text-faint text-sm')
+                            set_price_note = ui.label('').classes('text-xs oy-text-faint mt-1')
+                            set_price_note.set_visibility(False)
+                            price_request = {'n': 0}
 
-                                lbl_tcg = info_label('TCGPlayer', tcg_price, 'green-400')
-                                lbl_cm = info_label('CardMarket', cm_price, 'blue-400')
-                                lbl_csi = info_label('CoolStuffInc', csi_price, 'orange-400')
+                            async def refresh_prices(code: str, rarity_now: str, variant: Optional[str], image: Optional[int], lang: str) -> None:
+                                price_request['n'] += 1
+                                mine = price_request['n']
+                                details = await printing_prices.load_details(card.id, code, rarity_now, variant, image)
+                                legacy = None
+                                if details is None:
+                                    try:  # no price book yet: the printing's newest EUR point of the price history
+                                        info = await io_bound(pricing_service.market_price_info, card.id, variant)
+                                        if info is not None and info.get("price") is not None and not info.get("card_level"):
+                                            legacy = (f"€{float(info['price']):.2f} "
+                                                      f"({pricing_service.describe_market_source(info)})")
+                                    except Exception:
+                                        logger.debug('Price history lookup failed', exc_info=True)
+                                if mine != price_request['n'] or prices_box.is_deleted:
+                                    return  # another printing was chosen meanwhile
+                                prices_box.clear()
+                                with prices_box:
+                                    printing_prices.render_prices(details, card=card, set_code=code, rarity=rarity_now,
+                                                                  language=lang, legacy_text=legacy)
 
-                                lbl_set_price = info_label('Set Price', f"${set_price:.2f}" if set_price else "-", 'purple-400')
-
-                                # Immediately trigger stat update to load daily prices for cm_price
-                                t = ui.timer(0.1, lambda: update_display_stats(), once=True)
-                                active_timers.append(t)
+                            # Immediately trigger stat update to load prices for the chosen printing
+                            t = ui.timer(0.1, lambda: update_display_stats(), once=True)
+                            active_timers.append(t)
 
                         def update_display_stats():
                             base_code = input_state['set_base_code']
@@ -817,9 +861,8 @@ class SingleCardView:
                                     if s.set_code == base_code and s.set_rarity == input_state['rarity'] and s_img == input_state['image_id']:
                                         matched_set = s
                                         break
-                                if matched_set and matched_set.set_price:
-                                    try: s_price = float(matched_set.set_price)
-                                    except: pass
+                                if matched_set:
+                                    s_price = printing_prices.set_price_text(matched_set.set_price)
 
                             lbl_set_name.text = s_name
                             final_code = transform_set_code(base_code, input_state['language'])
@@ -829,10 +872,9 @@ class SingleCardView:
                             lbl_cond.text = input_state['condition']
                             lbl_edition.text = "1st Edition" if input_state['first_edition'] else "Unlimited"
 
-                            lbl_set_price.text = f"${s_price:.2f}" if s_price is not None else "-"
+                            set_price_note.text = f"YGOPRODeck set price (English, USD): {s_price}" if s_price else ''
+                            set_price_note.set_visibility(bool(s_price))
 
-                            # Check for specific variant price in daily JSON
-                            c_id_str = str(card.id)
                             matched_variant_id = None
                             if card.card_sets:
                                 for s in card.card_sets:
@@ -844,22 +886,9 @@ class SingleCardView:
                             if not matched_variant_id:
                                 matched_variant_id = generate_variant_id(card.id, final_code, input_state['rarity'], input_state['image_id'])
 
-                            has_cm_daily = False
-                            # The printing's newest EUR market value, else the card-level one (D4).
-                            info = pricing_service.market_price_info(c_id_str, matched_variant_id)
-                            if info is not None and info.get("price") is not None:
-                                lbl_cm.text = f"€{float(info['price']):.2f}"
-                                has_cm_daily = True
-                                source_text = pricing_service.describe_market_source(info)
-                                lbl_cm.props(f'title="{source_text}"' if source_text else 'title=""')
-
-                            if not has_cm_daily:
-                                # Fallback to default cardmarket price
-                                default_cm = '-'
-                                if card.card_prices and card.card_prices[0].cardmarket_price:
-                                    default_cm = f"€{card.card_prices[0].cardmarket_price}"
-                                lbl_cm.text = default_cm
-                                lbl_cm.props('title="YGOPRODeck card price"' if default_cm != '-' else 'title=""')
+                            background_tasks.create(refresh_prices(final_code, input_state['rarity'], matched_variant_id,
+                                                                   input_state['image_id'], input_state['language']),
+                                                    name='printing-prices')
 
                             cur_owned, locations_text = get_ownership_text(
                                 input_state['set_base_code'],
@@ -1017,7 +1046,21 @@ class SingleCardView:
                         # Initial render
                         render_chart()
 
-                        self._render_available_sets(card)
+                        def select_printing(code: str, rarity_now: str) -> None:
+                            """A printing clicked in the list: with selection fields they follow, else the shown
+                            printing changes directly (the chosen language stays)."""
+                            chooser = input_state.get('_choose_printing')
+                            if chooser is not None:
+                                chooser(code, rarity_now)
+                                return
+                            chosen_set = next((s for s in card.card_sets if s.set_code == code and s.set_rarity == rarity_now), None)
+                            input_state['set_base_code'] = code
+                            input_state['rarity'] = rarity_now
+                            if chosen_set is not None and chosen_set.image_id is not None:
+                                input_state['image_id'] = chosen_set.image_id
+                            update_display_stats()
+
+                        self._render_available_sets(card, on_select=select_printing)
 
         except Exception as e:
             logger.error(f"ERROR in render_collectors_single_view: {e}", exc_info=True)

@@ -79,7 +79,7 @@ class CollectorRow:
     set_code: str
     set_name: str
     rarity: str
-    price: float
+    price: Optional[float]  # EUR value of this printing; None: unknown, never 0
     image_url: str
     owned_count: int
     is_owned: bool
@@ -126,8 +126,32 @@ def build_consolidated_vms(api_cards: List[ApiCard], owned_details: Dict[int, Co
     return vms
 
 
-def get_display_price_for_variant(card: ApiCard, variant_id: Optional[str] = None, set_code: Optional[str] = None, rarity: Optional[str] = None, image_id: Optional[int] = None) -> float:
-    """Helper to get the daily cardmarket price for UI display, falling back to set_price, and then general cardmarket_price"""
+def _price_book_value(card_id: int, set_code: Optional[str], rarity: Optional[str]):
+    """(answered, euro or None) from the price book's values of the day, without reading a file per card."""
+    if not (set_code and rarity):
+        return False, None
+    try:
+        from src.services import updates
+
+        found = updates.price_book.list_value(card_id, set_code, rarity)
+        if found is None:
+            return updates.price_book.current() is not None, None
+        return True, found[0]
+    except Exception:
+        logger.debug("List price failed for %s %s", card_id, set_code, exc_info=True)
+        return False, None
+
+
+def price_text(price: Optional[float]) -> str:
+    return f"€{price:.2f}" if price is not None else "–"
+
+
+def get_display_price_for_variant(card: ApiCard, variant_id: Optional[str] = None, set_code: Optional[str] = None, rarity: Optional[str] = None, image_id: Optional[int] = None) -> Optional[float]:
+    """The EUR value of a printing for lists. With the price book's values of the day it is that value, or None when
+    the printing has none (never 0). Without them: the price history, then the set price and the card price."""
+    answered, euro = _price_book_value(card.id, set_code, rarity)
+    if answered:
+        return euro
     price = 0.0
     matched_variant_id = variant_id
     default_image_id = card.card_images[0].id if card.card_images else None
@@ -704,9 +728,10 @@ class CollectionPage(CollectionSaving):
 
         def get_price(item):
              if hasattr(item, 'lowest_price'): return item.lowest_price
-             return getattr(item, 'price', 0.0)
+             return getattr(item, 'price', None)
 
-        res = [c for c in res if p_min <= get_price(c) <= p_max]
+        # An unknown price only passes when no lower limit is set: it is not 0.
+        res = [c for c in res if (p_min <= 0 if get_price(c) is None else p_min <= get_price(c) <= p_max)]
 
         if self.state['filter_owned_lang']:
             target_lang = self.state['filter_owned_lang']
@@ -873,7 +898,8 @@ class CollectionPage(CollectionSaving):
             else:
                 res.sort(key=lambda x: timestamp_map.get(x.variant_id, timestamp_map.get(x.api_card.id, 0)), reverse=reverse)
         elif key == 'Price':
-             res.sort(key=lambda x: get_price(x), reverse=reverse)
+             priced = [x for x in res if get_price(x) is not None]
+             res = sorted(priced, key=get_price, reverse=reverse) + [x for x in res if get_price(x) is None]  # unknown last
         elif key == 'Quantity':
              res.sort(key=lambda x: get_qty(x), reverse=reverse)
         elif key == 'Set Code':
@@ -1477,7 +1503,7 @@ class CollectionPage(CollectionSaving):
                         ui.label(lang_code).classes('text-sm font-bold')
 
                     if show_price:
-                        ui.label(f"€{item.price:.2f}").classes('text-sm text-green-400')
+                        ui.label(price_text(item.price)).classes('text-sm text-green-400')
 
                     with ui.row().classes('w-full justify-center'):
                          if item.is_owned:
@@ -1533,7 +1559,7 @@ class CollectionPage(CollectionSaving):
                         ui.label(item.api_card.name).classes('text-xs font-bold truncate w-full')
                         ui.label(f"{item.rarity}").classes('text-[10px] text-gray-400')
                         if show_price:
-                            ui.label(f"€{item.price:.2f}").classes('text-xs text-green-400')
+                            ui.label(price_text(item.price)).classes('text-xs text-green-400')
                         if item.entries:
                             self._render_storage_chips(item.entries, max_chips=1)
 

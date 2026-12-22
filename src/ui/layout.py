@@ -20,6 +20,7 @@ NAV_ITEMS: List[Tuple[str, str]] = [
     ('Scan Cards', '/scan'),
     ('Import Tools', '/import'),
     ('Purchases', '/purchases'),
+    ('Price Review', '/prices/review'),
     ('Edit Card DB', '/db_editor'),
     ('History', '/history'),
 ]
@@ -35,6 +36,7 @@ PALETTE_ROUTES: List[Tuple[str, str, str]] = [
     ('Scan Cards', '/scan', 'Camera card recognition'),
     ('Import Tools', '/import', 'CSV, YDK, and collection imports'),
     ('Purchases', '/purchases', 'Orders, spend totals and cost basis'),
+    ('Price Review', '/prices/review', 'Confirm or correct the products behind unverified prices'),
     ('Edit Card DB', '/db_editor', 'Inspect and edit local card database'),
     ('History', '/history', 'Audit log of every change: who, when, before and after'),
     ('Configuration', '/settings', 'App settings, language, and preferences'),

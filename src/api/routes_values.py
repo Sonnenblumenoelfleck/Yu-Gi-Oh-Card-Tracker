@@ -25,8 +25,9 @@ router = make_router("prices")
 
 State = Literal["normal", "medium", "low", "none", "offer_only", "converted"]
 Mark = Literal["unconfirmed", "proven_by_price", "other_language", "link_by_hand", "link_by_agent", "price_by_hand",
-               "price_by_agent", "converted", "from_contents", "far_from_reference"]
-LinkMethod = Literal["exact", "price order", "recorded", "unconfirmed"]
+               "price_by_agent", "converted", "from_contents", "far_from_reference", "by_elimination",
+               "cross_reference"]
+LinkMethod = Literal["exact", "cross reference", "price order", "elimination", "recorded", "unconfirmed"]
 MARK_HELP = "Why this is less than the European price of exactly this printing; empty: it is that price"
 NOTES = {
     "proven_by_price": "Which version this is was concluded from the prices, not from the names",
@@ -34,6 +35,8 @@ NOTES = {
     "link_by_hand": "The product was stated by hand", "link_by_agent": "The product was stated by an assistant",
     "price_by_hand": "Recorded by hand", "price_by_agent": "Recorded by an assistant, not checked",
     "converted": "No European price; the American one, converted", "from_contents": "Calculated from the boxes it contains",
+    "by_elimination": "The other versions of the card in this set are known, so this is the one that is left",
+    "cross_reference": "CardTrader links this printing to the product, and Cardmarket lists it for this card and set",
 }
 Confidence = Literal["high", "medium", "low", "none"]
 ITEM_HELP = "card:<card id>/<variant id> or sealed:<product id>"

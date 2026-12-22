@@ -39,6 +39,11 @@ VOTES, AGREEMENT = 5, 0.95  # cards of a set that show the order of two rarities
 FOREIGN = re.compile(r"\((?:[^)]*\b)?(korean|japanese|ocg|asian|chinese)\b[^)]*\)", re.I)
 
 EXACT, ORDERED, RECORDED, OPEN = "exact", "price order", "recorded", "unconfirmed"
+CROSS, ELIMINATED = "cross reference", "elimination"  # CardTrader's link checked by Cardmarket's list; the last one left
+# How sure a link is. Verified: one product for the card in the set, stated by a person, or stated by another site and
+# confirmed by Cardmarket's own list. Inferred: concluded from prices or from the other versions.
+CERTAINTY = {RECORDED: "verified", EXACT: "verified", CROSS: "verified", ORDERED: "inferred", ELIMINATED: "inferred",
+             OPEN: "estimated"}
 
 Printing = Tuple[int, str, str]  # card id, set code, rarity
 
@@ -126,6 +131,33 @@ def match_expansions(products: Sequence[Mapping[str, Any]], sealed: Sequence[Map
     return {key: sorted(_best(fits)) for key, fits in found.items()}
 
 
+CROSS_VOTES, CROSS_AGREEMENT = 3, 0.9  # cards of a set CardTrader links into one expansion, and how many must agree
+
+
+def expansions_from_cross(sets: Mapping[Tuple[str, str], Mapping[str, Mapping[str, List[Printing]]]],
+                          products: Sequence[Mapping[str, Any]], expansions: Mapping[Tuple[str, str], Sequence[int]],
+                          cross: Mapping[Printing, int]) -> Dict[Tuple[str, str], List[int]]:
+    """``expansions`` plus sets that no expansion fitted by its cards (promotions, Duel Terminal, tournament packs):
+    the expansion where CardTrader puts nearly all of the set's cards, counted only for products whose name is the
+    card's. A single link never decides a set."""
+    where = {p["idProduct"]: (p["idExpansion"], name_key(p["name"])) for p in products}
+    result = {key: list(found) for key, found in expansions.items()}
+    for key, cards in sets.items():
+        if result.get(key):
+            continue
+        votes: Counter = Counter()
+        for card, by_rarity in cards.items():
+            said = {where[cross[p]][0] for group in by_rarity.values() for p in group
+                    if p in cross and cross[p] in where and where[cross[p]][1] == card}
+            if len(said) == 1:
+                votes[said.pop()] += 1
+        if votes:
+            expansion, count = votes.most_common(1)[0]
+            if count >= CROSS_VOTES and count >= CROSS_AGREEMENT * sum(votes.values()):
+                result[key] = [expansion]
+    return result
+
+
 def _best(fits: Mapping[Any, Tuple[float, float]]) -> Dict[Any, Tuple[float, float]]:
     """The one that fits clearly best: by name if a name fits, else by cards; all of them if none leads."""
     if len(fits) < 2:
@@ -188,12 +220,23 @@ def _set_order(groups: Sequence[Tuple[List[str], List[int], Mapping[str, float]]
 
 def cardmarket_links(sets: Mapping[Tuple[str, str], Mapping[str, Mapping[str, List[Printing]]]],
                      products: Sequence[Mapping[str, Any]], expansions: Mapping[Tuple[str, str], Sequence[int]],
-                     europe: Prices, us: Mapping[Printing, float]) -> Dict[Printing, Link]:
-    """``europe``: price by Cardmarket product, ``us``: price by printing, both only used to check an order."""
+                     europe: Prices, us: Mapping[Printing, float],
+                     cross: Optional[Mapping[Printing, int]] = None,
+                     conflicts: Optional[Dict[Printing, Tuple[int, ...]]] = None) -> Dict[Printing, Link]:
+    """``europe``: price by Cardmarket product, ``us``: price by printing, both only used to check an order.
+    ``cross``: the Cardmarket product another site links to the printing (CardTrader, through its TCGplayer
+    product). It only counts where Cardmarket's list has that product for this card in this set; elsewhere it is
+    noted in ``conflicts`` and left out. Two printings it names the same product for are both left out."""
+    cross = cross or {}
     listed: Dict[int, Dict[str, List[int]]] = defaultdict(lambda: defaultdict(list))
     for product in products:
         listed[product["idExpansion"]][name_key(product["name"])].append(product["idProduct"])
     links: Dict[Printing, Link] = {}
+
+    def disagree(printing: Printing, product: int) -> None:
+        if conflicts is not None:
+            conflicts[printing] = (product,)
+
     for key, cards in sets.items():
         possible, ordered = expansions.get(key) or [], []
         for card, by_rarity in cards.items():
@@ -203,16 +246,40 @@ def cardmarket_links(sets: Mapping[Tuple[str, str], Mapping[str, Mapping[str, Li
                 continue
             if len(possible) == 1 and len(found) == len(by_rarity) == 1:
                 links.update((p, Link((found[0],), EXACT)) for p in printings)
+                for p in printings:
+                    if cross.get(p) not in (None, found[0]):
+                        disagree(p, cross[p])
                 continue
             links.update((p, Link(tuple(found), OPEN)) for p in printings)
+            # What CardTrader says, where Cardmarket agrees that the product is this card in this set.
+            named: Dict[str, int] = {}
+            for rarity, group in by_rarity.items():
+                said = {cross[p] for p in group if p in cross}
+                fitting = said & set(found)
+                for p in group:
+                    if p in cross and cross[p] not in found:
+                        disagree(p, cross[p])
+                if len(said) == 1 and fitting:
+                    named[rarity] = next(iter(fitting))
+            claimed = Counter(named.values())
+            named = {r: product for r, product in named.items() if claimed[product] == 1}
+            for rarity, product in named.items():
+                links.update((p, Link((product,), CROSS)) for p in by_rarity[rarity])
+            left = [r for r in by_rarity if r not in named]
+            free = [p for p in found if p not in named.values()]
+            if len(possible) == 1 and len(found) == len(by_rarity) and named and len(left) == len(free) == 1:
+                links.update((p, Link((free[0],), ELIMINATED)) for p in by_rarity[left[0]])
+                continue
             if len(possible) == 1 and len(found) == len(by_rarity):
                 prices = {r: next((us[p] for p in group if us.get(p)), 0.0) for r, group in by_rarity.items()}
-                ordered.append((by_rarity, found, prices))
+                ordered.append((by_rarity, found, prices, named))
         if ordered:
-            order, votes = _set_order([(list(b), f, u) for b, f, u in ordered], europe)
-            for by_rarity, found, prices in ordered:
+            order, votes = _set_order([(list(b), f, u) for b, f, u, _ in ordered], europe)
+            for by_rarity, found, prices, named in ordered:
                 line = [r for r in order if r in by_rarity]
                 for i, rarity in enumerate(line):
+                    if rarity in named or found[i] in named.values():
+                        continue  # a stated link counts more than an order read from prices
                     if all(_proven(line, i, j, found, europe, prices, votes) for j in range(len(line)) if j != i):
                         links.update((p, Link((found[i],), ORDERED)) for p in by_rarity[rarity])
     return links
@@ -234,6 +301,19 @@ def _proven(line: Sequence[str], i: int, j: int, products: Sequence[int], europe
     return agree >= VOTES and agree >= AGREEMENT * (agree + against)
 
 
+# TCGplayer and YGOPRODeck name some rarities differently. These are only tried when the exact name finds nothing, and
+# only where one product and one printing of the number are left: "Common / Short Print" stands for either.
+NEAR_RARITIES = {
+    "Common / Short Print": ("Common", "Short Print", "Super Short Print"),
+    "Duel Terminal Technology Common": ("Duel Terminal Normal Parallel Rare",),
+    "Duel Terminal Technology Ultra Rare": ("Duel Terminal Ultra Parallel Rare",),
+    "Prismatic Collector's Rare": ("Collector's Rare",),
+    "Collector's Rare": ("Prismatic Collector's Rare",),
+    "Prismatic Ultimate Rare": ("Ultimate Rare",),
+    "Ultimate Rare": ("Prismatic Ultimate Rare",),
+}
+
+
 def tcgplayer_links(sets: Mapping[Tuple[str, str], Mapping[str, Mapping[str, List[Printing]]]],
                     products: Sequence[Sequence[Any]], groups: Mapping[str, str]) -> Dict[Printing, Tuple[int, ...]]:
     """By number and rarity. Several products (artworks, a reprint with the same numbers) are narrowed by set name."""
@@ -243,17 +323,40 @@ def tcgplayer_links(sets: Mapping[Tuple[str, str], Mapping[str, Mapping[str, Lis
             found = rarities.find(rarity)
             known[str(number).strip().upper(), found.name if found else str(rarity)].append(
                 (product, name_key(groups.get(str(group), ""))))
-    links = {}
+    by_number: Dict[str, Set[str]] = defaultdict(set)
+    for number, rarity in known:
+        by_number[number].add(rarity)
+    links: Dict[Printing, Tuple[int, ...]] = {}
+    unmatched: Dict[str, List[Tuple[Printing, str, str]]] = defaultdict(list)
+    used: Dict[str, Set[str]] = defaultdict(set)
     for (set_name, _), cards in sets.items():
         wanted = name_key(set_name)
         for by_rarity in cards.values():
             for rarity, printings in by_rarity.items():
                 for printing in printings:
-                    found = known.get((printing[1].upper(), rarity), [])
+                    number = printing[1].upper()
+                    found = known.get((number, rarity), [])
                     if len(found) > 1:
                         found = [f for f in found if f[1] == wanted] or found
                     if found:
                         links[printing] = tuple(sorted(f[0] for f in found))
+                        used[number].add(rarity)
+                    else:
+                        unmatched[number].append((printing, rarity, wanted))
+    for number, waiting in unmatched.items():
+        theirs = [r for r in by_number.get(number, ()) if r not in used[number] and r in NEAR_RARITIES]
+        ours = {r for _, r, _ in waiting}
+        fits = {mine: [r for r in theirs if mine in NEAR_RARITIES[r]] for mine in ours}
+        for mine, names in fits.items():
+            if len(names) != 1 or sum(names[0] in other for other in fits.values()) != 1:
+                continue  # one name each way, or nothing
+            for printing, rarity, wanted in waiting:
+                if rarity != mine:
+                    continue
+                found = known[number, names[0]]
+                if len(found) > 1:
+                    found = [f for f in found if f[1] == wanted] or found
+                links[printing] = tuple(sorted(f[0] for f in found))
     return links
 
 

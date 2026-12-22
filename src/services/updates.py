@@ -9,6 +9,7 @@ from typing import Any
 from src.core.persistence import persistence
 from src.services.catalog_updates import CatalogUpdates
 from src.services.collection_values import CollectionTotals
+from src.services.cross_references import CrossReferences
 from src.services.market_products import MarketProducts
 from src.services.market_values import PriceBook
 from src.services.price_collection import PriceArchive, PriceCollection
@@ -40,4 +41,5 @@ value_job = ValueJob(price_book, collection_totals, _catalog)
 catalog_updates = CatalogUpdates(source_client)
 price_thinning = PriceThinning(price_book.series)
 update_scheduler = UpdateScheduler([*PriceCollection(source_client, price_archive).jobs(),
-                                    *MarketProducts(source_client).jobs(), *catalog_updates.jobs(), *value_job.jobs(), *price_thinning.jobs()])
+                                    *MarketProducts(source_client).jobs(), *CrossReferences(source_client).jobs(),
+                                    *catalog_updates.jobs(), *value_job.jobs(), *price_thinning.jobs()])

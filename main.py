@@ -173,6 +173,11 @@ def purchases(request: Request):
     order_id = request.query_params.get('order')
     create_layout(lambda: purchases_page(order_id))
 
+@ui.page('/prices/review')
+def prices_review():
+    from src.ui.price_review import price_review_page
+    create_layout(price_review_page)
+
 @ui.page('/history')
 def history(request: Request):
     create_layout(lambda: history_page(dict(request.query_params)))
