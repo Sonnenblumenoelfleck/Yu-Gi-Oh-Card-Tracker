@@ -1,5 +1,12 @@
 # Cardmarket pricing and collection valuation
 
+> **Since phase 5 every value comes from the price book** ([Prices.md](Prices.md)): one value with its certainty for
+> all screens, totals, the advisor and the generator. What follows describes the older mapping of this fork. It is
+> only used when the price book has no values yet (first start, automatic updates off). Its manual mappings and
+> blocks were carried over once into stated links of the price book (`data/prices/recorded_links.json`); the old file
+> stays unchanged, and new mappings from the dialog go to both. The old "ambiguous" status no longer hides a value
+> found by the price book (VASM-DE004 Collector's Rare was shown as "Ambiguous Cardmarket product").
+
 ## Data
 
 OpenYuGi uses the two public Cardmarket bulk downloads for Yu-Gi-Oh! (game 3).

@@ -9,6 +9,7 @@ hand. Old data stays in use whenever a download fails.
 | Exchange rates | European Central Bank, last 90 days | Daily | `data/prices/rates.json` |
 | TCGplayer prices (USD) | TCGCSV, one small file per set | Checked every 6 hours, fetched once a day | `data/prices/raw/tcgplayer/<date>.json.gz` |
 | TCGplayer product list | TCGCSV, one small file per set | Weekly | `data/sources/tcgplayer_products.json.gz` |
+| Cardmarket numbers of TCGplayer products | TCGTracking's open API (no key, CardTrader's links), one small file per set; only sets that changed are asked again | Weekly; the first time about 680 requests, one per second (about 12 minutes) | `data/sources/tcgtracking_links.json.gz` |
 | Set lists, regional codes, release dates | Yugipedia, one listing (about 18 requests) and the pages that changed | Daily; the first time some minutes, about 100 requests | `data/sources/yugipedia_sets.json.gz` |
 | New sets, cards, artworks and rarities | YGOPRODeck, one version question; the set list and one file per card database language only when the version changed. Yugipedia for changed names and stats, ten cards per request | Daily | `data/db/`, see [Catalog.md](Catalog.md) |
 | Values of cards and collections | nobody, works with the files above | After every change, at most once an hour, and once on a new day | `data/prices/`, see [Prices.md](Prices.md) |
@@ -44,12 +45,20 @@ that was missed cannot be fetched again: the files only exist for one day.
 - **Privacy.** Cardmarket's data is for this installation only. Do not publish `data/prices/` or `data/sources/`.
 - **History.** Each collected day is one entry in the audit log, by the actor "automatic updates".
 
+## Sources checked and not used
+
+TCGTracking was added in phase 5 (see [Prices.md](Prices.md), "Which product is which printing"). Checked and not
+integrated: CardTrader's own API (needs an account token; its documentation refuses automated readers), PokéWallet
+(key needed, 100 requests an hour, no bulk file, no product numbers), PlutoPrice Updater's `cards.db` (personal-use
+licence that forbids redistribution: not downloaded by the app), YGOJSON, YAML Yugi and Yugipedia (no marketplace
+numbers). TCGCSV stays the source of TCGplayer prices and products; it has no Cardmarket numbers.
+
 ## Switches
 
 `config.json`, or `PATCH /api/v1/updates`:
 
 ```json
-{"updates": {"enabled": true, "catalog": true, "contact": "https://github.com/...", "sources": {"cardmarket": true, "tcgcsv": true, "ecb": true, "ygoprodeck": true, "yugipedia": true}, "thin_prices_after_days": 0}}
+{"updates": {"enabled": true, "catalog": true, "contact": "https://github.com/...", "sources": {"cardmarket": true, "tcgcsv": true, "tcgtracking": true, "ecb": true, "ygoprodeck": true, "yugipedia": true}, "thin_prices_after_days": 0}}
 ```
 
 `OPENYUGI_AUTO_UPDATES=off` in the environment stops every job, also "run now" (409 with the reason), for example for a

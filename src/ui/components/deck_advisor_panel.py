@@ -180,7 +180,12 @@ class DeckAdvisorPanel:
 
     @staticmethod
     def price_lookup(card) -> tuple:
+        """(lowest EUR value of the card's printings that the pricing mode counts, metric, date); unknown: None."""
         from src.services.data_services import valuation_service
+        cheapest = valuation_service.cheapest_by_card()
+        if cheapest is not None:  # price book: one value source, no file read per printing
+            hit = cheapest.get(int(card.id))
+            return (hit[0], "price book", hit[1]) if hit else (None, "", None)
         best = None
         for s in getattr(card, "card_sets", None) or []:
             try:

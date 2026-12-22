@@ -9,6 +9,7 @@ if __name__ == "__main__" and sys.argv[1:2] == ["--read-pdf"]:
 
 import os
 import multiprocessing
+from src.core import startup_timing  # first: the start is timed from here
 from nicegui import ui, app
 from fastapi import Request
 from fastapi.responses import JSONResponse
@@ -64,7 +65,7 @@ app.include_router(api_auth_router)
 app.include_router(api_backup_router)
 app.include_router(build_docs_router([api_router, api_auth_router, api_backup_router]))
 # Write any history entries that were spooled because a previous write failed.
-app.on_startup(audit.recover)
+app.on_startup(startup_timing.timed("audit recovery", audit.recover))
 # Finish changes of several files that a crash interrupted, before any page or request sees them.
 def _recover_operations() -> None:
     from src.services.updates import catalog_updates  # the catalog repair finishes its own part of an operation
@@ -72,7 +73,7 @@ def _recover_operations() -> None:
     catalog_updates.repair.operations.recover()
 
 
-app.on_startup(_recover_operations)
+app.on_startup(startup_timing.timed("unfinished operations", _recover_operations))
 
 
 def _migrate_scanner_timestamps() -> None:
@@ -84,7 +85,7 @@ def _migrate_scanner_timestamps() -> None:
 
 
 # #573: move scanner timestamps out of purchase_date once (idempotent, audited, off the event loop).
-app.on_startup(_migrate_scanner_timestamps)
+app.on_startup(startup_timing.timed("scanner timestamps", _migrate_scanner_timestamps))
 
 
 def _migrate_manual_mappings() -> None:
@@ -107,14 +108,14 @@ def _migrate_manual_mappings() -> None:
 
 
 # Phase 5: manual Cardmarket mappings of the older pricing become stated links of the price book (idempotent).
-app.on_startup(_migrate_manual_mappings)
+app.on_startup(startup_timing.timed("manual mappings", _migrate_manual_mappings))
 # Keep retrying them in the background (every 60 s while any are waiting).
-app.on_startup(audit.start_retry_worker)
+app.on_startup(startup_timing.timed("audit retry worker", audit.start_retry_worker))
 # One-time: move catalog edits made before the overlay existed into it (retries while offline).
 from src.services.ygo_api import ygo_service as _ygo_service
-app.on_startup(_ygo_service.start_overlay_migration)
+app.on_startup(startup_timing.timed("overlay migration check", _ygo_service.start_overlay_migration))
 from src.services.updates import update_scheduler
-app.on_startup(update_scheduler.start)
+app.on_startup(startup_timing.timed("update scheduler", update_scheduler.start))
 # Save edits still waiting for their delayed save, then stop the updates; the history worker stops last.
 from src.services.app_shutdown import save_then_stop
 from src.services.collection_autosave import flush_all as _flush_collection_edits
@@ -215,6 +216,11 @@ def purchases(request: Request):
     order_id = request.query_params.get('order')
     create_layout(lambda: purchases_page(order_id))
 
+@ui.page('/prices/review')
+def prices_review():
+    from src.ui.price_review import price_review_page
+    create_layout(price_review_page)
+
 @ui.page('/history')
 def history(request: Request):
     create_layout(lambda: history_page(dict(request.query_params)))
@@ -232,11 +238,15 @@ app.add_static_files('/flags', 'data/flags')
 if os.environ.get('OPENYUGI_ENABLE_DEBUG_STATIC', '').lower() in {'1', 'true', 'yes'}:
     app.add_static_files('/debug', 'debug')
 
-@app.on_startup
 async def start_data_services():
-    from nicegui import run as nicegui_run
-    await nicegui_run.io_bound(data_services.warm_up)
+    import threading
+    # The older pricing's files are loaded in the background: the port must not wait for them (they grow with
+    # the catalog; values come from the price book, and a quote loads them itself if it comes first).
+    threading.Thread(target=data_services.warm_up, name="pricing-warm-up", daemon=True).start()
     data_services.install(start_scheduler=True)
+
+
+app.on_startup(startup_timing.timed("data services", start_data_services))
 
 
 @app.on_shutdown
@@ -248,6 +258,9 @@ async def stop_data_services():
 @app.get('/.well-known/appspecific/com.chrome.devtools.json')
 def chrome_devtools_probe():
     return JSONResponse(content={})
+
+# Registered last: says when the port opens (handlers run in the order they were registered).
+app.on_startup(startup_timing.finished)
 
 if __name__ == "__main__":
     multiprocessing.freeze_support()

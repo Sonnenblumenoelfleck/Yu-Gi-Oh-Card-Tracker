@@ -546,3 +546,95 @@ and never overwrite an existing deck, so no data restore is needed. New `generat
 To switch off background checks without a rollback: *Settings → Deck Advisor & Generator data →
 Periodic background checks*. `OPENYUGI_DISABLE_SCHEDULER=1` also stops them, together with the
 other schedulers. `OPENYUGI_ADVISOR_AUTOBUILD=0` disables automatic index work at start-up.
+
+---
+
+# Upgrade to printing-specific pricing (Phase 5, `feature/multi-source-database-and-pricing`)
+
+From `feature/automatic-deck-generator` (`12e7c1d`) this branch adds:
+* everything from the generator branch;
+* upstream up to `2d29e78`, including the update scheduler, the price book and the reviewed catalog updates;
+* evidence-based links between printings and Cardmarket products ([Prices.md](Prices.md)), with a new weekly
+  source (TCGTracking's open API, no key);
+* pricing modes, the price review page (`/prices/review`) and a read-only coverage report.
+
+The duel engine is **not** rebuilt: existing `data/duel` bundles are reused.
+
+**What happens on the first start (automatic):**
+* **Manual Cardmarket mappings.** The mappings and blocks in `data/prices/cardmarket_overrides.json` are carried
+  over once into `data/prices/recorded_links.json`, which is audited. The old file is not changed, and this is
+  logged as "Manual Cardmarket mappings carried over".
+* **Update scheduler.** One to five minutes after the start it fetches the following, one job at a time:
+  * the Cardmarket files;
+  * the ECB exchange rates;
+  * TCGplayer products and prices;
+  * the TCGTracking links (the first run takes about 12 minutes; later runs only fetch sets that changed).
+  It then builds the values. Until then the screens use the older mapping and say so.
+* **Catalog overlay migration.** If it has not run yet (see the generator section), it runs in the background as
+  before.
+* **Start timing.** The log names every startup step that takes longer than 0.5 s, and the moment the port opens
+  (`openyugi.startup`). The loading of the older price files no longer delays the port.
+
+**Requirements:**
+* No new system or Python packages.
+* Disk: `data/prices/` grows by about 1–2 MB per day of collected prices, and `data/sources/` holds about 40 MB.
+* RAM: see "Performance" in [Prices.md](Prices.md).
+
+```bash
+APP=/opt/openyugi; VENV=$APP/.venv; SVC=openyugi.service; PORT=8080
+FORK=https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker.git
+BRANCH=feature/multi-source-database-and-pricing
+BACKUP=/root/openyugi-backup-$(date +%Y%m%d-%H%M%S)
+as_app() { runuser -u openyugi -- "$@"; }
+
+# 1 check
+as_app git -C $APP status --porcelain; as_app git -C $APP log --oneline -1
+# 2 stop + backup (minimal: what cannot be rebuilt)
+systemctl stop $SVC
+mkdir -p $BACKUP && tar -C $APP -czf $BACKUP/minimal.tgz data/collections data/decks config.json \
+  $( cd $APP && ls -d data/prices/recorded_links.json data/prices/collection_totals.json data/prices/raw \
+     data/prices/price_history.json data/prices/cardmarket_overrides.json data/ledger data/purchases \
+     data/db/overlay.json data/audit 2>/dev/null )
+tar -tzf $BACKUP/minimal.tgz | head
+# 3 fork + branch (non-destructive; untracked data and config stay untouched)
+as_app git -C $APP fetch $FORK $BRANCH
+as_app git -C $APP checkout -B $BRANCH FETCH_HEAD
+# 4 Python dependencies (unchanged; keeps the venv consistent)
+as_app $VENV/bin/pip install -r $APP/requirements.txt
+# 5 start and check
+systemctl start $SVC
+journalctl -u $SVC -n 50 --no-pager | grep -E "openyugi.startup|carried over|ERROR"
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$PORT/
+# 6 after the first price update (about 20-30 minutes): read-only coverage report, numbers only
+as_app bash -c "cd $APP && $VENV/bin/python -m src.tools.price_coverage --collections"
+```
+
+**What a minimal backup needs.** Checked against the code:
+* `data/collections/*.json`: the cards, the storage definitions (`storage_definitions`) and the storage
+  assignments (`storage_location` of each entry);
+* `data/collections/storage/`: pictures of storage places, if any;
+* `data/decks/`: the decks, including their folders.
+
+Recommended extras, because they cannot be rebuilt:
+* `data/prices/recorded_links.json` (stated products);
+* `data/prices/collection_totals.json` (daily totals);
+* `data/prices/raw/` (a missed Cardmarket day cannot be fetched again);
+* `data/prices/price_history.json`, `data/ledger/` and `data/purchases/` (purchases, recorded prices);
+* `data/db/overlay.json` (your catalog edits);
+* `data/audit/` (history);
+* `config.json`.
+
+Everything in `data/sources/`, `data/advisor/`, `data/duel/` and `data/prices/series/`, and the files
+`links.json.gz` and `current.json.gz`, is rebuilt or downloaded again.
+
+### Rollback of the pricing branch
+
+```bash
+systemctl stop $SVC
+as_app git -C $APP checkout -B feature/automatic-deck-generator 12e7c1d   # or the previous branch head
+systemctl start $SVC
+```
+* Older versions ignore `data/sources/tcgtracking_links.json.gz` and the new marks in the price files.
+* `recorded_links.json` keeps the carried-over mappings. The old `cardmarket_overrides.json` was never changed, so
+  the older mapping works as before.
+* Commit `5762e28` is the head of this branch before the phase-5 integration (`98a64de` merged the generator and upstream).

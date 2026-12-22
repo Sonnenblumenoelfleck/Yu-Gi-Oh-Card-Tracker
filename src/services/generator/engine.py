@@ -352,7 +352,8 @@ def upgrade(ix: AdvisorIndex, req: Dict[str, Any], deck: Dict[str, Any], cancel=
     xe2 = b.choose_extra(x2, cap, np.zeros(pool.n, dtype=np.int16))
     f1, _ = b.obj.evaluate(x2, xe2)
     adds, removes = [], []
-    spent, unknown = 0.0, 0
+    spent, unknown, held_back = 0.0, 0, 0
+    include_unknown = bool(req.get("include_unknown_price"))
     for p in range(pool.n):
         diff = int(x2[p] + xe2[p]) - int(x[p] + xe[p])
         cid = pool.card_id(p)
@@ -360,6 +361,9 @@ def upgrade(ix: AdvisorIndex, req: Dict[str, Any], deck: Dict[str, Any], cancel=
             buy = max(0, int(x2[p] + xe2[p]) - int(pool.owned[p]))
             price = None if np.isnan(pool.price[p]) else float(pool.price[p])
             if buy and budget is not None and price is not None and spent + buy * price > float(budget):
+                continue
+            if buy and budget is not None and price is None and not include_unknown:
+                held_back += buy  # an unknown price is not 0: within a budget such a card is not suggested
                 continue
             if buy and price is None:
                 unknown += buy
@@ -369,4 +373,4 @@ def upgrade(ix: AdvisorIndex, req: Dict[str, Any], deck: Dict[str, Any], cancel=
         elif diff < 0:
             removes.append({"card_id": cid, "copies": -diff})
     return {"improvement": round(f1 - f0, 4), "add": adds, "remove": removes,
-            "known_cost": round(spent, 2), "unknown_price_copies": unknown}
+            "known_cost": round(spent, 2), "unknown_price_copies": unknown, "unknown_price_held_back": held_back}

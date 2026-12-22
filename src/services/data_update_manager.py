@@ -400,7 +400,10 @@ class DataUpdateManager:
             except Exception as exc:
                 logger.warning("Skipping collection %s during valuation: %s", filename, exc)
                 continue
-            if legacy is not None:
+            # With the update scheduler collecting Cardmarket's daily files, the price book has every product's
+            # history; points from the older mapping would only repeat (or contradict) them.
+            upstream = bool(getattr(self.cardmarket, "_upstream_active", lambda: False)())
+            if legacy is not None and not upstream:
                 for c_card in collection.cards:
                     for variant in c_card.variants:
                         if variant.total_quantity <= 0:

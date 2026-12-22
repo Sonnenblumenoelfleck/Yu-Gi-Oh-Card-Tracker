@@ -31,7 +31,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.core.models import ApiCard, Collection
 from src.services.cardmarket.service import (
@@ -148,6 +148,7 @@ class ValuationService:
         book_getter: Optional[Callable[[], Any]] = None,
     ):
         self._book_getter = book_getter
+        self._cheapest: Optional[Tuple[Any, Dict[int, Tuple[float, str]]]] = None
         self.cardmarket = cardmarket
         self._legacy = legacy_pricing_getter
         self._card_lookup = card_lookup
@@ -171,6 +172,37 @@ class ValuationService:
         except Exception:
             logger.debug("Price book not available", exc_info=True)
             return None
+
+    def list_price(self, card_id: int, set_code: str, rarity: str) -> Tuple[bool, Optional[float], Optional[str]]:
+        """For lists of many cards, without reading files per card: (answered, euro or None, certainty).
+        ``answered`` False: no price book values yet, the caller may use the older rules. A value the pricing mode
+        does not count is None, like an unknown one."""
+        book = self.book()
+        if book is None:
+            return False, None, None
+        found = book.list_value(card_id, set_code, rarity)
+        if found is None:
+            return book.current() is not None, None, "unknown"
+        euro, kind = found
+        return True, (euro if kind in COUNTED[self.mode()] else None), kind
+
+    def cheapest_by_card(self) -> Optional[Dict[int, Tuple[float, str]]]:
+        """Card id -> (lowest EUR value of its printings that the mode counts, price date), for budgets.
+        None without price book values. A card that is missing has no known price: never 0."""
+        book = self.book()
+        index = book.current_index() if book is not None else None
+        if index is None:
+            return None
+        counted = COUNTED[self.mode()]
+        key = (id(index), self.mode())
+        if self._cheapest is not None and self._cheapest[0] == key:
+            return self._cheapest[1]
+        found: Dict[int, Tuple[float, str]] = {}
+        for (card_id, _, _), (euro, kind) in index["exact"].items():
+            if euro is not None and kind in counted and (card_id not in found or euro < found[card_id][0]):
+                found[card_id] = (euro, index.get("price_date") or "")
+        self._cheapest = (key, found)
+        return found
 
     @staticmethod
     def _ref(card_id: int, set_code: str, rarity: str, variant_id: Optional[str], image_id: Optional[int] = None):

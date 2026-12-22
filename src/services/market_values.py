@@ -116,6 +116,7 @@ class PriceBook:
         self._current: Optional[Tuple[Any, Dict[str, Any]]] = None
         self._recorded: Optional[Tuple[Any, Dict[str, Dict[str, Any]]]] = None
         self._recorded_twins: Optional[Tuple[Any, Dict[Tuple[int, str, str], List[Dict[str, Any]]]]] = None
+        self._current_index: Optional[Tuple[Any, Dict[str, Any]]] = None
         self._recorded_index: Optional[Tuple[Any, Dict[str, List[Dict[str, Any]]]]] = None
 
     # files ---------------------------------------------------------------
@@ -312,6 +313,40 @@ class PriceBook:
                 self._current = (stamp, document)
             return self._current[1]
 
+    def current_index(self) -> Optional[Dict[str, Any]]:
+        """Today's values for lists, from the bulk file: ``{"exact": {(card, CODE, rarity key): (euro, certainty)},
+        "twins": {(card, code without region, rarity key): (euro, certainty)}, "day": ...}``. Built once per file."""
+        with self._lock:
+            document = self.current()
+            if document is None:
+                return None
+            if self._current_index is not None and self._current_index[0] == document.get("version"):
+                return self._current_index[1]
+            rows = document["printings"]
+            names = document.get("mark_names") or MARKS
+            exact: Dict[Tuple[int, str, str], Tuple[Optional[float], str]] = {}
+            twins: Dict[Tuple[int, str, str], List[Tuple[Optional[float], str]]] = defaultdict(list)
+            for card_id, code, rarity, cents, confirmed, bits in zip(rows["card_id"], rows["set_code"], rows["rarity"],
+                                                                     rows["value"], rows["confirmed"], rows["marks"]):
+                marks = tuple(name for n, name in enumerate(names) if bits & (1 << n))
+                euro = cents / 100 if cents is not None else None
+                entry = (euro, certainty_of(euro, marks, bool(confirmed)))
+                exact[card_id, code.upper(), rarities.key(rarity)] = entry
+                twins[card_id, code_key(code), rarities.key(rarity)].append(entry)
+            index = {"exact": exact, "twins": {k: v[0] for k, v in twins.items() if len(set(v)) == 1},
+                     "day": document.get("day"), "price_date": document.get("price_date")}
+            self._current_index = (document.get("version"), index)
+            return index
+
+    def list_value(self, card_id: int, set_code: str, rarity: str) -> Optional[Tuple[Optional[float], str]]:
+        """(euro or None, certainty) of a printing for lists; None when the bulk file does not know it."""
+        index = self.current_index()
+        if index is None:
+            return None
+        rkey = rarities.key(rarity)
+        return index["exact"].get((int(card_id), (set_code or "").upper(), rkey)) or index["twins"].get(
+            (int(card_id), code_key(set_code or ""), rkey))
+
     def current_file(self, version: str) -> Optional[bytes]:
         """The compressed document if it is this version."""
         with self._lock:
@@ -383,7 +418,9 @@ class PriceBook:
                 for card_id, code, rarity, products, method, tcg in document["printings"]:
                     cards.setdefault(card_id, []).append(
                         (code, sys.intern(rarity), Products(Link(tuple(products), sys.intern(method)), tcg)))
-                self._links = (stamp, {"cards": cards, "sealed": {p["id"]: p for p in document["sealed"]}})
+                conflicts = {(row[0], row[1], row[2]): tuple(row[3]) for row in document.get("conflicts") or ()}
+                self._links = (stamp, {"cards": cards, "sealed": {p["id"]: p for p in document["sealed"]},
+                                       "conflicts": conflicts})
             return self._links[1]
 
     def _products(self, ref: CardRef) -> Optional[Products]:
@@ -439,6 +476,16 @@ class PriceBook:
 
     def products(self, item: Any) -> Optional[Products]:
         return self._products(item) if isinstance(item, CardRef) else self._sealed(str(item))
+
+    def conflict(self, ref: CardRef) -> Tuple[int, ...]:
+        """Products another site (CardTrader) names for the printing that Cardmarket's list contradicts."""
+        conflicts = self._link_index().get("conflicts") or {}
+        found = conflicts.get(ref.printing)
+        if found is None:
+            number, wanted = code_key(ref.set_code), rarities.key(ref.rarity)
+            found = next((c for (card, code, rarity), c in conflicts.items()
+                          if card == ref.card_id and code_key(code) == number and rarities.key(rarity) == wanted), ())
+        return found
 
     def ready(self) -> bool:
         """Whether links and at least one Cardmarket day are here, so that values can be given."""
@@ -731,21 +778,26 @@ GUIDE_FIGURES = ("trend", "low", "avg", "avg1", "avg7", "avg30")
 CERTAINTIES = ("verified", "manual", "inferred", "estimated", "unknown")
 
 
+def certainty_of(euro: Optional[float], marks: Iterable[str], confirmed: bool) -> str:
+    """See :func:`certainty`; for a row of the bulk file."""
+    if euro is None:
+        return "unknown"
+    marks = set(marks)
+    if PRICE_BY_HAND in marks:
+        return "manual"
+    if marks & {UNPROVEN, CONVERTED, PRICE_BY_AGENT, DERIVED} or not confirmed:
+        return "estimated"
+    if marks & {BY_PRICE, BY_ELIMINATION}:
+        return "inferred"
+    return "verified"
+
+
 def certainty(value: Value) -> str:
     """verified: the European price of a product that is certainly this printing (one product for the card in the
     set, a stated link, or CardTrader's link confirmed by Cardmarket's list). inferred: the product was concluded from
     prices or from the other versions. estimated: lowest of several possible products, a dollar price converted, or an
     assistant's price. manual: a price the owner recorded. unknown: no value."""
-    if value.price.value is None:
-        return "unknown"
-    marks = set(value.marks)
-    if PRICE_BY_HAND in marks:
-        return "manual"
-    if marks & {UNPROVEN, CONVERTED, PRICE_BY_AGENT, DERIVED} or not value.confirmed:
-        return "estimated"
-    if marks & {BY_PRICE, BY_ELIMINATION}:
-        return "inferred"
-    return "verified"
+    return certainty_of(value.price.value, value.marks, value.confirmed)
 
 
 def _last(days: Sequence[str], day: str) -> Optional[str]:

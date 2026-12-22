@@ -31,23 +31,77 @@ How the prices get here is described in [Updates.md](Updates.md).
 | `converted` | No European price; the American one, converted |
 | `from_contents` | A case, calculated from its boxes |
 | `far_from_reference` | More than a factor of 3 away from the American price or the contents |
+| `cross_reference` | CardTrader's link, confirmed by Cardmarket's list (verified) |
+| `by_elimination` | The version left after all others were linked (inferred) |
 
 **Condition and edition are ignored.** The value is that of the product as a whole, mostly near mint; a played copy is
 worth less and a first edition often more.
 
 ## Which product is which printing
 
-Cardmarket's files name the card but not the rarity. If a card has several versions in a set, the app works out from the
-prices which is which, and only accepts that when they prove it. Otherwise it shows the **range of all versions**, counts
-the **lowest**, and says "version not confirmed". On one real catalog about two thirds of the printings had exactly one
-product, 13 % were proven by price, 18 % stayed open and 5 % had no product. Of the links proven by price, about 1 in
-75 was wrong in a test with prices held back, mostly in Battle Packs and Speed Duel sets.
+Cardmarket's files name the card but not the rarity. A link between a printing and a Cardmarket product is made
+from evidence, and every link says how it was made (`link_method`) and how sure it is:
 
-You or an assistant can state the right product with `PUT /api/v1/prices/links`. It counts more than every estimate, is
-in the history, and `DELETE` takes it back.
+| Method | Certainty | How |
+| --- | --- | --- |
+| `recorded` | verified | You or an assistant stated the product (`PUT /api/v1/prices/links`, the price review, the mapping dialog) |
+| `exact` | verified | Cardmarket lists exactly one product of the card in the set, and the card has one rarity there |
+| `cross reference` | verified | CardTrader links the printing's TCGplayer product to a Cardmarket product (from TCGTracking's open API), **and** Cardmarket's list has that product for this card in this set |
+| `elimination` | inferred | All other versions of the card in the set are linked; this is the one left |
+| `price order` | inferred | The order of the versions read from US and European prices |
+| `unconfirmed` | estimated | Several products are possible: the range is shown and the lowest counts |
 
-German, French and other printings use the price of the printing with the same number. Cardmarket has no price per
-language.
+Rules that keep links honest:
+
+- A CardTrader link that points to a product of another card or set is a **conflict**: it is not used, it is kept in
+  `links.json.gz` (`conflicts`) and the price review shows it. Two versions that CardTrader names for the same product
+  both stay open. A Cardmarket number that CardTrader names for two different printed numbers is not used at all.
+- A stated link always counts more than a price order. Version numbers (V.1, V.2), price order and name similarity
+  are never proof by themselves.
+- Rarities are never merged. TCGplayer's names that differ from the catalog's ("Prismatic Collector's Rare",
+  "Common / Short Print", "Duel Terminal Technology Common") are matched only one to one, where nothing else fits.
+- A set that no expansion fits by its cards (promotions, Duel Terminal, tournament packs) gets the expansion where
+  CardTrader puts nearly all of its cards: at least 3 cards and 90 % of them; one or two links never decide a set.
+- German, French and other printings use the product of the printing with the same number and rarity: Cardmarket has
+  one product for all languages. A link stated for one language holds for the others, unless two statements disagree.
+- A link can be **blocked** ("this product is wrong"): the printing then has no value until a product is stated.
+
+Measured on the Cardmarket list of 22 December 2026 against the catalog (46,093 English and 39,891 German
+printings): a confirmed product for 90.5 % of the English and 94.0 % of the German printings (verified alone 89.5 %
+and 93.1 %); before phase 5, 81.1 % and 87.6 % (the older mapping of this fork: 55.8 % and 58.9 %). Checks that do
+not use the method being checked: CardTrader's links agree with `exact` links in 99.9 % of 26,289 cases; in
+6,817 pairs of versions whose US prices differ at least threefold, the Cardmarket prices of cross-referenced products
+point the same way in 99.63 % (95 % interval 99.46–99.75 %; part of the rest are real market differences); 26 of 26
+links checked by hand by another project were right. Elimination agreed in 92 % of 111 such pairs (cheap Speed Duel
+cards dominate), which is why it is only `inferred`. Older printings (until 2010) reach 80 % in English: the 25th
+anniversary reprints carry the same number and rarity as the originals, so the product cannot be told from the
+printing alone. Choose it in the price review.
+
+## Pricing modes
+
+Every value has a certainty. The mode (Settings → Data sources, `pricing_mode` in `config.json`) decides what the
+totals contain; the rest is always shown next to them:
+
+- **strict**: verified and recorded by hand;
+- **balanced** (default): also inferred;
+- **estimated**: also estimated.
+
+The optional fallback price for cards without a price (off by default, €0.02) is never part of a total, never counts
+as priced and never replaces a known price. Unknown is never 0, in totals, lists, the advisor and the generator: within
+a budget a card without a known price is not suggested unless "include unknown prices" is chosen.
+
+## Price review
+
+`/prices/review` lists owned printings whose value is not verified, the most valuable first, with every possible
+product and its value and CardTrader's conflicting claim. Confirm the shown product, choose another, mark it wrong,
+or confirm several reviewed rows with a single product at once. Every decision is a stated link: in the history and
+undone there or with `DELETE /api/v1/prices/links`.
+
+## Coverage report
+
+`python -m src.tools.price_coverage [--collections] [--json]` in the installation folder prints coverage by language,
+rarity and certainty, and with `--collections` the share of owned copies and printings. It reads `data/` and writes
+nothing; only numbers are printed.
 
 ## API
 

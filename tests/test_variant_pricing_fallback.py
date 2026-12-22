@@ -118,7 +118,9 @@ def test_default_image_fallback_when_image_id_is_missing_uses_daily_price(monkey
     assert price == 9.99
 
 
-def test_set_price_fallback_when_no_daily_pricing(monkeypatch):
+def test_the_set_price_is_not_shown_as_the_value_of_a_printing(monkeypatch):
+    """Phase 5: YGOPRODeck's set price is a dollar figure of the English printing (and "0" when it is unknown); it was
+    shown as a euro value. Without a euro price of the printing the value is unknown (None, shown as "–")."""
     monkeypatch.setattr(collection.pricing_service, "daily_pricing", {})
     card = make_card(
         card_sets=[
@@ -140,10 +142,12 @@ def test_set_price_fallback_when_no_daily_pricing(monkeypatch):
         image_id=None,
     )
 
-    assert price == 4.56
+    assert price is None
 
 
-def test_generic_card_price_fallback_when_variant_and_set_price_miss(monkeypatch):
+def test_a_card_level_price_is_not_shown_as_the_value_of_a_printing(monkeypatch):
+    """Phase 5: YGOPRODeck's card price belongs to the cheapest printing of the card, not to this one; it was shown as
+    the value of every printing. The single-card view shows it apart, marked as card-level."""
     monkeypatch.setattr(collection.pricing_service, "daily_pricing", {})
     card = make_card(
         card_sets=[
@@ -165,4 +169,4 @@ def test_generic_card_price_fallback_when_variant_and_set_price_miss(monkeypatch
         image_id=100,
     )
 
-    assert price == 1.23
+    assert price is None

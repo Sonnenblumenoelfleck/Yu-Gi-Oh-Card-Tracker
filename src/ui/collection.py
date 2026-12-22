@@ -42,7 +42,7 @@ class CardViewModel:
     api_card: ApiCard
     owned_quantity: int
     is_owned: bool
-    lowest_price: float = 0.0
+    lowest_price: Optional[float] = None  # card-level Cardmarket EUR (the cheapest printing); None: unknown
     owned_languages: Set[str] = field(default_factory=set)
     owned_conditions: Set[str] = field(default_factory=set)
     owned_storages: Set[str] = field(default_factory=set)
@@ -79,7 +79,7 @@ class CollectorRow:
     set_code: str
     set_name: str
     rarity: str
-    price: float
+    price: Optional[float]  # EUR value of this printing; None: unknown, never 0
     image_url: str
     owned_count: int
     is_owned: bool
@@ -109,18 +109,14 @@ def build_consolidated_vms(api_cards: List[ApiCard], owned_details: Dict[int, Co
                     owned_storages.add(e.storage_location if e.storage_location else 'None')
                     storage_entries.append(e)
 
-        lowest = 0.0
-        prices = []
+        # The card as a whole: YGOPRODeck's Cardmarket price (EUR). Dollar prices are not mixed in.
+        lowest = None
         if card.card_prices:
-            p = card.card_prices[0]
-            for val in [p.cardmarket_price, p.tcgplayer_price, p.coolstuffinc_price]:
-                 if val:
-                     try:
-                         prices.append(float(val))
-                     except:
-                         pass
-        if prices:
-            lowest = min(prices)
+            try:
+                value = float(card.card_prices[0].cardmarket_price or 0)
+                lowest = value if value > 0 else None
+            except (TypeError, ValueError):
+                lowest = None
 
         vms.append(CardViewModel(card, qty, qty > 0, lowest, owned_langs, owned_conds, owned_storages, storage_entries))
     return vms
@@ -136,63 +132,54 @@ def _quote_printing(card: ApiCard, set_code: str, rarity: str, variant_id: Optio
         return None
 
 
-def get_display_price_for_variant(card: ApiCard, variant_id: Optional[str] = None, set_code: Optional[str] = None, rarity: Optional[str] = None, image_id: Optional[int] = None) -> float:
-    """Helper to get the daily cardmarket price for UI display, falling back to set_price, and then general cardmarket_price"""
-    price = 0.0
+def get_display_price_for_variant(card: ApiCard, variant_id: Optional[str] = None, set_code: Optional[str] = None, rarity: Optional[str] = None, image_id: Optional[int] = None) -> Optional[float]:
+    """The EUR value of a printing for lists, or None when it is not known.
+
+    From the price book's values of the day (no file is read per card). Without them: the older exact-printing
+    quote, then the printing's newest EUR market point. A card-level price (the cheapest printing) and YGOPRODeck's
+    set price (USD) are never shown as the value of a printing, and unknown is never 0.
+    """
     matched_variant_id = variant_id
     default_image_id = card.card_images[0].id if card.card_images else None
     effective_image_id = image_id if image_id is not None else default_image_id
 
-    # Find the matching ApiCardSet to use for variant_id resolution and set_price fallback
-    matched_set = None
-    if card.card_sets:
+    if card.card_sets and not (set_code and rarity):
         for s in card.card_sets:
-            # Match by variant_id if provided
             if matched_variant_id and s.variant_id == matched_variant_id:
-                matched_set = s
+                set_code, rarity = s.set_code, s.set_rarity
                 break
-
-            # Match by characteristics if provided
-            if set_code and rarity:
-                s_img = s.image_id if s.image_id is not None else default_image_id
-                if s.set_code == set_code and s.set_rarity == rarity and s_img == effective_image_id:
-                    matched_set = s
-                    matched_variant_id = s.variant_id
-                    break
-
-    # If we couldn't find a variant ID but have attributes, generate one deterministically
+    if card.card_sets and set_code and rarity and not matched_variant_id:
+        for s in card.card_sets:
+            s_img = s.image_id if s.image_id is not None else default_image_id
+            if s.set_code == set_code and s.set_rarity == rarity and s_img == effective_image_id:
+                matched_variant_id = s.variant_id
+                break
     if not matched_variant_id and set_code and rarity:
         matched_variant_id = generate_variant_id(card.id, set_code, rarity, effective_image_id)
 
-    # 0. Exact-printing Cardmarket price guide quote (verified product mapping)
     if set_code and rarity:
+        try:
+            from src.services.data_services import valuation_service
+            answered, euro, _ = valuation_service.list_price(card.id, set_code, rarity)
+            if answered:
+                return euro
+        except Exception:
+            logger.debug("List price failed for %s %s", card.id, set_code, exc_info=True)
         quote = _quote_printing(card, set_code, rarity, matched_variant_id)
         if quote is not None and quote.has_price:
             return float(quote.price)
-
-    # 1. Price history: the printing's newest EUR market value, else the card-level one (D4)
     try:
-        stored = pricing_service.market_price(card.id, matched_variant_id)
-        if stored is not None:
-            return stored
+        info = pricing_service.market_price_info(card.id, matched_variant_id)
+        if info is not None and info.get("price") is not None and not info.get("card_level"):
+            return float(info["price"])
     except Exception:
         pass
+    return None
 
-    # 2. Fallback to set_price from matching set
-    if matched_set and matched_set.set_price:
-        try:
-            return float(matched_set.set_price)
-        except Exception:
-            pass
 
-    # 3. Fallback to general cardmarket_price on card
-    if card.card_prices and card.card_prices[0].cardmarket_price:
-        try:
-            return float(card.card_prices[0].cardmarket_price)
-        except Exception:
-            pass
+def price_text(price: Optional[float]) -> str:
+    return f"€{price:.2f}" if price is not None else "–"
 
-    return price
 
 def build_collector_rows(api_cards: List[ApiCard], owned_details: Dict[int, CollectionCard], language: str) -> List[CollectorRow]:
     rows = []
@@ -720,9 +707,10 @@ class CollectionPage(CollectionSaving):
 
         def get_price(item):
              if hasattr(item, 'lowest_price'): return item.lowest_price
-             return getattr(item, 'price', 0.0)
+             return getattr(item, 'price', None)
 
-        res = [c for c in res if p_min <= get_price(c) <= p_max]
+        # An unknown price only passes when no lower limit is set: it is not 0.
+        res = [c for c in res if (p_min <= 0 if get_price(c) is None else p_min <= get_price(c) <= p_max)]
 
         if self.state['filter_owned_lang']:
             target_lang = self.state['filter_owned_lang']
@@ -889,7 +877,8 @@ class CollectionPage(CollectionSaving):
             else:
                 res.sort(key=lambda x: timestamp_map.get(x.variant_id, timestamp_map.get(x.api_card.id, 0)), reverse=reverse)
         elif key == 'Price':
-             res.sort(key=lambda x: get_price(x), reverse=reverse)
+             priced = [x for x in res if get_price(x) is not None]
+             res = sorted(priced, key=get_price, reverse=reverse) + [x for x in res if get_price(x) is None]  # unknown last
         elif key == 'Quantity':
              res.sort(key=lambda x: get_qty(x), reverse=reverse)
         elif key == 'Set Code':
@@ -1000,8 +989,16 @@ class CollectionPage(CollectionSaving):
 
     def _add_value(self, api_card, set_code, rarity, variant_id, qty):
         """Add exact-printing market value; unknown prices are counted, never valued."""
-        quote = _quote_printing(api_card, set_code, rarity, variant_id)
-        if quote is not None and quote.has_price:
+        try:
+            from src.services.data_services import valuation_service
+            answered, euro, _ = valuation_service.list_price(api_card.id, set_code, rarity)
+        except Exception:
+            answered, euro = False, None
+        quote = None if answered else _quote_printing(api_card, set_code, rarity, variant_id)
+        if answered and euro is not None:
+            self.metrics['total_value'] += euro * qty
+            self.metrics['priced_qty'] += qty
+        elif quote is not None and quote.has_price:
             self.metrics['total_value'] += quote.price * qty
             self.metrics['priced_qty'] += qty
             if quote.status == 'stale':
@@ -1513,7 +1510,7 @@ class CollectionPage(CollectionSaving):
                         ui.label(lang_code).classes('text-sm font-bold')
 
                     if show_price:
-                        ui.label(f"€{item.price:.2f}").classes('text-sm text-green-400')
+                        ui.label(price_text(item.price)).classes('text-sm text-green-400')
 
                     with ui.row().classes('w-full justify-center'):
                          if item.is_owned:
@@ -1569,7 +1566,7 @@ class CollectionPage(CollectionSaving):
                         ui.label(item.api_card.name).classes('text-xs font-bold truncate w-full')
                         ui.label(f"{item.rarity}").classes('text-[10px] text-gray-400')
                         if show_price:
-                            ui.label(f"€{item.price:.2f}").classes('text-xs text-green-400')
+                            ui.label(price_text(item.price)).classes('text-xs text-green-400')
                         if item.entries:
                             self._render_storage_chips(item.entries, max_chips=1)
 

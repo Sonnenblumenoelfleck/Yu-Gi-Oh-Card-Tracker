@@ -424,6 +424,21 @@ def test_missing_card_suggestions_are_separate_and_within_budget(real):
     assert all(a["buy"] >= 0 for a in up["add"])
 
 
+
+@real_only
+def test_cards_without_a_known_price_are_not_bought_within_a_budget(real):
+    """An unknown price is not 0: with a budget, a card whose price is unknown is left out and counted."""
+    ix, names, ban = real
+    owned = owned_of(names, COLLECTIONS["volcanic"] + GENERIC)
+    req = {"owned": owned, "eligible": None, "count": 1, "effort": "fast"}
+    deck = generate(ix, req)["decks"][0]
+    up = upgrade(ix, dict(req, prices={}, budget=3.0), {"main": deck["main"], "extra": deck["extra"]})
+    assert all(a["buy"] == 0 for a in up["add"]) and up["unknown_price_copies"] == 0
+    free = upgrade(ix, dict(req, prices={}, budget=3.0, include_unknown_price=True), {"main": deck["main"], "extra": deck["extra"]})
+    assert up["unknown_price_held_back"] > 0  # the search is time-limited: only the rule is compared
+    assert free["unknown_price_held_back"] == 0 and free["unknown_price_copies"] > 0
+
+
 @real_only
 def test_generator_beats_baselines(real):
     """Same pool, same evaluation: optimiser vs random / archetype-only / independent ranking."""

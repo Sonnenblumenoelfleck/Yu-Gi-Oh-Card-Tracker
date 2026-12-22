@@ -251,6 +251,14 @@ def data_sources_section() -> None:
                 min=0, step=0.01, format='%.2f',
             ).props('outlined')
             fallback_price.bind_enabled_from(fallback_toggle, 'value')
+            pricing_mode_select = ui.select(
+                {'strict': 'Strict: verified products only',
+                 'balanced': 'Balanced: verified and inferred (default)',
+                 'estimated': 'Estimated: also the lowest of several possible products'},
+                label='Values counted in totals',
+                value=config_manager.get_value('pricing_mode', 'balanced'),
+            ).props('outlined data-testid="pricing-mode"').tooltip(
+                'Every value says how sure it is; the others are shown next to the total, never hidden in it.')
             policy = ui.select(
                 {
                     'skip': 'Reprinted sets: leave unpriced (strict)',
@@ -272,6 +280,7 @@ def data_sources_section() -> None:
                     'pricing_metric': metric.value if metric.value in PRICE_METRICS else 'trend',
                     'pricing_stale_days': max(1, int(stale_days.value)),
                     'cardmarket_reprint_policy': policy.value if policy.value in ('skip', 'earliest') else 'skip',
+                    'pricing_mode': pricing_mode_select.value if pricing_mode_select.value in ('strict', 'balanced', 'estimated') else 'balanced',
                 }
             except (TypeError, ValueError):
                 ui.notify('Please enter valid numbers.', type='negative')

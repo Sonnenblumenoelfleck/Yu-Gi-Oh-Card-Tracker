@@ -177,19 +177,35 @@ def render_metrics(stats):
         val = stats.get('valuation') or {}
         metric_label = METRIC_LABELS.get(val.get('metric') or 'trend', 'Trend price')
         as_of = (val.get('as_of') or '')[:10]
-        if val.get('total_qty'):
+        groups = val.get('by_certainty') or {}
+        mode = val.get('mode') or 'balanced'
+        if val.get('total_qty') and groups:
+            # Price book: the verified value, and what inferred and estimated prices would add, each shown apart.
+            verified = groups.get('verified', {}).get('value', 0) + groups.get('manual', {}).get('value', 0)
+            value_sub = f"{mode.capitalize()} mode · {val.get('coverage_pct', 0):.0f}% of copies counted"
+            if as_of:
+                value_sub += f" · prices of {as_of}"
+            value_text = f"€{val.get('total_value', 0):,.2f}" if val.get('priced_qty') else 'Unknown'
+            metric_card('Market Value', value_text, 'euro', 'secondary', value_sub)
+            metric_card('Verified Value', f"€{verified:,.2f}", 'verified', 'secondary',
+                        f"{groups.get('verified', {}).get('qty', 0) + groups.get('manual', {}).get('qty', 0):,} copies whose product is certain")
+            extra = [f"+€{groups[k]['value']:,.2f} {label} ({groups[k]['qty']:,} copies)" for k, label in
+                     (('inferred', 'inferred'), ('estimated', 'estimated')) if groups.get(k, {}).get('qty')]
+            if extra:
+                metric_card('Not Verified', ' · '.join(e.split(' (')[0] for e in extra), 'rule', 'info', ' · '.join(extra))
+        elif val.get('total_qty'):
             value_sub = f"Cardmarket {metric_label.lower()} · {val.get('coverage_pct', 0):.0f}% of cards priced"
             if as_of:
                 value_sub += f" · {as_of}"
             value_text = f"€{val.get('total_value', 0):,.2f}" if val.get('priced_qty') else 'Unknown'
+            metric_card('Known Market Value', value_text, 'euro', 'secondary', value_sub)
         else:
-            value_sub, value_text = 'No cards in collection', '€0.00'
-        metric_card('Known Market Value', value_text, 'euro', 'secondary', value_sub)
+            metric_card('Known Market Value', '€0.00', 'euro', 'secondary', 'No cards in collection')
         if val.get('fallback_enabled') and val.get('total_qty'):
             metric_card('Estimated Fallback Value', f"€{val.get('fallback_value', 0):,.2f}", 'calculate', 'info',
                         f"{val.get('fallback_qty', 0):,} unpriced cards × €{val.get('fallback_price') or 0:,.2f} · estimate, not a market price")
             metric_card('Combined Collection Value', f"€{val.get('combined_value', 0):,.2f}", 'functions', 'secondary',
-                        'Known market value + fallback estimate')
+                        'Market value + fallback estimate')
 
         # Row 2: Variant Focus
         metric_card('Unique Variants (Owned)', f"{stats['unique_variants_owned']:,}", 'style', 'primary')
@@ -210,8 +226,16 @@ def render_metrics(stats):
                         ' · '.join(parts) or 'Every card has a market price')
             stale_sub = f"€{val.get('stale_value', 0):,.2f} based on outdated prices" if val.get('stale_qty') else 'All prices are current'
             metric_card('Stale Prices', f"{val.get('stale_qty', 0):,}", 'schedule', 'info', stale_sub)
-            metric_card('Pricing Coverage', f"{val.get('coverage_pct', 0):.1f}%", 'price_check', 'info',
-                        f"{val.get('priced_qty', 0):,} of {val.get('total_qty', 0):,} cards · reference prices, not per language/condition")
+            if groups:
+                printings = val.get('total_variants', 0) or 0
+                verified_variants = groups.get('verified', {}).get('variants', 0) + groups.get('manual', {}).get('variants', 0)
+                verified_copies = groups.get('verified', {}).get('qty', 0) + groups.get('manual', {}).get('qty', 0)
+                metric_card('Verified Coverage', f"{(verified_copies / val['total_qty'] * 100):.1f}%", 'price_check', 'info',
+                            f"copies {verified_copies:,}/{val['total_qty']:,} · printings {verified_variants:,}/{printings:,} "
+                            f"({(verified_variants / printings * 100 if printings else 0):.1f}%) · without inferred, estimated or fallback")
+            else:
+                metric_card('Pricing Coverage', f"{val.get('coverage_pct', 0):.1f}%", 'price_check', 'info',
+                            f"{val.get('priced_qty', 0):,} of {val.get('total_qty', 0):,} cards · reference prices, not per language/condition")
 
         spend = stats.get('spend')
         if spend and spend.get('orders'):

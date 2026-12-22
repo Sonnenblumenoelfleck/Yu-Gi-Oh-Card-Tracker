@@ -140,3 +140,48 @@ def test_details_show_every_cardmarket_figure_and_the_dollar_price_per_edition(w
     assert found["rate"] == 1.2 and found["tcgplayer_date"] == "2026-12-30"
     nothing = world.book.details(CardRef(3, "NOT-EN003", "Rare"))
     assert nothing["cardmarket_products"] == [] and nothing["certainty"] == "unknown" and nothing["tcgplayer"] == {}
+
+
+def test_the_review_lists_unverified_owned_printings_dearest_first_and_its_decisions_count(world):  # noqa: F811
+    from src.services import price_review
+
+    with_cross_reference(world)
+    run(world)
+    collection = mine((3, "secret3", "MIX-EN003", "Secret Rare", 1),   # verified: not listed
+                      (3, "super3", "MIX-EN003", "Super Rare", 1),     # inferred
+                      (5, "secret5", "MIX-EN005", "Secret Rare", 4),   # estimated, up to 50 x 4
+                      (6, "none", "NOT-EN006", "Rare", 1))             # unknown
+    rows = price_review.review_rows(world.book, [("mine.json", collection)])
+    assert [(r.set_code, r.rarity, r.certainty) for r in rows] == [
+        ("MIX-EN005", "Secret Rare", "estimated"), ("MIX-EN003", "Super Rare", "inferred"), ("NOT-EN006", "Rare", "unknown")]
+    estimated = rows[0]
+    assert estimated.candidates == [(2005, 2.0), (3005, 50.0)] and estimated.priority == 200.0
+    assert price_review.confirm_many(world.book, rows) == 1  # only the inferred row has a single product
+    price_review.confirm(world.book, estimated, 3005)
+    assert world.book.values([CardRef(5, "MIX-EN005", "Secret Rare")])[0].price.value == 50.0
+    with pytest.raises(LookupError):
+        price_review.confirm(world.book, estimated, 999999)
+    left = price_review.review_rows(world.book, [("mine.json", collection)])
+    assert [(r.set_code, r.certainty) for r in left] == [("NOT-EN006", "unknown")]
+    price_review.block(world.book, rows[1])
+    assert certainty(world.book.values([SUPER])[0]) == "unknown"
+    assert price_review.take_back(world.book, rows[1])
+
+
+def test_the_coverage_report_reads_and_never_writes(world, tmp_path):  # noqa: F811
+    import os
+
+    from src.tools import price_coverage
+
+    with_cross_reference(world)
+    run(world)
+    data = world.tmp
+    (data / "prices").exists() or os.symlink(world.archive.directory, data / "prices")
+    os.makedirs(data / "collections", exist_ok=True)
+    collection = mine((3, "secret3", "MIX-DE003", "Secret Rare", 2), (6, "none", "NOT-EN006", "Rare", 1))
+    (data / "collections" / "mine.json").write_text(collection.model_dump_json())
+    before = {p: p.stat().st_mtime_ns for p in data.rglob("*") if p.is_file()}
+    result = price_coverage.report(str(data), True)
+    assert result["printings"]["verified"] > 0 and result["link_methods"]["cross reference"] == 1
+    assert result["collections"]["copies"] == 3 and result["collections"]["copies_pct"] == {"verified": 66.67, "unknown": 33.33}
+    assert {p: p.stat().st_mtime_ns for p in data.rglob("*") if p.is_file()} == before

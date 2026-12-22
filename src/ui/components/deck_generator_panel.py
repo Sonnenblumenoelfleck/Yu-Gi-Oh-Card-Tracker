@@ -505,7 +505,9 @@ class DeckGeneratorPanel:
                 with ui.column().classes("gap-1 oy-gen-upgrade"):
                     ui.label(f"Upgrade suggestions (known cost €{up['known_cost']:.2f}"
                              + (f", {up['unknown_price_copies']} copies without known price" if
-                                up["unknown_price_copies"] else "") + ")").classes("text-xs font-semibold")
+                                up["unknown_price_copies"] else "")
+                             + (f"; {up['unknown_price_held_back']} copies without known price left out by the budget"
+                                if up.get("unknown_price_held_back") else "") + ")").classes("text-xs font-semibold")
                     for a in up["add"]:
                         with ui.row().classes("items-baseline gap-1"):
                             ui.label(f"+{a['copies']}").classes("text-xs oy-text-green")
@@ -801,13 +803,19 @@ class DeckGeneratorPanel:
         settings.update({"deck": {"main": d["main"], "extra": d["extra"]}, "deck_id": d["id"]})
         cards = set(d["main"] + d["extra"])
         prices = {}
-        from src.ui.components.deck_advisor_panel import DeckAdvisorPanel
-        for cid in cards:
-            c = self.card(cid)
-            if c is not None:
-                p = await asyncio.to_thread(DeckAdvisorPanel.price_lookup, c)
-                if p[0] is not None:
-                    prices[str(cid)] = p[0]
+        from src.services.data_services import valuation_service
+        cheapest = await asyncio.to_thread(valuation_service.cheapest_by_card)
+        if cheapest is not None:
+            # Every card that may be suggested needs its price, or the budget could not hold it back.
+            prices = {str(cid): value for cid, (value, _) in cheapest.items()}
+        else:
+            from src.ui.components.deck_advisor_panel import DeckAdvisorPanel
+            for cid in cards:
+                c = self.card(cid)
+                if c is not None:
+                    p = await asyncio.to_thread(DeckAdvisorPanel.price_lookup, c)
+                    if p[0] is not None:
+                        prices[str(cid)] = p[0]
         settings["prices"] = prices
         self.job = generator_service.start("upgrade", settings)
         if self._timer is None:

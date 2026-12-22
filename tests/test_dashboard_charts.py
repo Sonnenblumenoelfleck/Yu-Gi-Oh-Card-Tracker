@@ -73,11 +73,10 @@ def test_dashboard_value_uses_the_collection_page_price_rules(tmp_path, monkeypa
     monkeypatch.setattr(pricing_module.pricing_service, "daily_pricing", {})
 
     stats, _, _ = asyncio.run(dashboard.load_dashboard_data("main.json"))
-    # Fork policy (docs/CardmarketPricing.md): the dashboard values only verified exact-printing market
-    # prices. The Collection page may *display* YGOPRODeck's set price (USD, not a Cardmarket
-    # value) as a hint, but it is never counted as collection value; the cards are reported
-    # as unpriced instead of inflating the total.
+    # Fork policy (docs/CardmarketPricing.md): the dashboard values only exact-printing market prices, and since
+    # phase 5 the Collection page no longer shows YGOPRODeck's set price (USD) as a euro value either: both agree
+    # that the price is unknown.
     shown = get_display_price_for_variant(card, variant_id, "LOB-001", "Ultra Rare", 1)
-    assert shown == 12.5
+    assert shown is None
     assert stats["total_value"] == 0
     assert stats["valuation"]["unpriced_qty"] == 3 and stats["valuation"]["priced_qty"] == 0
