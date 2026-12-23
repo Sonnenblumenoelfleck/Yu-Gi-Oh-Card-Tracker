@@ -229,3 +229,14 @@ def test_status_reports_everything(env):
     assert json.dumps(st)
     assert change_feed.counter("collection") >= 1
     assert isinstance(InventoryIndex(str(data)).files(), list)
+
+
+def test_child_processes_keep_an_existing_python_path(monkeypatch):
+    import os
+
+    from src.services.child_env import child_env
+
+    monkeypatch.setenv("PYTHONPATH", "/site")
+    env = child_env(PYTHONPATH="/repo", OPENYUGI_X="1")
+    assert env["PYTHONPATH"] == os.pathsep.join(["/repo", "/site"]) and env["OPENYUGI_X"] == "1"
+    assert env["OPENBLAS_NUM_THREADS"] == "1"

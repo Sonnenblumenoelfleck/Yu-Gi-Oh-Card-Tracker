@@ -741,7 +741,10 @@ class DeckGeneratorPanel:
         if not 40 <= len(d["main"]) <= 60:
             ui.notify("Opening-hand tests need a 40–60 card Main Deck.", type="warning")
             return
-        ui.notify("Dealing 200 opening hands and exploring 20 first turns with the duel engine…")
+        if not advisor_service._duel_bundle_installed():
+            ui.notify("Opening-hand tests need the optional duel engine (Settings → Duel Engine).", type="warning")
+        else:
+            ui.notify("Dealing 200 opening hands and exploring 20 first turns with the duel engine…")
         sim = await advisor_service.simulate({"main": d["main"], "extra": d["extra"]}, None, hands=200)
         if sim.get("ok"):
             d["engine"] = sim["before"]

@@ -19,5 +19,8 @@ def child_env(**extra: str) -> Dict[str, str]:
     env = dict(os.environ)
     for key, value in SINGLE_THREAD.items():
         env.setdefault(key, value)
+    path = extra.pop("PYTHONPATH", None)
     env.update(extra)
+    if path:  # in front of what is set already, never instead of it (packages may come from there)
+        env["PYTHONPATH"] = os.pathsep.join(p for p in (path, env.get("PYTHONPATH")) if p)
     return env
