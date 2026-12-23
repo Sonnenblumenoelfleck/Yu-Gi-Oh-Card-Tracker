@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+from src.services import memory_budget
 from src.core.config import config_manager
 from src.core.persistence import persistence
 from src.services.card_database_updater import CardDatabaseUpdater
@@ -105,3 +106,5 @@ def warm_up() -> None:
         valuation_service.cheapest_by_card()
     except Exception as exc:
         logger.warning("Price index warm-up skipped: %s", exc)
+    # What was loaded lasts; what loading left is freed. The collector does not look at the catalogs again and again.
+    memory_budget.release()

@@ -314,3 +314,38 @@ def test_the_collector_waits_during_heavy_work_and_is_back_afterwards():
     finally:
         gc.enable()
         gc.unfreeze()
+
+
+def test_what_heavy_work_leaves_in_circles_is_freed_afterwards():
+    """gc.freeze at the end of heavy work set aside the work's result while its caller still held it: a circle in
+    it was never freed (a whole catalog view after every catalog update)."""
+    import gc
+    import weakref
+
+    from src.services.offload import heavy, settle, without_collector
+
+    class Node:
+        pass
+
+    def make():
+        node = Node()
+        node.self = node  # a circle: only the collector frees it
+        return node
+
+    async def work():
+        node = await heavy(make)
+        return weakref.ref(node)
+
+    gone = asyncio.run(work())
+    gc.collect()
+    assert gone() is None
+    try:
+        with without_collector():
+            assert settle() is False  # never while heavy work runs
+        kept = make()
+        assert settle() is True and gc.get_freeze_count() > 0  # what lasts is set aside ...
+        ref = weakref.ref(kept)
+        del kept
+        assert settle() is True and ref() is None  # ... and looked at again the next time
+    finally:
+        gc.unfreeze()
