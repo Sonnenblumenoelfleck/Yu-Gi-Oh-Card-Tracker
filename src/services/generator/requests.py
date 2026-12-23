@@ -80,6 +80,14 @@ def _prices() -> Dict[str, float]:
     return {str(cid): value for cid, (value, _day) in (cheapest or {}).items()}
 
 
+def _deck_file(name: str) -> str:
+    """A deck below data/decks (``Folder/Deck.ydk`` or ``Deck.ydk``); anything that could leave it is refused."""
+    parts = [part for part in str(name).replace("\\", "/").split("/") if part]
+    if not parts or any(part in (".", "..") for part in parts) or str(name).startswith("/") or not parts[-1].lower().endswith(".ydk"):
+        raise ValueError(f"Not a deck file: {name}")
+    return "/".join(parts)
+
+
 def settings(request: Dict[str, Any]) -> Dict[str, Any]:
     """The service's settings from a request: unset keys are the owner's defaults."""
     defaults = choices()["defaults"]
@@ -87,6 +95,8 @@ def settings(request: Dict[str, Any]) -> Dict[str, Any]:
     for key in ("collections", "main_size", "goal", "effort", "count", "diversity", "time_budget", "engine_validation"):
         out.setdefault(key, defaults[key])
     out.setdefault("mechanics", {"states": {c: "allowed" for c in CLASSES}, "extra_deck": "auto", "extra_max": 15, "focus": []})
+    if out.get("reserve_decks"):
+        out["reserve_decks"] = [_deck_file(name) for name in out["reserve_decks"]]
     out["history"] = HistoryFilter.from_dict(out.get("history") or defaults["history"]).as_dict()
     banlist, genesys = _ban_list(request.get("banlist"))
     out["banlist"], out["genesys"] = banlist, genesys

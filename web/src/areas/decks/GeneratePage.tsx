@@ -8,7 +8,7 @@ import { banListsQuery } from "../../data/banLists";
 import { cardAddress } from "../../data/addresses";
 import { ALL_CARDS, type CardPool, limits } from "../../data/cardPool";
 import { useChange } from "../../data/change";
-import { deckAddress, NO_FOLDER } from "../../data/deckNames";
+import { deckAddress, deckNamesQuery, NO_FOLDER } from "../../data/deckNames";
 import { collectionsQuery } from "../../data/openCollection";
 import { api, take } from "../../api/client";
 import { Button, ButtonLink } from "../../ui/Button";
@@ -142,6 +142,7 @@ function Settings({ choices, ask, set }: { choices: GeneratorChoices; ask: Gener
         </div>
       </Fold>
       <CardPoolPart pool={{ ...ALL_CARDS, ...ask.history }} onPool={(history) => set({ history })} />
+      <KeptDecks chosen={ask.reserve_decks ?? []} onChange={(reserve_decks) => set({ reserve_decks })} />
       <Fold title="Monster kinds and summoning">
         <div className="decks-generator-grid">
           {choices.mechanics.map(({ key, label, can_require }) => (
@@ -169,6 +170,22 @@ function Settings({ choices, ask, set }: { choices: GeneratorChoices; ask: Gener
         </div>
       </Fold>
     </section>
+  );
+}
+
+/** Cards in these decks are not used again: they stay where they are. */
+function KeptDecks({ chosen, onChange }: { chosen: readonly string[]; onChange: (ids: string[]) => void }) {
+  const { data: decks } = useQuery(deckNamesQuery);
+  const all = (decks ?? []).map(({ id, name, folder }) => ({ id, label: folder ? `${folder} / ${name}` : name }));
+  return (
+    <Fold title={chosen.length ? `Keep the cards of ${chosen.length} ${chosen.length === 1 ? "deck" : "decks"}` : "Keep the cards of decks"}>
+      <fieldset className="decks-generator-collections decks-generator-kept">
+        <legend>Their copies are not used for the proposals</legend>
+        {all.length === 0 ? <p className="decks-generator-small">No decks yet.</p> : all.map(({ id, label }) => (
+          <CheckBox key={id} label={label} checked={chosen.includes(id)} onChange={({ target }) => onChange(target.checked ? [...chosen, id] : chosen.filter((one) => one !== id))} />
+        ))}
+      </fieldset>
+    </Fold>
   );
 }
 

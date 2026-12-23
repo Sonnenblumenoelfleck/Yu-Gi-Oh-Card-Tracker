@@ -76,6 +76,14 @@ def test_a_job_stops_and_an_unknown_one_is_said(client, service):
     assert client.get("/api/v1/generator/jobs/nope").status_code == 404
 
 
+def test_cards_of_existing_decks_are_kept_back_and_a_path_cannot_leave_the_decks(client, service):
+    client.post("/api/v1/generator/jobs", json={"reserve_decks": ["Fire.ydk", "Old/2020/Water.ydk"]})
+    assert service.started[0][1]["reserve_decks"] == ["Fire.ydk", "Old/2020/Water.ydk"]
+    for wrong in (["../config.json"], ["/etc/passwd.ydk"], ["Old/../../x.ydk"], ["notes.txt"]):
+        assert client.post("/api/v1/generator/jobs", json={"reserve_decks": wrong}).status_code == 400, wrong
+    assert len(service.started) == 1
+
+
 def test_the_ownership_check_names_missing_copies(client, service):
     body = client.post("/api/v1/generator/check", json={"deck": {"main": [7622360]}}).json()
     assert body == {"collection_revision": 3, "fully_owned": False, "short": {"7622360": 1}, "ineligible": [], "checked": "2026-12-24T10:00:00"}

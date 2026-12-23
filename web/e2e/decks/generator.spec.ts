@@ -172,3 +172,19 @@ test("a card pool: the editions of a region are chosen, the pool is described an
   await expect.poll(() => asked.length).toBe(1);
   expect(asked[0]!.history).toMatchObject({ mode: "upto", edition_a: "lob", region: "eu" });
 });
+
+test("the cards of chosen decks are kept back", async ({ page }) => {
+  const asked: { reserve_decks?: string[] }[] = [];
+  await generator(page, asked);
+  const folder = `T${process.pid} ${test.info().project.name} kept`;
+  await openSignedIn(page, "/generator");
+  await change(page, "POST", "/deck-folders", { path: folder, color: "#5e86dc", description: "" });
+  await change(page, "POST", "/decks", { name: "Kept", folder, main: MAIN, extra: [], side: [] });
+  await page.reload();
+  await page.locator("summary", { hasText: /^Keep the cards of decks/ }).click();
+  await page.getByLabel(`${folder} / Kept`).check();
+  await expect(page.locator("summary", { hasText: "Keep the cards of 1 deck" })).toBeVisible();
+  await page.getByRole("button", { name: "Generate decks" }).click();
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]!.reserve_decks).toEqual([`${folder}/Kept.ydk`]);
+});

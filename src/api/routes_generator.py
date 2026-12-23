@@ -7,7 +7,7 @@ from typing import Any, Dict
 
 from fastapi import HTTPException, Response
 
-from src.api.common import _io_bound, make_router
+from src.api.common import _io_bound, bad_request, make_router
 from src.api.models_generator import CheckAsk, GeneratorAsk, GeneratorChoices, GeneratorJob, OwnershipCheck, UpgradeAsk
 from src.services.generator import requests as generator
 
@@ -27,7 +27,10 @@ async def generator_choices() -> Dict[str, Any]:
 @router.post("/generator/jobs", response_model=GeneratorJob, status_code=202)
 async def start_generation(body: GeneratorAsk) -> Dict[str, Any]:
     """Build complete decks in the background; ask ``GET /generator/jobs/{id}`` how far it is."""
-    return {**await generator.start(_request(body)), "result": None, "cards": {}}
+    try:
+        return {**await generator.start(_request(body)), "result": None, "cards": {}}
+    except ValueError as error:
+        raise bad_request(str(error)) from None
 
 
 @router.post("/generator/upgrades", response_model=GeneratorJob, status_code=202)

@@ -32,7 +32,8 @@ Status: **open** (not yet ported; in the browser not reachable), **API** (endpoi
 | Deck Advisor, still to come: the engine check of opening hands (with the duel engine rows) | Deck Builder → Advisor tab | Decks → Advisor | open |
 | Deck Advisor and Generator settings, index synchronisation, editions and historical card pools | Settings; filter in the panels | Settings → Deck tools (`/api/v1/settings/deck-tools`); Card pool in the Advisor and the Generator (`/api/v1/editions`), kept as the default for the next visit | done |
 | Deck Generator: collections, ownership, budget, ban list, goal, archetype, sizes, how many, variety, effort, simultaneous allocation, monster kinds and summoning focus; progress and stop; proposals with quality, strengths, weaknesses, card reasons, routes, missing cards; compare; save as a deck (upstream's decks) and open; YDK file; check ownership; missing-card suggestions; optimise further; something different | Deck Builder → Generator | Decks → Generator (`/generator`, `/api/v1/generator`) | done |
-| Deck Generator, still to come: reserving the cards of existing decks, automated duel and engine opening hands (with the duel engine rows) | Deck Builder → Generator | Decks → Generator | open |
+| Deck Generator: keeping back the cards of existing decks | Deck Builder → Generator | Decks → Generator | done |
+| Deck Generator, still to come: automated duel and engine opening hands (with the duel engine rows) | Deck Builder → Generator | Decks → Generator | open |
 | Printing price panel on the card | Card view | Card page | owner (upstream: `Cardmarket.tsx`, `CardmarketVersions.tsx`) |
 | Price review (unverified owned printings, conflicts, confirm several at once) | `/prices/review` | Review or Prices | open / owner |
 | Manual Cardmarket product assignment | Catalog editor | Card page (`PUT /prices/links`, upstream's) | owner |
