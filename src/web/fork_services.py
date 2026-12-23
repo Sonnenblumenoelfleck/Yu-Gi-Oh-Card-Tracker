@@ -47,12 +47,20 @@ def install() -> None:
     data_services.install()
 
 
+def automatic_requests() -> bool:
+    """The fork's own schedulers (data sources, duel engine resources) obey upstream's switch as well:
+    ``OPENYUGI_AUTO_UPDATES=off`` stops every automatic request (update_scheduler.switched_off)."""
+    from src.services.update_scheduler import switched_off
+
+    return not os.environ.get("OPENYUGI_DISABLE_SCHEDULER") and not switched_off()
+
+
 async def start() -> None:
     from src.services import data_services
 
     # The older pricing's files load in the background: the port must not wait for them.
     _in_thread("pricing-warm-up", data_services.warm_up)
-    data_services.install(start_scheduler=not os.environ.get("OPENYUGI_DISABLE_SCHEDULER"))
+    data_services.install(start_scheduler=automatic_requests())
     _in_thread("manual-mapping-migration", _migrate_manual_mappings)
     loop = asyncio.get_running_loop()
     try:
@@ -64,7 +72,7 @@ async def start() -> None:
             _tasks.append(loop.create_task(index_sync.loop(initial_delay=delay)))
     except Exception:
         logger.exception("The Deck Advisor's index synchronisation could not start")
-    if not os.environ.get("OPENYUGI_DISABLE_SCHEDULER"):
+    if automatic_requests():
         try:
             from src.core.config import config_manager
             from src.services.duel import resources_client
