@@ -170,8 +170,17 @@ async def heavy(what: str, on_wait: Optional[Callable[[str], None]] = None) -> A
     finally:
         _holding.reset(mark)
         _release_slot(token)
-        await asyncio.get_running_loop().run_in_executor(None, release)
-        logger.info("Heavy work %s: %.1f s, server %d → %d MB", what, time.monotonic() - started, before, rss_mb())
+        # Not awaited: the work is finished and has told its result; waiting here would only delay it, and a
+        # cancellation during the wait (a shutdown) would turn a finished job into a cancelled one.
+        asyncio.get_running_loop().run_in_executor(None, _released, what, time.monotonic() - started, before)
+
+
+def _released(what: str, seconds: float, before: int) -> None:
+    try:
+        release()
+        logger.info("Heavy work %s: %.1f s, server %d → %d MB", what, seconds, before, rss_mb())
+    except Exception:  # never let the clean-up of finished work fail anything
+        logger.debug("Releasing memory after %s failed", what, exc_info=True)
 
 
 # ---------------------------------------------------------------- pressure

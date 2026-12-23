@@ -103,3 +103,34 @@ def test_expensive_work_waits_while_memory_is_short(monkeypatch):
             return "ran"
 
     assert asyncio.run(go()) == "ran" and slept == [5.0, 5.0] and told == ["free memory", "free memory"]
+
+
+def test_a_finished_job_is_not_held_up_or_cancelled_by_the_clean_up(monkeypatch):
+    """The clean-up after expensive work runs on its own: a cancellation right after the work (a shutdown, the end of
+    a test) must not reach the work's own code, which would report a finished job as cancelled."""
+    import threading as _threading
+
+    gate = _threading.Event()
+    monkeypatch.setattr(mb, "release", lambda: gate.wait(5))
+    seen = []
+
+    async def job():
+        try:
+            async with mb.heavy("deck generation"):
+                pass
+            seen.append("finished")
+        except asyncio.CancelledError:
+            seen.append("cancelled")
+            raise
+
+    async def go():
+        task = asyncio.ensure_future(job())
+        await asyncio.sleep(0.05)
+        task.cancel()  # the clean-up still waits for the gate
+        await asyncio.gather(task, return_exceptions=True)
+
+    try:
+        asyncio.run(go())
+    finally:
+        gate.set()
+    assert seen == ["finished"] and mb.running() == {}
