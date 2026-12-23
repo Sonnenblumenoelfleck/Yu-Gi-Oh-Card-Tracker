@@ -128,6 +128,7 @@ class PriceBook:
         self._recorded: Optional[Tuple[Any, Dict[str, Dict[str, Any]]]] = None
         self._recorded_twins: Optional[Tuple[Any, Dict[Tuple[int, str, str], List[Dict[str, Any]]]]] = None
         self._current_index: Optional[Tuple[Any, Dict[str, Any]]] = None
+        self._ready: Optional[Tuple[Any, bool]] = None
         self._recorded_index: Optional[Tuple[Any, Dict[str, List[Dict[str, Any]]]]] = None
 
     # files ---------------------------------------------------------------
@@ -336,15 +337,31 @@ class PriceBook:
                 return self._current_index[1]
             rows = document["printings"]
             names = document.get("mark_names") or MARKS
+            bit = {name: 1 << n for n, name in enumerate(names)}
+            hand = bit.get(PRICE_BY_HAND, 0)
+            estimated = sum(bit.get(m, 0) for m in (UNPROVEN, CONVERTED, PRICE_BY_AGENT, DERIVED))
+            inferred = sum(bit.get(m, 0) for m in (BY_PRICE, BY_ELIMINATION))
             exact: Dict[Tuple[int, str, str], Tuple[Optional[float], str]] = {}
             twins: Dict[Tuple[int, str, str], List[Tuple[Optional[float], str]]] = defaultdict(list)
+            keys: Dict[str, str] = {}  # rarity text -> key, a few dozen distinct values
             for card_id, code, rarity, cents, confirmed, bits in zip(rows["card_id"], rows["set_code"], rows["rarity"],
                                                                      rows["value"], rows["confirmed"], rows["marks"]):
-                marks = tuple(name for n, name in enumerate(names) if bits & (1 << n))
-                euro = cents / 100 if cents is not None else None
-                entry = (euro, certainty_of(euro, marks, bool(confirmed)))
-                exact[card_id, code.upper(), rarities.key(rarity)] = entry
-                twins[card_id, code_key(code), rarities.key(rarity)].append(entry)
+                # The same rule as certainty_of, on the stored bits (this runs for every printing of the catalog).
+                if cents is None:
+                    entry = (None, "unknown")
+                elif bits & hand:
+                    entry = (cents / 100, "manual")
+                elif bits & estimated or not confirmed:
+                    entry = (cents / 100, "estimated")
+                elif bits & inferred:
+                    entry = (cents / 100, "inferred")
+                else:
+                    entry = (cents / 100, "verified")
+                rkey = keys.get(rarity)
+                if rkey is None:
+                    rkey = keys[rarity] = rarities.key(rarity)
+                exact[card_id, code.upper(), rkey] = entry
+                twins[card_id, code_key(code), rkey].append(entry)
             index = {"exact": exact, "twins": {k: v[0] for k, v in twins.items() if len(set(v)) == 1},
                      "day": document.get("day"), "price_date": document.get("price_date")}
             self._current_index = (document.get("version"), index)
@@ -500,8 +517,15 @@ class PriceBook:
         return found
 
     def ready(self) -> bool:
-        """Whether links and at least one Cardmarket day are here, so that values can be given."""
-        return os.path.exists(self.links_path) and bool(self.series.days("cardmarket"))
+        """Whether links and at least one Cardmarket day are here, so that values can be given. Asked for every card
+        of a list, so the answer is kept while the links file and the series folder are unchanged."""
+        key = (self._stamp(self.links_path), self._stamp(os.path.join(self.archive.directory, "series", "cardmarket")))
+        cached = self._ready
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        answer = key[0] is not None and bool(self.series.days("cardmarket"))
+        self._ready = (key, answer)
+        return answer
 
     def details(self, ref: CardRef, day: Optional[str] = None) -> Dict[str, Any]:
         """What the card screen shows about the prices of one printing: the value, how sure the product is, every

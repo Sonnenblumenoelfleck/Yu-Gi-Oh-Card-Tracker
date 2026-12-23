@@ -186,6 +186,14 @@ class ValuationService:
         euro, kind = found
         return True, (euro if kind in COUNTED[self.mode()] else None), kind
 
+    def price_signature(self) -> Any:
+        """Changes when the prices behind quotes change: the price book's values file, else the older guide."""
+        book = self.book()
+        document = book.current() if book is not None else None
+        if document is not None:
+            return document.get("version")
+        return getattr(self.cardmarket, "price_created_at", None) if self.cardmarket is not None else None
+
     def cheapest_by_card(self) -> Optional[Dict[int, Tuple[float, str]]]:
         """Card id -> (lowest EUR value of its printings that the mode counts, price date), for budgets.
         None without price book values. A card that is missing has no known price: never 0."""

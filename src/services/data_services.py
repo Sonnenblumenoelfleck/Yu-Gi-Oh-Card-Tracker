@@ -98,3 +98,7 @@ def warm_up() -> None:
         cardmarket_pricing.ensure_loaded()
     except Exception as exc:
         logger.warning("Pricing warm-up skipped: %s", exc)
+    try:  # the price index for lists and budgets, so that the first page that needs it does not wait for it
+        valuation_service.cheapest_by_card()
+    except Exception as exc:
+        logger.warning("Price index warm-up skipped: %s", exc)

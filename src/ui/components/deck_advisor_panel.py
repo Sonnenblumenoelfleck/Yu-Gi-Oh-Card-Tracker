@@ -230,8 +230,8 @@ class DeckAdvisorPanel:
                 self.sync_note = None if not (res.get("collections") or {}).get("updated") else \
                     "Collection changes detected and applied."
             try:
-                from src.services.data_services import cardmarket_pricing
-                advisor_service.reset_prices(getattr(cardmarket_pricing, "price_created_at", None))
+                from src.services.data_services import valuation_service
+                advisor_service.reset_prices(await asyncio.to_thread(valuation_service.price_signature))
             except Exception:
                 pass
             owned = await asyncio.to_thread(self.owned_map)
