@@ -9,7 +9,7 @@ import { useChange } from "../../data/change";
 import { useUndoEntry } from "../../data/lastUndo";
 import { sayDone } from "../../data/undo";
 import { useOwnedLibrary } from "../../data/openLibrary";
-import { Button } from "../../ui/Button";
+import { Button, ButtonLink } from "../../ui/Button";
 import { Chip, Chips } from "../../ui/Chip";
 import { CheckBox, SearchInput } from "../../ui/Field";
 import { Icon } from "../../ui/Icon";
@@ -193,6 +193,7 @@ export function Component() {
       intro={decksCounted(decks.length)}
       actions={
         <>
+          <ButtonLink to="/generator"><Icon name="tiles" />Generate</ButtonLink>
           <span className="decks-import"><Button onClick={() => setOpen({ what: "new", from: "file" })}>Import</Button></span>
           <Button look="main" onClick={() => setOpen({ what: "new", from: "empty" })}><Icon name="plus" />New deck</Button>
         </>

@@ -298,3 +298,33 @@
 .decks-advisor-line { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
 .decks-advisor-compare { border-collapse: collapse; margin-top: var(--s2); font-variant-numeric: tabular-nums; }
 .decks-advisor-compare :is(th, td) { padding: 4px var(--s3) 4px 0; text-align: left; border-bottom: 1px solid var(--line); font-weight: 400; }
+
+/* Deck Generator (GeneratePage.tsx) */
+.decks-generator { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+.decks-generator-settings { display: grid; gap: var(--s3); min-width: 0; }
+.decks-generator-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: var(--s3) var(--s4); padding-top: var(--s3); align-items: start; }
+.decks-generator-collections { display: grid; gap: var(--s2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.decks-generator-collections legend { padding: 0; margin-bottom: var(--s2); font-weight: 600; }
+.decks-generator-collections small { color: var(--mute); font-weight: 400; }
+.decks-generator-go { display: flex; gap: var(--s2); }
+.decks-generator-run { display: grid; gap: var(--s2); justify-items: start; }
+.decks-generator-run .progress { justify-self: stretch; }
+.decks-generator-small { margin: 0; color: var(--mute); font-size: var(--t-small); }
+.decks-generator-results { display: grid; gap: var(--s3); min-width: 0; }
+.decks-generator-score { font-variant-numeric: tabular-nums; font-weight: 600; }
+.decks-generator-detail { list-style: none; padding: var(--s3) var(--s4); }
+.decks-generator-proposal { display: grid; gap: var(--s3); min-width: 0; }
+.decks-generator-proposal h2 { margin: var(--s2) 0 0; font-size: var(--t-body, 1rem); }
+.decks-generator-proposal ul { margin: 0; padding-left: 1.2em; }
+.decks-generator-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s2) var(--s4); margin: 0; }
+.decks-generator-facts dt { color: var(--mute); }
+.decks-generator-facts dd { margin: 0; }
+.decks-generator-cards li { overflow-wrap: anywhere; }
+.decks-generator-cards small { color: var(--mute); }
+.decks-generator-why { display: block; padding-left: 1em; }
+.decks-generator-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.decks-generator-scroll { overflow-x: auto; max-width: 100%; }
+.decks-generator-table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.decks-generator-table :is(th, td) { padding: 6px var(--s4) 6px 0; text-align: left; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: top; }
+.decks-generator-table thead th { color: var(--mute); }
+.decks-generator-upgrade ul { margin: 0; padding-left: 1.2em; }

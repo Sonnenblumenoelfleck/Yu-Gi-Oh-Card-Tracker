@@ -44,6 +44,7 @@ export const AREAS: Area[] = [
     pages: [
       { label: "All decks", to: "/decks", icon: "decks" },
       { label: "Playtest", to: "/playtest", icon: "play" },
+      { label: "Generator", to: "/generator", icon: "tiles" },
     ],
   },
   {
