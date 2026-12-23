@@ -424,6 +424,15 @@ ROUTES = [  # (method, path, minimum scope)
     ("GET", "/api/v1/editions", "read"),
     ("POST", "/api/v1/editions/pool", "write"),
     ("POST", "/api/v1/editions/index", "admin"),
+    ("GET", "/api/v1/engine-duels/setup", "read"),
+    ("POST", "/api/v1/engine-duels/check", "write"),
+    ("POST", "/api/v1/engine-duels", "write"),
+    ("GET", "/api/v1/engine-duels/history", "read"),
+    ("POST", "/api/v1/engine-duels/history/D/replay", "write"),
+    ("GET", "/api/v1/engine-duels/D?token=xxxxxxxxxx", "read"),
+    ("POST", "/api/v1/engine-duels/D/choice", "write"),
+    ("POST", "/api/v1/engine-duels/D/surrender", "write"),
+    ("GET", "/api/v1/engine-duels/D/names?token=xxxxxxxxxx", "read"),
     ("PATCH", "/api/v1/settings/memory", "admin"),
     ("GET", "/api/v1/prices/history?card_id=1", "read"),
     ("GET", "/api/v1/prices/latest?card_id=1", "read"),
@@ -542,6 +551,8 @@ def test_all_new_routes_are_listed_in_the_scope_table():
         path = path.replace("/merges/x/", "/merges/{merge_id}/").replace("/deleted/x/", "/deleted/{deleted_id}/")
         path = path.replace("/jobs/J", "/jobs/{job_id}").replace("/recovery/K.unsaved", "/recovery/{name}")
         path = path.replace("/deck-tools/refresh", "/deck-tools/{action}")
+        path = path.replace("/engine-duels/history/D/", "/engine-duels/history/{duel_id}/")
+        path = re.sub(r"/engine-duels/D(?=/|$)", "/engine-duels/{duel_id}", path)
         return re.sub(r"/decks/X(?=/|$)", "/decks/{filename}", path)
 
     listed = {(method, to_template(path)) for method, path, _ in ROUTES}
