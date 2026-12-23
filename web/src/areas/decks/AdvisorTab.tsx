@@ -71,18 +71,18 @@ export function AdvisorTab({ cards, place, from, banlist, locked, onAdd }: Advis
   };
   const ask = askOf(question);
   return (
-    <div className="advisor">
+    <div className="decks-advisor">
       {status && !status.present && (
         <Note kind="warn" action={<Button small busy={status.building} onClick={() => void take(api.POST("/api/v1/advisor/index", {})).then(() => checkStatus())}>Build it</Button>}>
           {status.building ? "The card relationship index is being built. This takes a few minutes." : "The card relationship index is not there yet."}
         </Note>
       )}
-      <div className="advisor-parts" role="group" aria-label="Show">
+      <div className="decks-advisor-parts" role="group" aria-label="Show">
         <Button small look={part === "cards" ? "main" : undefined} aria-pressed={part === "cards"} onClick={() => setPart("cards")}>Cards that fit</Button>
         <Button small look={part === "deck" ? "main" : undefined} aria-pressed={part === "deck"} onClick={() => setPart("deck")}>The deck as a whole</Button>
       </div>
       <Fold title="Choices">
-        <div className="advisor-choices">
+        <div className="decks-advisor-choices">
           <Select label="What counts most" value={question.mode} onChange={({ target }) => setMode(target.value)}>
             {choices.modes.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
           </Select>
@@ -141,7 +141,7 @@ function Suggestions({ question, ask, locked, onAdd }: { question: Question; ask
                 before={<Thumb picture={cardPicture(cards[String(one.card_id)]?.image_id ?? one.card_id)} />}
                 title={cards[String(one.card_id)]?.name ?? `Card ${one.card_id}`}
                 detail={detailOf(one, context.owned_known)}
-                figure={<span className="advisor-score" title="Score out of 100">{scoreText(one.score)}</span>}
+                figure={<span className="decks-advisor-score" title="Score out of 100">{scoreText(one.score)}</span>}
                 onOpen={() => setOpen(open === one.card_id ? undefined : one.card_id)}
                 expanded={open === one.card_id}
                 actions={(
@@ -161,12 +161,12 @@ function Suggestions({ question, ask, locked, onAdd }: { question: Question; ask
       )}
       <NotSavedNote change={setAside} />
       {context.excluded.length > 0 && (
-        <p className="advisor-small">
+        <p className="decks-advisor-small">
           {context.excluded.length} {context.excluded.length === 1 ? "card is" : "cards are"} set aside for this deck.{" "}
           <Button small look="quiet" onClick={() => setAside.run({ deck, cards: [] })}>Show them again</Button>
         </p>
       )}
-      {cost && cost.known_cards > 0 && <p className="advisor-small">To buy the missing copies of these cards: about €{cost.known_total.toFixed(2)}{cost.unknown_cards ? `, ${cost.unknown_cards} without a known price` : ""}.</p>}
+      {cost && cost.known_cards > 0 && <p className="decks-advisor-small">To buy the missing copies of these cards: about €{cost.known_total.toFixed(2)}{cost.unknown_cards ? `, ${cost.unknown_cards} without a known price` : ""}.</p>}
     </section>
   );
 }
@@ -183,9 +183,9 @@ function detailOf(one: Recommendation, ownedKnown: boolean): string {
 
 function Reasons({ one, cards }: { one: Recommendation; cards: AdvisorCards }) {
   return (
-    <li className="advisor-reasons">
+    <li className="decks-advisor-reasons">
       <ul aria-label="Why">{one.evidence.map((why, at) => <li key={at}><Words text={why.text} cards={cards} /></li>)}</ul>
-      {one.warnings.length > 0 && <ul aria-label="But" className="advisor-warnings">{one.warnings.map((warning, at) => <li key={at}><Words text={warning.text} cards={cards} /></li>)}</ul>}
+      {one.warnings.length > 0 && <ul aria-label="But" className="decks-advisor-warnings">{one.warnings.map((warning, at) => <li key={at}><Words text={warning.text} cards={cards} /></li>)}</ul>}
     </li>
   );
 }
@@ -201,18 +201,18 @@ function WholeDeck({ analysis, busy }: { analysis: Analysis; busy: boolean }) {
   const { cards = {}, notes = [], roles = {}, probabilities, problems = [], swaps = [], archetypes = [] } = analysis;
   const chances = chancesOf(probabilities);
   return (
-    <section aria-label="The deck as a whole" aria-busy={busy} className="advisor-whole">
+    <section aria-label="The deck as a whole" aria-busy={busy} className="decks-advisor-whole">
       {notes.map((note, at) => <Note key={at} kind={note.level === "error" ? "bad" : note.level === "warning" ? "warn" : "plain"}><Words text={note.text} cards={cards} /></Note>)}
       {archetypes.length > 0 && <p>Archetypes: {archetypes.map(({ name, cards: count }) => `${name} (${count})`).join(", ")}</p>}
       {chances.length > 0 && (
         <>
           <h2>Opening hand</h2>
-          <dl className="advisor-facts">{chances.map(({ label, value }) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl>
-          <p className="advisor-small">Exact chances for the advisor's reading of the cards' roles, not a measured game.</p>
+          <dl className="decks-advisor-facts">{chances.map(({ label, value }) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl>
+          <p className="decks-advisor-small">Exact chances for the advisor's reading of the cards' roles, not a measured game.</p>
         </>
       )}
       <h2>Roles</h2>
-      <dl className="advisor-facts">
+      <dl className="decks-advisor-facts">
         {Object.entries(roles).map(([key, role]) => (
           <Fragment key={key}><dt>{role.label}</dt><dd>{role.copies} {role.copies === 1 ? "copy" : "copies"}: {role.cards.map((id) => cards[String(id)]?.name ?? `Card ${id}`).join(", ") || "none"}</dd></Fragment>
         ))}

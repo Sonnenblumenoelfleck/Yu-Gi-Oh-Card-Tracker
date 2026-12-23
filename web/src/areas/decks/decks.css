@@ -275,16 +275,16 @@
 }
 
 /* Deck Advisor (AdvisorTab.tsx) */
-.advisor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); min-width: 0; }
-.advisor-parts { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.advisor-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: var(--s3) var(--s4); padding-top: var(--s3); }
-.advisor-score { font-variant-numeric: tabular-nums; font-weight: 600; }
-.advisor-reasons { list-style: none; padding: 0 var(--s4) var(--s3) var(--s4); color: var(--mute); }
-.advisor-reasons ul { margin: 0; padding-left: 1.2em; }
-.advisor-warnings { color: var(--warn, inherit); }
-.advisor-small { margin: 0; color: var(--mute); font-size: var(--t-small); }
-.advisor-whole { display: grid; gap: var(--s3); min-width: 0; }
-.advisor-whole h2 { margin: var(--s3) 0 0; font-size: var(--t-body, 1rem); }
-.advisor-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s2) var(--s4); margin: 0; }
-.advisor-facts dt { color: var(--mute); }
-.advisor-facts dd { margin: 0; }
+.decks-advisor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); min-width: 0; }
+.decks-advisor-parts { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.decks-advisor-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: var(--s3) var(--s4); padding-top: var(--s3); }
+.decks-advisor-score { font-variant-numeric: tabular-nums; font-weight: 600; }
+.decks-advisor-reasons { list-style: none; padding: 0 var(--s4) var(--s3) var(--s4); color: var(--mute); }
+.decks-advisor-reasons ul { margin: 0; padding-left: 1.2em; }
+.decks-advisor-warnings { color: var(--warn, inherit); }
+.decks-advisor-small { margin: 0; color: var(--mute); font-size: var(--t-small); }
+.decks-advisor-whole { display: grid; gap: var(--s3); min-width: 0; }
+.decks-advisor-whole h2 { margin: var(--s3) 0 0; font-size: var(--t-body, 1rem); }
+.decks-advisor-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s2) var(--s4); margin: 0; }
+.decks-advisor-facts dt { color: var(--mute); }
+.decks-advisor-facts dd { margin: 0; }
