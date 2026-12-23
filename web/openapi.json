@@ -9996,6 +9996,331 @@
         ]
       }
     },
+    "/api/v1/generator/choices": {
+      "get": {
+        "tags": [
+          "generator"
+        ],
+        "summary": "Generator Choices",
+        "description": "Goals, efforts, diversity, ownership, monster classes and summoning focus, with the owner's defaults.",
+        "operationId": "generator_choices_api_v1_generator_choices_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneratorChoices"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/generator/jobs": {
+      "post": {
+        "tags": [
+          "generator"
+        ],
+        "summary": "Start Generation",
+        "description": "Build complete decks in the background; ask ``GET /generator/jobs/{id}`` how far it is.",
+        "operationId": "start_generation_api_v1_generator_jobs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GeneratorAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneratorJob"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/generator/upgrades": {
+      "post": {
+        "tags": [
+          "generator"
+        ],
+        "summary": "Start Upgrade",
+        "description": "Missing-card suggestions for one deck: which cards to add or take out, with what they cost.",
+        "operationId": "start_upgrade_api_v1_generator_upgrades_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpgradeAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneratorJob"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/generator/jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "generator"
+        ],
+        "summary": "Generation",
+        "description": "Progress, and when done the proposals with every card they name.",
+        "operationId": "generation_api_v1_generator_jobs__job_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneratorJob"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "generator"
+        ],
+        "summary": "Stop Generation",
+        "description": "Stop a generation; its worker is gone when this answers.",
+        "operationId": "stop_generation_api_v1_generator_jobs__job_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/generator/check": {
+      "post": {
+        "tags": [
+          "generator"
+        ],
+        "summary": "Check Ownership",
+        "description": "Whether the collections as they are now still cover a proposal.",
+        "operationId": "check_ownership_api_v1_generator_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnershipCheck"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/history": {
       "get": {
         "tags": [
@@ -32610,14 +32935,12 @@
           "history": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/HistoryPool"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "History",
             "description": "A historical card pool (docs/DeckGenerator.md); null: the one in the settings"
           },
           "dismissed": {
@@ -32934,14 +33257,12 @@
           "history": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/HistoryPool"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "History",
             "description": "A historical card pool (docs/DeckGenerator.md); null: the one in the settings"
           },
           "dismissed": {
@@ -33099,14 +33420,12 @@
           "history": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/HistoryPool"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "History"
+            ]
           }
         },
         "type": "object",
@@ -33141,11 +33460,29 @@
             "type": "integer",
             "title": "Cards"
           },
-          "last_build": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Last Build",
-            "default": {}
+          "built": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Built",
+            "description": "When the index was built"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds",
+            "description": "How long building it took"
           },
           "last_error": {
             "anyOf": [
@@ -33220,6 +33557,35 @@
           "text"
         ],
         "title": "AdvisorWarning"
+      },
+      "Allocation": {
+        "properties": {
+          "decks": {
+            "type": "integer",
+            "title": "Decks"
+          },
+          "usage": {
+            "items": {
+              "$ref": "#/components/schemas/Usage"
+            },
+            "type": "array",
+            "title": "Usage",
+            "default": []
+          },
+          "over_allocated": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Over Allocated",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "decks"
+        ],
+        "title": "Allocation"
       },
       "AmountInput": {
         "properties": {
@@ -33403,8 +33769,7 @@
             "anyOf": [
               {
                 "items": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/components/schemas/Strategy"
                 },
                 "type": "array"
               },
@@ -38282,6 +38647,63 @@
         ],
         "title": "CardPurchases"
       },
+      "CardReason": {
+        "properties": {
+          "card_id": {
+            "type": "integer",
+            "title": "Card Id"
+          },
+          "copies": {
+            "type": "integer",
+            "title": "Copies"
+          },
+          "zone": {
+            "type": "string",
+            "title": "Zone"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles",
+            "default": []
+          },
+          "centrality": {
+            "type": "number",
+            "title": "Centrality",
+            "default": 0
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "type": "array",
+            "title": "Evidence",
+            "default": []
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/AdvisorWarning"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id",
+          "copies",
+          "zone"
+        ],
+        "title": "CardReason"
+      },
       "CardRef": {
         "properties": {
           "card": {
@@ -40678,6 +41100,299 @@
         ],
         "title": "ChartSeries"
       },
+      "CheckAsk": {
+        "properties": {
+          "collections": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collections",
+            "description": "Collection files; empty: all"
+          },
+          "ownership": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "owned",
+                  "owned_suggest",
+                  "any"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ownership"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget",
+            "description": "For unowned copies, in euro"
+          },
+          "banlist": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Banlist",
+            "description": "A ban list, or a family such as `TCG`; empty: none"
+          },
+          "history": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoryPool"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A historical card pool (docs/DeckGenerator.md)"
+          },
+          "mechanics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mechanics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "main_size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 60.0,
+                "minimum": 40.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main Size"
+          },
+          "auto_size": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Size"
+          },
+          "side_size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 15.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side Size"
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal"
+          },
+          "archetype": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archetype"
+          },
+          "mechanic": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mechanic"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          },
+          "diversity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "quality",
+                  "balanced",
+                  "max",
+                  "variants"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diversity"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "fast",
+                  "balanced",
+                  "advanced",
+                  "expert"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
+          "time_budget": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1800.0,
+                "minimum": 10.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Budget"
+          },
+          "simultaneous": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simultaneous",
+            "description": "Every proposal at the same time from the same copies"
+          },
+          "reserve_decks": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Decks",
+            "description": "Deck files whose cards are kept back"
+          },
+          "engine_validation": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Validation"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483648.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "avoid": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array",
+                "maxItems": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avoid",
+            "description": "Cards a different proposal should not be built around"
+          },
+          "deck": {
+            "$ref": "#/components/schemas/GeneratorDeck"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "deck"
+        ],
+        "title": "CheckAsk"
+      },
       "CheckedBackup": {
         "properties": {
           "mode": {
@@ -41848,6 +42563,32 @@
           "rarity"
         ],
         "title": "CollectionVariant"
+      },
+      "Combo": {
+        "properties": {
+          "cards": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Cards"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": ""
+          },
+          "strength": {
+            "type": "number",
+            "title": "Strength",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "cards"
+        ],
+        "title": "Combo"
       },
       "CommitInput": {
         "properties": {
@@ -45633,7 +46374,7 @@
           },
           "missing": {
             "items": {
-              "$ref": "#/components/schemas/MissingCard"
+              "$ref": "#/components/schemas/src__api__models_decks__MissingCard"
             },
             "type": "array",
             "title": "Missing"
@@ -46880,6 +47621,53 @@
           "name"
         ],
         "title": "EditedCollection"
+      },
+      "EffortUsed": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "time": {
+            "type": "integer",
+            "title": "Time"
+          },
+          "opening": {
+            "type": "integer",
+            "title": "Opening",
+            "default": 0
+          },
+          "rounds": {
+            "type": "integer",
+            "title": "Rounds",
+            "default": 0
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "label",
+          "time"
+        ],
+        "title": "EffortUsed"
       },
       "EntriesOut": {
         "properties": {
@@ -48909,6 +49697,30 @@
         ],
         "title": "ExchangeRate"
       },
+      "Explanation": {
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/CardReason"
+            },
+            "type": "array",
+            "title": "Cards",
+            "default": []
+          },
+          "narrative": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Narrative"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "Explanation"
+      },
       "ExtraDetail": {
         "properties": {
           "kind": {
@@ -49464,6 +50276,680 @@
           "total_count"
         ],
         "title": "FolderNodeModel"
+      },
+      "GeneratorAsk": {
+        "properties": {
+          "collections": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collections",
+            "description": "Collection files; empty: all"
+          },
+          "ownership": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "owned",
+                  "owned_suggest",
+                  "any"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ownership"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget",
+            "description": "For unowned copies, in euro"
+          },
+          "banlist": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Banlist",
+            "description": "A ban list, or a family such as `TCG`; empty: none"
+          },
+          "history": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoryPool"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A historical card pool (docs/DeckGenerator.md)"
+          },
+          "mechanics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mechanics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "main_size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 60.0,
+                "minimum": 40.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main Size"
+          },
+          "auto_size": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Size"
+          },
+          "side_size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 15.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side Size"
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal"
+          },
+          "archetype": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archetype"
+          },
+          "mechanic": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mechanic"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          },
+          "diversity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "quality",
+                  "balanced",
+                  "max",
+                  "variants"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diversity"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "fast",
+                  "balanced",
+                  "advanced",
+                  "expert"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
+          "time_budget": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1800.0,
+                "minimum": 10.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Budget"
+          },
+          "simultaneous": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simultaneous",
+            "description": "Every proposal at the same time from the same copies"
+          },
+          "reserve_decks": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Decks",
+            "description": "Deck files whose cards are kept back"
+          },
+          "engine_validation": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Validation"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483648.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "avoid": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array",
+                "maxItems": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avoid",
+            "description": "Cards a different proposal should not be built around"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "GeneratorAsk",
+        "description": "What the decks may use and how they are built. Unset: the owner's defaults."
+      },
+      "GeneratorChoices": {
+        "properties": {
+          "goals": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array",
+            "title": "Goals"
+          },
+          "efforts": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array",
+            "title": "Efforts"
+          },
+          "diversity": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array",
+            "title": "Diversity"
+          },
+          "ownership": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array",
+            "title": "Ownership"
+          },
+          "mechanics": {
+            "items": {
+              "$ref": "#/components/schemas/MechanicChoice"
+            },
+            "type": "array",
+            "title": "Mechanics"
+          },
+          "focus": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array",
+            "title": "Focus"
+          },
+          "stages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Stages"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/GeneratorDefaults"
+          },
+          "engine_installed": {
+            "type": "boolean",
+            "title": "Engine Installed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "goals",
+          "efforts",
+          "diversity",
+          "ownership",
+          "mechanics",
+          "focus",
+          "stages",
+          "defaults",
+          "engine_installed"
+        ],
+        "title": "GeneratorChoices"
+      },
+      "GeneratorDeck": {
+        "properties": {
+          "main": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 60,
+            "title": "Main"
+          },
+          "extra": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 15,
+            "title": "Extra"
+          },
+          "side": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 15,
+            "title": "Side"
+          }
+        },
+        "type": "object",
+        "required": [
+          "main"
+        ],
+        "title": "GeneratorDeck"
+      },
+      "GeneratorDefaults": {
+        "properties": {
+          "collections": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Collections"
+          },
+          "ownership": {
+            "type": "string",
+            "title": "Ownership"
+          },
+          "main_size": {
+            "type": "integer",
+            "title": "Main Size"
+          },
+          "goal": {
+            "type": "string",
+            "title": "Goal"
+          },
+          "effort": {
+            "type": "string",
+            "title": "Effort"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "diversity": {
+            "type": "string",
+            "title": "Diversity"
+          },
+          "time_budget": {
+            "type": "integer",
+            "title": "Time Budget"
+          },
+          "engine_validation": {
+            "type": "boolean",
+            "title": "Engine Validation"
+          },
+          "history": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoryPool"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "collections",
+          "ownership",
+          "main_size",
+          "goal",
+          "effort",
+          "count",
+          "diversity",
+          "time_budget",
+          "engine_validation"
+        ],
+        "title": "GeneratorDefaults"
+      },
+      "GeneratorJob": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "op": {
+            "type": "string",
+            "title": "Op"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "cancelled",
+              "error"
+            ],
+            "title": "Status"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage",
+            "default": ""
+          },
+          "fraction": {
+            "type": "number",
+            "title": "Fraction",
+            "default": 0.0
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "elapsed": {
+            "type": "number",
+            "title": "Elapsed",
+            "default": 0.0
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeneratorResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When done: the proposals, or for an upgrade the cards to add and take out"
+          },
+          "cards": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AdvisorCard"
+            },
+            "type": "object",
+            "title": "Cards",
+            "description": "Every card the result names, by id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "op",
+          "status"
+        ],
+        "title": "GeneratorJob"
+      },
+      "GeneratorResult": {
+        "properties": {
+          "decks": {
+            "items": {
+              "$ref": "#/components/schemas/Proposal"
+            },
+            "type": "array",
+            "title": "Decks",
+            "default": []
+          },
+          "analysis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PoolAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes",
+            "default": []
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Report"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "allocation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Allocation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EffortUsed"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timings": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Timings",
+            "default": {}
+          },
+          "candidates_built": {
+            "type": "integer",
+            "title": "Candidates Built",
+            "default": 0
+          },
+          "collection_revision": {
+            "type": "integer",
+            "title": "Collection Revision",
+            "default": 0
+          },
+          "engine_validation": {
+            "type": "boolean",
+            "title": "Engine Validation",
+            "default": false
+          },
+          "peak_rss_mb": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Rss Mb"
+          },
+          "add": {
+            "items": {
+              "$ref": "#/components/schemas/UpgradeLine"
+            },
+            "type": "array",
+            "title": "Add",
+            "description": "Missing-card suggestions: cards to add"
+          },
+          "remove": {
+            "items": {
+              "$ref": "#/components/schemas/UpgradeLine"
+            },
+            "type": "array",
+            "title": "Remove",
+            "description": "Missing-card suggestions: cards to take out"
+          },
+          "spent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spent"
+          },
+          "held_back": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Held Back"
+          }
+        },
+        "type": "object",
+        "title": "GeneratorResult"
       },
       "GenesysPoints": {
         "properties": {
@@ -50378,6 +51864,115 @@
           "has_more"
         ],
         "title": "HistoryPage"
+      },
+      "HistoryPool": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "title": "Mode",
+            "default": "all"
+          },
+          "region": {
+            "type": "string",
+            "title": "Region",
+            "default": "eu"
+          },
+          "eligibility": {
+            "type": "string",
+            "title": "Eligibility",
+            "description": "logical: the card existed; strict: this printing existed",
+            "default": "logical"
+          },
+          "edition_a": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edition A"
+          },
+          "edition_b": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edition B"
+          },
+          "date_a": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date A"
+          },
+          "date_b": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date B"
+          },
+          "editions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Editions",
+            "default": []
+          },
+          "exclude_editions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exclude Editions",
+            "default": []
+          },
+          "era": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Era"
+          },
+          "era_only": {
+            "type": "boolean",
+            "title": "Era Only",
+            "default": false
+          },
+          "allow_inferred": {
+            "type": "boolean",
+            "title": "Allow Inferred",
+            "default": true
+          },
+          "allow_unknown": {
+            "type": "boolean",
+            "title": "Allow Unknown",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "HistoryPool",
+        "description": "A historical card pool (docs/DeckGenerator.md#historical-card-pool)."
       },
       "HistoryStatus": {
         "properties": {
@@ -54935,6 +56530,74 @@
         ],
         "title": "Manifest"
       },
+      "MechanicChoice": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "can_require": {
+            "type": "boolean",
+            "title": "Can Require",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "MechanicChoice"
+      },
+      "Mechanics": {
+        "properties": {
+          "states": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "allowed",
+                "required",
+                "forbidden"
+              ]
+            },
+            "type": "object",
+            "title": "States",
+            "description": "Per monster class"
+          },
+          "extra_deck": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "none",
+              "max"
+            ],
+            "title": "Extra Deck",
+            "default": "auto"
+          },
+          "extra_max": {
+            "type": "integer",
+            "maximum": 15.0,
+            "minimum": 0.0,
+            "title": "Extra Max",
+            "default": 15
+          },
+          "focus": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 9,
+            "title": "Focus"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Mechanics"
+      },
       "MemoryModeUpdate": {
         "properties": {
           "mode": {
@@ -55353,48 +57016,6 @@
           "report_available"
         ],
         "title": "MigrationStatus"
-      },
-      "MissingCard": {
-        "properties": {
-          "card_id": {
-            "type": "integer",
-            "title": "Card Id"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "quantity": {
-            "type": "integer",
-            "title": "Quantity"
-          },
-          "price": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CardPrice"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "For one copy; null: unknown"
-          }
-        },
-        "type": "object",
-        "required": [
-          "card_id",
-          "name",
-          "quantity",
-          "price"
-        ],
-        "title": "MissingCard"
       },
       "Moments": {
         "properties": {
@@ -55897,6 +57518,119 @@
           "copies"
         ],
         "title": "NamedCopies"
+      },
+      "Narrative": {
+        "properties": {
+          "core": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Core",
+            "default": []
+          },
+          "starters": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Starters",
+            "default": []
+          },
+          "extenders": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Extenders",
+            "default": []
+          },
+          "search_targets": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Search Targets",
+            "default": []
+          },
+          "bosses": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Bosses",
+            "default": []
+          },
+          "defensive": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Defensive",
+            "default": []
+          },
+          "removal": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Removal",
+            "default": []
+          },
+          "flexible": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Flexible",
+            "default": []
+          },
+          "situational": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Situational",
+            "default": []
+          },
+          "combos": {
+            "items": {
+              "$ref": "#/components/schemas/Combo"
+            },
+            "type": "array",
+            "title": "Combos",
+            "default": []
+          },
+          "summoning_routes": {
+            "items": {
+              "$ref": "#/components/schemas/SummoningRoute"
+            },
+            "type": "array",
+            "title": "Summoning Routes",
+            "default": []
+          },
+          "resource_loops": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Resource Loops",
+            "default": []
+          },
+          "restrictions": {
+            "items": {
+              "$ref": "#/components/schemas/AdvisorWarning"
+            },
+            "type": "array",
+            "title": "Restrictions",
+            "description": "Warnings about restrictions, as on the cards"
+          }
+        },
+        "type": "object",
+        "title": "Narrative"
       },
       "NeutralPicture": {
         "properties": {
@@ -59455,6 +61189,43 @@
         ],
         "title": "OwnSetProduct"
       },
+      "OwnershipCheck": {
+        "properties": {
+          "collection_revision": {
+            "type": "integer",
+            "title": "Collection Revision",
+            "default": 0
+          },
+          "fully_owned": {
+            "type": "boolean",
+            "title": "Fully Owned",
+            "default": false
+          },
+          "short": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Short",
+            "description": "Card id -> copies missing now"
+          },
+          "ineligible": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Ineligible",
+            "description": "Cards outside the historical card pool now"
+          },
+          "checked": {
+            "type": "string",
+            "title": "Checked",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "OwnershipCheck"
+      },
       "OwnershipLineModel": {
         "properties": {
           "card_id": {
@@ -60104,6 +61875,113 @@
         ],
         "title": "Play",
         "description": "What the menu of a card does. Without a place the first free one is taken."
+      },
+      "Pool": {
+        "properties": {
+          "cards": {
+            "type": "integer",
+            "title": "Cards",
+            "default": 0
+          },
+          "eligible_cards": {
+            "type": "integer",
+            "title": "Eligible Cards",
+            "default": 0
+          },
+          "reduced_by": {
+            "type": "integer",
+            "title": "Reduced By",
+            "default": 0
+          },
+          "copies": {
+            "type": "integer",
+            "title": "Copies",
+            "default": 0
+          },
+          "main_copies": {
+            "type": "integer",
+            "title": "Main Copies",
+            "default": 0
+          },
+          "extra_cards": {
+            "type": "integer",
+            "title": "Extra Cards",
+            "default": 0
+          },
+          "excluded_by_mechanics": {
+            "type": "integer",
+            "title": "Excluded By Mechanics",
+            "default": 0
+          },
+          "excluded_other": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Excluded Other",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "title": "Pool"
+      },
+      "PoolAnalysis": {
+        "properties": {
+          "pool": {
+            "$ref": "#/components/schemas/Pool",
+            "default": {
+              "cards": 0,
+              "eligible_cards": 0,
+              "reduced_by": 0,
+              "copies": 0,
+              "main_copies": 0,
+              "extra_cards": 0,
+              "excluded_by_mechanics": 0,
+              "excluded_other": {}
+            }
+          },
+          "strategies": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyFound"
+            },
+            "type": "array",
+            "title": "Strategies",
+            "default": []
+          },
+          "requirements": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Requirement"
+            },
+            "type": "object",
+            "title": "Requirements",
+            "default": {}
+          },
+          "rule_errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Rule Errors",
+            "default": []
+          },
+          "enough_for_deck": {
+            "type": "boolean",
+            "title": "Enough For Deck",
+            "default": true
+          },
+          "feasible": {
+            "type": "integer",
+            "title": "Feasible",
+            "default": 0
+          },
+          "ms": {
+            "type": "number",
+            "title": "Ms",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "PoolAnalysis"
       },
       "PossibleDeletion": {
         "properties": {
@@ -62679,6 +64557,286 @@
         ],
         "title": "ProductSaid"
       },
+      "Profile": {
+        "properties": {
+          "archetypes": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileArchetype"
+            },
+            "type": "array",
+            "title": "Archetypes",
+            "default": []
+          },
+          "strategies": {
+            "items": {
+              "$ref": "#/components/schemas/Strategy"
+            },
+            "type": "array",
+            "title": "Strategies",
+            "default": []
+          },
+          "unknown_cards": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Unknown Cards",
+            "default": []
+          },
+          "seeded": {
+            "type": "boolean",
+            "title": "Seeded",
+            "default": false
+          },
+          "main_total": {
+            "type": "integer",
+            "title": "Main Total",
+            "default": 0
+          },
+          "extra_total": {
+            "type": "integer",
+            "title": "Extra Total",
+            "default": 0
+          },
+          "roles": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Roles",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "title": "Profile"
+      },
+      "ProfileArchetype": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "share": {
+            "type": "number",
+            "title": "Share"
+          },
+          "cards": {
+            "type": "integer",
+            "title": "Cards"
+          },
+          "main": {
+            "type": "boolean",
+            "title": "Main",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "share",
+          "cards"
+        ],
+        "title": "ProfileArchetype"
+      },
+      "Proposal": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "strategy": {
+            "type": "string",
+            "title": "Strategy",
+            "default": ""
+          },
+          "strategy_key": {
+            "type": "string",
+            "title": "Strategy Key",
+            "default": ""
+          },
+          "strategy_kind": {
+            "type": "string",
+            "title": "Strategy Kind",
+            "default": ""
+          },
+          "primary_archetype": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Archetype"
+          },
+          "secondary": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Secondary",
+            "default": []
+          },
+          "goal": {
+            "type": "string",
+            "title": "Goal",
+            "default": ""
+          },
+          "goal_key": {
+            "type": "string",
+            "title": "Goal Key",
+            "default": ""
+          },
+          "main": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Main"
+          },
+          "extra": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Extra",
+            "default": []
+          },
+          "side": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Side",
+            "default": []
+          },
+          "sizes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Sizes",
+            "default": {}
+          },
+          "mechanics": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Mechanics",
+            "default": []
+          },
+          "quality": {
+            "$ref": "#/components/schemas/Quality"
+          },
+          "explanation": {
+            "$ref": "#/components/schemas/Explanation",
+            "default": {
+              "cards": []
+            }
+          },
+          "strengths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Strengths",
+            "default": []
+          },
+          "weaknesses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Weaknesses",
+            "default": []
+          },
+          "composition": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Composition",
+            "default": {}
+          },
+          "card_relevance": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Card Relevance",
+            "default": {}
+          },
+          "engine_graph": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Engine Graph",
+            "default": {}
+          },
+          "static_routes": {
+            "items": {
+              "$ref": "#/components/schemas/StaticRoute"
+            },
+            "type": "array",
+            "title": "Static Routes",
+            "default": []
+          },
+          "incomplete": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Incomplete",
+            "default": []
+          },
+          "unmet_requirements": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unmet Requirements",
+            "default": []
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/src__api__models_generator__MissingCard"
+            },
+            "type": "array",
+            "title": "Missing",
+            "default": []
+          },
+          "score": {
+            "type": "number",
+            "title": "Score",
+            "default": 0
+          },
+          "validation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Validation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "main",
+          "quality"
+        ],
+        "title": "Proposal"
+      },
       "ProposalApplyRequest": {
         "properties": {
           "name": {
@@ -63346,6 +65504,76 @@
           "packs"
         ],
         "title": "PutBackInput"
+      },
+      "Quality": {
+        "properties": {
+          "quality": {
+            "type": "number",
+            "title": "Quality",
+            "default": 0
+          },
+          "synergy": {
+            "type": "number",
+            "title": "Synergy",
+            "default": 0
+          },
+          "consistency": {
+            "type": "number",
+            "title": "Consistency",
+            "default": 0
+          },
+          "cohesion": {
+            "type": "number",
+            "title": "Cohesion",
+            "default": 0
+          },
+          "dead_cards": {
+            "type": "number",
+            "title": "Dead Cards",
+            "default": 0
+          },
+          "conflicts": {
+            "type": "number",
+            "title": "Conflicts",
+            "default": 0
+          },
+          "interaction_density": {
+            "type": "number",
+            "title": "Interaction Density",
+            "default": 0
+          },
+          "resource_cards": {
+            "type": "integer",
+            "title": "Resource Cards",
+            "default": 0
+          },
+          "roles": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Roles",
+            "default": {}
+          },
+          "probabilities": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Probabilities",
+            "description": "Percent, for the role classification"
+          },
+          "objective": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Objective",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "title": "Quality"
       },
       "QuestionChoice": {
         "properties": {
@@ -64220,9 +66448,7 @@
             ]
           },
           "profile": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Profile",
+            "$ref": "#/components/schemas/Profile",
             "description": "Archetypes and strategies the deck shows"
           },
           "weights": {
@@ -65540,6 +67766,78 @@
         ],
         "title": "RepairUndo"
       },
+      "Report": {
+        "properties": {
+          "history": {
+            "type": "string",
+            "title": "History",
+            "default": ""
+          },
+          "history_errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "History Errors",
+            "default": []
+          },
+          "collection_revision": {
+            "type": "integer",
+            "title": "Collection Revision",
+            "default": 0
+          },
+          "eligibility": {
+            "type": "string",
+            "title": "Eligibility",
+            "default": ""
+          },
+          "eligible_cards": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligible Cards"
+          },
+          "inferred_dates": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inferred Dates"
+          },
+          "owned_cards": {
+            "type": "integer",
+            "title": "Owned Cards",
+            "default": 0
+          },
+          "owned_copies": {
+            "type": "integer",
+            "title": "Owned Copies",
+            "default": 0
+          },
+          "reserved_copies": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserved Copies"
+          }
+        },
+        "type": "object",
+        "title": "Report"
+      },
       "ReportPrinting": {
         "properties": {
           "set_code": {
@@ -65590,6 +67888,40 @@
         "additionalProperties": true,
         "type": "object",
         "title": "ReportPrinting"
+      },
+      "Requirement": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
+          },
+          "cards": {
+            "type": "integer",
+            "title": "Cards",
+            "default": 0
+          },
+          "tuners": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tuners"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "title": "Requirement"
       },
       "ResolveRequest": {
         "properties": {
@@ -75206,6 +77538,32 @@
         "type": "object",
         "title": "StatedLink"
       },
+      "StaticRoute": {
+        "properties": {
+          "cards": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Cards"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "verified": {
+            "type": "boolean",
+            "title": "Verified",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "cards",
+          "text"
+        ],
+        "title": "StaticRoute"
+      },
       "StockChange": {
         "properties": {
           "operation_id": {
@@ -75944,6 +78302,121 @@
         ],
         "title": "StoredPriceSeries"
       },
+      "Strategy": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "cards": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Cards",
+            "default": []
+          },
+          "strength": {
+            "type": "number",
+            "title": "Strength",
+            "default": 0
+          },
+          "basis": {
+            "type": "string",
+            "title": "Basis",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "Strategy"
+      },
+      "StrategyFound": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score",
+            "default": 0
+          },
+          "buildable": {
+            "type": "boolean",
+            "title": "Buildable",
+            "default": false
+          },
+          "archetypes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Archetypes",
+            "default": []
+          },
+          "mechanic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mechanic"
+          },
+          "core": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Core",
+            "default": []
+          },
+          "missing": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Missing",
+            "default": []
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons",
+            "default": []
+          },
+          "metrics": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Metrics",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "kind"
+        ],
+        "title": "StrategyFound"
+      },
       "SuggestInput": {
         "properties": {
           "cards": {
@@ -76226,6 +78699,27 @@
           "same_in_pack"
         ],
         "title": "SuggestionOut"
+      },
+      "SummoningRoute": {
+        "properties": {
+          "card_id": {
+            "type": "integer",
+            "title": "Card Id"
+          },
+          "materials": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Materials",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id"
+        ],
+        "title": "SummoningRoute"
       },
       "Swap": {
         "properties": {
@@ -77951,6 +80445,362 @@
         "type": "object",
         "title": "UpdateUndoRequest"
       },
+      "UpgradeAsk": {
+        "properties": {
+          "collections": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collections",
+            "description": "Collection files; empty: all"
+          },
+          "ownership": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "owned",
+                  "owned_suggest",
+                  "any"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ownership"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget",
+            "description": "For unowned copies, in euro"
+          },
+          "banlist": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Banlist",
+            "description": "A ban list, or a family such as `TCG`; empty: none"
+          },
+          "history": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoryPool"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A historical card pool (docs/DeckGenerator.md)"
+          },
+          "mechanics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mechanics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "main_size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 60.0,
+                "minimum": 40.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main Size"
+          },
+          "auto_size": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Size"
+          },
+          "side_size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 15.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side Size"
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal"
+          },
+          "archetype": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archetype"
+          },
+          "mechanic": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mechanic"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          },
+          "diversity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "quality",
+                  "balanced",
+                  "max",
+                  "variants"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diversity"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "fast",
+                  "balanced",
+                  "advanced",
+                  "expert"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
+          "time_budget": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1800.0,
+                "minimum": 10.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Budget"
+          },
+          "simultaneous": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simultaneous",
+            "description": "Every proposal at the same time from the same copies"
+          },
+          "reserve_decks": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Decks",
+            "description": "Deck files whose cards are kept back"
+          },
+          "engine_validation": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Validation"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483648.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "avoid": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array",
+                "maxItems": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avoid",
+            "description": "Cards a different proposal should not be built around"
+          },
+          "deck": {
+            "$ref": "#/components/schemas/GeneratorDeck"
+          },
+          "deck_id": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Deck Id",
+            "default": "deck"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "deck"
+        ],
+        "title": "UpgradeAsk"
+      },
+      "UpgradeLine": {
+        "properties": {
+          "card_id": {
+            "type": "integer",
+            "title": "Card Id"
+          },
+          "copies": {
+            "type": "integer",
+            "title": "Copies"
+          },
+          "buy": {
+            "type": "integer",
+            "title": "Buy",
+            "default": 0
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id",
+          "copies"
+        ],
+        "title": "UpgradeLine"
+      },
+      "Usage": {
+        "properties": {
+          "card_id": {
+            "type": "integer",
+            "title": "Card Id"
+          },
+          "owned": {
+            "type": "integer",
+            "title": "Owned"
+          },
+          "used": {
+            "type": "integer",
+            "title": "Used"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id",
+          "owned",
+          "used"
+        ],
+        "title": "Usage"
+      },
       "UseOut": {
         "properties": {
           "id": {
@@ -78000,6 +80850,27 @@
           "reason"
         ],
         "title": "UseOut"
+      },
+      "Validation": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "title": "Validation"
       },
       "ValidationIssue": {
         "properties": {
@@ -78657,6 +81528,77 @@
           "filename"
         ],
         "title": "DeckRef"
+      },
+      "src__api__models_decks__MissingCard": {
+        "properties": {
+          "card_id": {
+            "type": "integer",
+            "title": "Card Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardPrice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For one copy; null: unknown"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id",
+          "name",
+          "quantity",
+          "price"
+        ],
+        "title": "MissingCard"
+      },
+      "src__api__models_generator__MissingCard": {
+        "properties": {
+          "card_id": {
+            "type": "integer",
+            "title": "Card Id"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id",
+          "missing"
+        ],
+        "title": "MissingCard"
       },
       "src__api__models_merge__RestoreRequest": {
         "properties": {

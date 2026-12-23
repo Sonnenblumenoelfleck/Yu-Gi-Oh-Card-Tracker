@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Literal, Optional, Union
+from typing import Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
@@ -15,6 +15,48 @@ class CardRef(BaseModel):
 
 # A text with cards in it: plain parts and references, shown in this order.
 RichText = List[Union[str, CardRef]]
+
+
+class HistoryPool(BaseModel):
+    """A historical card pool (docs/DeckGenerator.md#historical-card-pool)."""
+
+    mode: str = "all"
+    region: str = "eu"
+    eligibility: str = Field("logical", description="logical: the card existed; strict: this printing existed")
+    edition_a: Optional[str] = None
+    edition_b: Optional[str] = None
+    date_a: Optional[str] = None
+    date_b: Optional[str] = None
+    editions: List[str] = []
+    exclude_editions: List[str] = []
+    era: Optional[str] = None
+    era_only: bool = False
+    allow_inferred: bool = True
+    allow_unknown: bool = False
+
+
+class Strategy(BaseModel):
+    name: str
+    cards: List[int] = []
+    strength: float = 0
+    basis: str = ""
+
+
+class ProfileArchetype(BaseModel):
+    name: str
+    share: float
+    cards: int
+    main: bool = False
+
+
+class Profile(BaseModel):
+    archetypes: List[ProfileArchetype] = []
+    strategies: List[Strategy] = []
+    unknown_cards: List[int] = []
+    seeded: bool = False
+    main_total: int = 0
+    extra_total: int = 0
+    roles: Dict[str, int] = {}
 
 
 class AdvisorCard(BaseModel):
@@ -53,7 +95,7 @@ class AdvisorAsk(BaseModel):
     editions: List[str] = Field(default_factory=list, max_length=50, description="Set names: only cards printed in one of them")
     limit: Optional[int] = Field(None, ge=1, le=200)
     seed_archetype: Optional[str] = Field(None, max_length=100)
-    history: Optional[Dict[str, Any]] = Field(None, description="A historical card pool (docs/DeckGenerator.md); null: the one in the settings")
+    history: Optional[HistoryPool] = Field(None, description="A historical card pool (docs/DeckGenerator.md); null: the one in the settings")
     dismissed: List[int] = Field(default_factory=list, max_length=500, description="Set aside for this question only")
 
 
@@ -122,7 +164,7 @@ class Recommendations(BaseModel):
     scored: int = 0
     hidden: Dict[str, int] = Field(default_factory=dict, description="Left out by each filter")
     cost: Optional[AdvisorCost] = None
-    profile: Dict[str, Any] = Field(default_factory=dict, description="Archetypes and strategies the deck shows")
+    profile: Profile = Field(default_factory=Profile, description="Archetypes and strategies the deck shows")
     weights: Dict[str, float] = Field(default_factory=dict)
     context: AdvisorContext
     cards: Dict[str, AdvisorCard] = Field(default_factory=dict, description="Every card named, by id")
@@ -173,7 +215,7 @@ class Analysis(BaseModel):
     probabilities: Dict[str, Union[float, int, str]] = Field(default_factory=dict, description=(
         "Exact probabilities in percent for the heuristic role classification (starter_5, two_starters_5, …)"))
     problems: List[Problem] = []
-    strategies: Optional[List[Dict[str, Any]]] = None
+    strategies: Optional[List[Strategy]] = None
     contributions: Dict[str, float] = Field(default_factory=dict, description="Card id -> share of the deck's synergy")
     swaps: List[Swap] = []
     context: Optional[AdvisorContext] = None
@@ -198,7 +240,7 @@ class AdvisorDefaults(BaseModel):
     max_price: Optional[float] = None
     budget: Optional[float] = None
     limit: int
-    history: Optional[Dict[str, Any]] = None
+    history: Optional[HistoryPool] = None
 
 
 class AdvisorChoices(BaseModel):
@@ -216,7 +258,8 @@ class AdvisorStatus(BaseModel):
     building: bool
     stale: bool
     cards: int
-    last_build: Dict[str, Any] = {}
+    built: Optional[str] = Field(None, description="When the index was built")
+    seconds: Optional[float] = Field(None, description="How long building it took")
     last_error: Optional[str] = None
     revision: int = Field(..., description="Collections revision the owned copies follow")
 

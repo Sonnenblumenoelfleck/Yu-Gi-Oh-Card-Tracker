@@ -210,7 +210,8 @@ async def status() -> Dict[str, Any]:
 
     found = advisor_service.status()
     return {"enabled": bool(found.get("enabled")), "present": bool(found.get("present")), "building": bool(found.get("building")),
-            "stale": bool(found.get("stale")), "cards": int(found.get("cards") or 0), "last_build": found.get("last_build"),
+            "stale": bool(found.get("stale")), "cards": int(found.get("cards") or 0), "built": found.get("built"),
+            "seconds": found.get("seconds"),
             "last_error": found.get("last_error"), "revision": int(getattr(index_sync.inventory, "revision", 0) or 0)}
 
 

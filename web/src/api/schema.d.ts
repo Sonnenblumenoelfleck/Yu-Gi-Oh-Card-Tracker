@@ -2178,6 +2178,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/generator/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Generator Choices
+         * @description Goals, efforts, diversity, ownership, monster classes and summoning focus, with the owner's defaults.
+         */
+        get: operations["generator_choices_api_v1_generator_choices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/generator/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Generation
+         * @description Build complete decks in the background; ask ``GET /generator/jobs/{id}`` how far it is.
+         */
+        post: operations["start_generation_api_v1_generator_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/generator/upgrades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Upgrade
+         * @description Missing-card suggestions for one deck: which cards to add or take out, with what they cost.
+         */
+        post: operations["start_upgrade_api_v1_generator_upgrades_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/generator/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Generation
+         * @description Progress, and when done the proposals with every card they name.
+         */
+        get: operations["generation_api_v1_generator_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Stop Generation
+         * @description Stop a generation; its worker is gone when this answers.
+         */
+        delete: operations["stop_generation_api_v1_generator_jobs__job_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/generator/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Ownership
+         * @description Whether the collections as they are now still cover a proposal.
+         */
+        post: operations["check_ownership_api_v1_generator_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/history": {
         parameters: {
             query?: never;
@@ -6922,13 +7026,8 @@ export interface components {
             limit?: number | null;
             /** Seed Archetype */
             seed_archetype?: string | null;
-            /**
-             * History
-             * @description A historical card pool (docs/DeckGenerator.md); null: the one in the settings
-             */
-            history?: {
-                [key: string]: unknown;
-            } | null;
+            /** @description A historical card pool (docs/DeckGenerator.md); null: the one in the settings */
+            history?: components["schemas"]["HistoryPool"] | null;
             /**
              * Dismissed
              * @description Set aside for this question only
@@ -7054,13 +7153,8 @@ export interface components {
             limit?: number | null;
             /** Seed Archetype */
             seed_archetype?: string | null;
-            /**
-             * History
-             * @description A historical card pool (docs/DeckGenerator.md); null: the one in the settings
-             */
-            history?: {
-                [key: string]: unknown;
-            } | null;
+            /** @description A historical card pool (docs/DeckGenerator.md); null: the one in the settings */
+            history?: components["schemas"]["HistoryPool"] | null;
             /**
              * Dismissed
              * @description Set aside for this question only
@@ -7126,10 +7220,7 @@ export interface components {
             budget?: number | null;
             /** Limit */
             limit: number;
-            /** History */
-            history?: {
-                [key: string]: unknown;
-            } | null;
+            history?: components["schemas"]["HistoryPool"] | null;
         };
         /** AdvisorStatus */
         AdvisorStatus: {
@@ -7147,12 +7238,15 @@ export interface components {
             /** Cards */
             cards: number;
             /**
-             * Last Build
-             * @default {}
+             * Built
+             * @description When the index was built
              */
-            last_build: {
-                [key: string]: unknown;
-            };
+            built?: string | null;
+            /**
+             * Seconds
+             * @description How long building it took
+             */
+            seconds?: number | null;
             /** Last Error */
             last_error?: string | null;
             /**
@@ -7179,6 +7273,21 @@ export interface components {
              * @default
              */
             temporal: string;
+        };
+        /** Allocation */
+        Allocation: {
+            /** Decks */
+            decks: number;
+            /**
+             * Usage
+             * @default []
+             */
+            usage: components["schemas"]["Usage"][];
+            /**
+             * Over Allocated
+             * @default []
+             */
+            over_allocated: number[];
         };
         /** AmountInput */
         AmountInput: {
@@ -7270,9 +7379,7 @@ export interface components {
              */
             problems: components["schemas"]["Problem"][];
             /** Strategies */
-            strategies?: {
-                [key: string]: unknown;
-            }[] | null;
+            strategies?: components["schemas"]["Strategy"][] | null;
             /**
              * Contributions
              * @description Card id -> share of the deck's synergy
@@ -9020,6 +9127,40 @@ export interface components {
              */
             assumed: number;
         };
+        /** CardReason */
+        CardReason: {
+            /** Card Id */
+            card_id: number;
+            /** Copies */
+            copies: number;
+            /** Zone */
+            zone: string;
+            /**
+             * Roles
+             * @default []
+             */
+            roles: string[];
+            /**
+             * Centrality
+             * @default 0
+             */
+            centrality: number;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Evidence
+             * @default []
+             */
+            evidence: components["schemas"]["Evidence"][];
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: components["schemas"]["AdvisorWarning"][];
+        };
         /** CardRef */
         CardRef: {
             /** Card */
@@ -9855,6 +9996,69 @@ export interface components {
              */
             points: components["schemas"]["ChartPoint"][];
         };
+        /** CheckAsk */
+        CheckAsk: {
+            /**
+             * Collections
+             * @description Collection files; empty: all
+             */
+            collections?: string[] | null;
+            /** Ownership */
+            ownership?: ("owned" | "owned_suggest" | "any") | null;
+            /**
+             * Budget
+             * @description For unowned copies, in euro
+             */
+            budget?: number | null;
+            /**
+             * Banlist
+             * @description A ban list, or a family such as `TCG`; empty: none
+             */
+            banlist?: string | null;
+            /** @description A historical card pool (docs/DeckGenerator.md) */
+            history?: components["schemas"]["HistoryPool"] | null;
+            mechanics?: components["schemas"]["Mechanics"] | null;
+            /** Main Size */
+            main_size?: number | null;
+            /** Auto Size */
+            auto_size?: boolean | null;
+            /** Side Size */
+            side_size?: number | null;
+            /** Goal */
+            goal?: string | null;
+            /** Archetype */
+            archetype?: string | null;
+            /** Mechanic */
+            mechanic?: string | null;
+            /** Count */
+            count?: number | null;
+            /** Diversity */
+            diversity?: ("quality" | "balanced" | "max" | "variants") | null;
+            /** Effort */
+            effort?: ("fast" | "balanced" | "advanced" | "expert") | null;
+            /** Time Budget */
+            time_budget?: number | null;
+            /**
+             * Simultaneous
+             * @description Every proposal at the same time from the same copies
+             */
+            simultaneous?: boolean | null;
+            /**
+             * Reserve Decks
+             * @description Deck files whose cards are kept back
+             */
+            reserve_decks?: string[] | null;
+            /** Engine Validation */
+            engine_validation?: boolean | null;
+            /** Seed */
+            seed?: number | null;
+            /**
+             * Avoid
+             * @description Cards a different proposal should not be built around
+             */
+            avoid?: number[] | null;
+            deck: components["schemas"]["GeneratorDeck"];
+        };
         /** CheckedBackup */
         CheckedBackup: {
             /**
@@ -10379,6 +10583,21 @@ export interface components {
              * @default []
              */
             entries: components["schemas"]["CollectionEntry"][];
+        };
+        /** Combo */
+        Combo: {
+            /** Cards */
+            cards: number[];
+            /**
+             * Status
+             * @default
+             */
+            status: string;
+            /**
+             * Strength
+             * @default 0
+             */
+            strength: number;
         };
         /**
          * CommitInput
@@ -11871,7 +12090,7 @@ export interface components {
             /** @description null: no collection was chosen */
             owned: components["schemas"]["DeckOwned"] | null;
             /** Missing */
-            missing: components["schemas"]["MissingCard"][];
+            missing: components["schemas"]["src__api__models_decks__MissingCard"][];
             /** @description The cheapest printing of every missing copy */
             missing_cost: components["schemas"]["DeckMoney"] | null;
             /** Card Ids */
@@ -12282,6 +12501,29 @@ export interface components {
              * @description As in `MutationResponse`
              */
             warnings?: string[];
+        };
+        /** EffortUsed */
+        EffortUsed: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+            /** Time */
+            time: number;
+            /**
+             * Opening
+             * @default 0
+             */
+            opening: number;
+            /**
+             * Rounds
+             * @default 0
+             */
+            rounds: number;
+            /** Lines */
+            lines?: {
+                [key: string]: number;
+            } | null;
         };
         /** EntriesOut */
         EntriesOut: {
@@ -13113,6 +13355,15 @@ export interface components {
              */
             source: string;
         };
+        /** Explanation */
+        Explanation: {
+            /**
+             * Cards
+             * @default []
+             */
+            cards: components["schemas"]["CardReason"][];
+            narrative?: components["schemas"]["Narrative"] | null;
+        };
         /** ExtraDetail */
         ExtraDetail: {
             /**
@@ -13346,6 +13597,220 @@ export interface components {
             problem?: string | null;
             /** Children */
             children?: components["schemas"]["FolderNodeModel"][];
+        };
+        /**
+         * GeneratorAsk
+         * @description What the decks may use and how they are built. Unset: the owner's defaults.
+         */
+        GeneratorAsk: {
+            /**
+             * Collections
+             * @description Collection files; empty: all
+             */
+            collections?: string[] | null;
+            /** Ownership */
+            ownership?: ("owned" | "owned_suggest" | "any") | null;
+            /**
+             * Budget
+             * @description For unowned copies, in euro
+             */
+            budget?: number | null;
+            /**
+             * Banlist
+             * @description A ban list, or a family such as `TCG`; empty: none
+             */
+            banlist?: string | null;
+            /** @description A historical card pool (docs/DeckGenerator.md) */
+            history?: components["schemas"]["HistoryPool"] | null;
+            mechanics?: components["schemas"]["Mechanics"] | null;
+            /** Main Size */
+            main_size?: number | null;
+            /** Auto Size */
+            auto_size?: boolean | null;
+            /** Side Size */
+            side_size?: number | null;
+            /** Goal */
+            goal?: string | null;
+            /** Archetype */
+            archetype?: string | null;
+            /** Mechanic */
+            mechanic?: string | null;
+            /** Count */
+            count?: number | null;
+            /** Diversity */
+            diversity?: ("quality" | "balanced" | "max" | "variants") | null;
+            /** Effort */
+            effort?: ("fast" | "balanced" | "advanced" | "expert") | null;
+            /** Time Budget */
+            time_budget?: number | null;
+            /**
+             * Simultaneous
+             * @description Every proposal at the same time from the same copies
+             */
+            simultaneous?: boolean | null;
+            /**
+             * Reserve Decks
+             * @description Deck files whose cards are kept back
+             */
+            reserve_decks?: string[] | null;
+            /** Engine Validation */
+            engine_validation?: boolean | null;
+            /** Seed */
+            seed?: number | null;
+            /**
+             * Avoid
+             * @description Cards a different proposal should not be built around
+             */
+            avoid?: number[] | null;
+        };
+        /** GeneratorChoices */
+        GeneratorChoices: {
+            /** Goals */
+            goals: components["schemas"]["Choice"][];
+            /** Efforts */
+            efforts: components["schemas"]["Choice"][];
+            /** Diversity */
+            diversity: components["schemas"]["Choice"][];
+            /** Ownership */
+            ownership: components["schemas"]["Choice"][];
+            /** Mechanics */
+            mechanics: components["schemas"]["MechanicChoice"][];
+            /** Focus */
+            focus: components["schemas"]["Choice"][];
+            /** Stages */
+            stages: string[];
+            defaults: components["schemas"]["GeneratorDefaults"];
+            /** Engine Installed */
+            engine_installed: boolean;
+        };
+        /** GeneratorDeck */
+        GeneratorDeck: {
+            /** Main */
+            main: number[];
+            /** Extra */
+            extra?: number[];
+            /** Side */
+            side?: number[];
+        };
+        /** GeneratorDefaults */
+        GeneratorDefaults: {
+            /** Collections */
+            collections: string[];
+            /** Ownership */
+            ownership: string;
+            /** Main Size */
+            main_size: number;
+            /** Goal */
+            goal: string;
+            /** Effort */
+            effort: string;
+            /** Count */
+            count: number;
+            /** Diversity */
+            diversity: string;
+            /** Time Budget */
+            time_budget: number;
+            /** Engine Validation */
+            engine_validation: boolean;
+            history?: components["schemas"]["HistoryPool"] | null;
+        };
+        /** GeneratorJob */
+        GeneratorJob: {
+            /** Id */
+            id: string;
+            /** Op */
+            op: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "done" | "cancelled" | "error";
+            /**
+             * Stage
+             * @default
+             */
+            stage: string;
+            /**
+             * Fraction
+             * @default 0
+             */
+            fraction: number;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /** Error */
+            error?: string | null;
+            /**
+             * Elapsed
+             * @default 0
+             */
+            elapsed: number;
+            /** @description When done: the proposals, or for an upgrade the cards to add and take out */
+            result?: components["schemas"]["GeneratorResult"] | null;
+            /**
+             * Cards
+             * @description Every card the result names, by id
+             */
+            cards?: {
+                [key: string]: components["schemas"]["AdvisorCard"];
+            };
+        };
+        /** GeneratorResult */
+        GeneratorResult: {
+            /**
+             * Decks
+             * @default []
+             */
+            decks: components["schemas"]["Proposal"][];
+            analysis?: components["schemas"]["PoolAnalysis"] | null;
+            /**
+             * Notes
+             * @default []
+             */
+            notes: string[];
+            report?: components["schemas"]["Report"] | null;
+            allocation?: components["schemas"]["Allocation"] | null;
+            budget?: components["schemas"]["EffortUsed"] | null;
+            /**
+             * Timings
+             * @default {}
+             */
+            timings: {
+                [key: string]: number;
+            };
+            /**
+             * Candidates Built
+             * @default 0
+             */
+            candidates_built: number;
+            /**
+             * Collection Revision
+             * @default 0
+             */
+            collection_revision: number;
+            /**
+             * Engine Validation
+             * @default false
+             */
+            engine_validation: boolean;
+            /** Peak Rss Mb */
+            peak_rss_mb?: number | null;
+            /**
+             * Add
+             * @description Missing-card suggestions: cards to add
+             */
+            add?: components["schemas"]["UpgradeLine"][];
+            /**
+             * Remove
+             * @description Missing-card suggestions: cards to take out
+             */
+            remove?: components["schemas"]["UpgradeLine"][];
+            /** Spent */
+            spent?: number | null;
+            /** Held Back */
+            held_back?: number | null;
         };
         /** GenesysPoints */
         GenesysPoints: {
@@ -13747,6 +14212,63 @@ export interface components {
             offset: number;
             /** Has More */
             has_more: boolean;
+        };
+        /**
+         * HistoryPool
+         * @description A historical card pool (docs/DeckGenerator.md#historical-card-pool).
+         */
+        HistoryPool: {
+            /**
+             * Mode
+             * @default all
+             */
+            mode: string;
+            /**
+             * Region
+             * @default eu
+             */
+            region: string;
+            /**
+             * Eligibility
+             * @description logical: the card existed; strict: this printing existed
+             * @default logical
+             */
+            eligibility: string;
+            /** Edition A */
+            edition_a?: string | null;
+            /** Edition B */
+            edition_b?: string | null;
+            /** Date A */
+            date_a?: string | null;
+            /** Date B */
+            date_b?: string | null;
+            /**
+             * Editions
+             * @default []
+             */
+            editions: string[];
+            /**
+             * Exclude Editions
+             * @default []
+             */
+            exclude_editions: string[];
+            /** Era */
+            era?: string | null;
+            /**
+             * Era Only
+             * @default false
+             */
+            era_only: boolean;
+            /**
+             * Allow Inferred
+             * @default true
+             */
+            allow_inferred: boolean;
+            /**
+             * Allow Unknown
+             * @default false
+             */
+            allow_unknown: boolean;
         };
         /** HistoryStatus */
         HistoryStatus: {
@@ -15493,6 +16015,41 @@ export interface components {
             vocabulary: string;
             features: components["schemas"]["Features"];
         };
+        /** MechanicChoice */
+        MechanicChoice: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * Can Require
+             * @default false
+             */
+            can_require: boolean;
+        };
+        /** Mechanics */
+        Mechanics: {
+            /**
+             * States
+             * @description Per monster class
+             */
+            states?: {
+                [key: string]: "allowed" | "required" | "forbidden";
+            };
+            /**
+             * Extra Deck
+             * @default auto
+             * @enum {string}
+             */
+            extra_deck: "auto" | "none" | "max";
+            /**
+             * Extra Max
+             * @default 15
+             */
+            extra_max: number;
+            /** Focus */
+            focus?: string[];
+        };
         /** MemoryModeUpdate */
         MemoryModeUpdate: {
             /**
@@ -15682,17 +16239,6 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** MissingCard */
-        MissingCard: {
-            /** Card Id */
-            card_id: number;
-            /** Name */
-            name: string | null;
-            /** Quantity */
-            quantity: number;
-            /** @description For one copy; null: unknown */
-            price: components["schemas"]["CardPrice"] | null;
-        };
         /**
          * Moments
          * @description What a document, an agent or a person says about the way of an order.
@@ -15853,6 +16399,74 @@ export interface components {
             name: string | null;
             /** Copies */
             copies: number;
+        };
+        /** Narrative */
+        Narrative: {
+            /**
+             * Core
+             * @default []
+             */
+            core: number[];
+            /**
+             * Starters
+             * @default []
+             */
+            starters: number[];
+            /**
+             * Extenders
+             * @default []
+             */
+            extenders: number[];
+            /**
+             * Search Targets
+             * @default []
+             */
+            search_targets: number[];
+            /**
+             * Bosses
+             * @default []
+             */
+            bosses: number[];
+            /**
+             * Defensive
+             * @default []
+             */
+            defensive: number[];
+            /**
+             * Removal
+             * @default []
+             */
+            removal: number[];
+            /**
+             * Flexible
+             * @default []
+             */
+            flexible: number[];
+            /**
+             * Situational
+             * @default []
+             */
+            situational: number[];
+            /**
+             * Combos
+             * @default []
+             */
+            combos: components["schemas"]["Combo"][];
+            /**
+             * Summoning Routes
+             * @default []
+             */
+            summoning_routes: components["schemas"]["SummoningRoute"][];
+            /**
+             * Resource Loops
+             * @default []
+             */
+            resource_loops: number[][];
+            /**
+             * Restrictions
+             * @description Warnings about restrictions, as on the cards
+             */
+            restrictions?: components["schemas"]["AdvisorWarning"][];
         };
         /** NeutralPicture */
         NeutralPicture: {
@@ -17119,6 +17733,36 @@ export interface components {
              */
             picture: string | null;
         };
+        /** OwnershipCheck */
+        OwnershipCheck: {
+            /**
+             * Collection Revision
+             * @default 0
+             */
+            collection_revision: number;
+            /**
+             * Fully Owned
+             * @default false
+             */
+            fully_owned: boolean;
+            /**
+             * Short
+             * @description Card id -> copies missing now
+             */
+            short?: {
+                [key: string]: number;
+            };
+            /**
+             * Ineligible
+             * @description Cards outside the historical card pool now
+             */
+            ineligible?: number[];
+            /**
+             * Checked
+             * @default
+             */
+            checked: string;
+        };
         /** OwnershipLineModel */
         OwnershipLineModel: {
             /** Card Id */
@@ -17336,6 +17980,99 @@ export interface components {
             slot?: number | null;
             /** Player */
             player?: ("p1" | "p2") | null;
+        };
+        /** Pool */
+        Pool: {
+            /**
+             * Cards
+             * @default 0
+             */
+            cards: number;
+            /**
+             * Eligible Cards
+             * @default 0
+             */
+            eligible_cards: number;
+            /**
+             * Reduced By
+             * @default 0
+             */
+            reduced_by: number;
+            /**
+             * Copies
+             * @default 0
+             */
+            copies: number;
+            /**
+             * Main Copies
+             * @default 0
+             */
+            main_copies: number;
+            /**
+             * Extra Cards
+             * @default 0
+             */
+            extra_cards: number;
+            /**
+             * Excluded By Mechanics
+             * @default 0
+             */
+            excluded_by_mechanics: number;
+            /**
+             * Excluded Other
+             * @default {}
+             */
+            excluded_other: {
+                [key: string]: number;
+            };
+        };
+        /** PoolAnalysis */
+        PoolAnalysis: {
+            /**
+             * @default {
+             *       "cards": 0,
+             *       "eligible_cards": 0,
+             *       "reduced_by": 0,
+             *       "copies": 0,
+             *       "main_copies": 0,
+             *       "extra_cards": 0,
+             *       "excluded_by_mechanics": 0,
+             *       "excluded_other": {}
+             *     }
+             */
+            pool: components["schemas"]["Pool"];
+            /**
+             * Strategies
+             * @default []
+             */
+            strategies: components["schemas"]["StrategyFound"][];
+            /**
+             * Requirements
+             * @default {}
+             */
+            requirements: {
+                [key: string]: components["schemas"]["Requirement"];
+            };
+            /**
+             * Rule Errors
+             * @default []
+             */
+            rule_errors: string[];
+            /**
+             * Enough For Deck
+             * @default true
+             */
+            enough_for_deck: boolean;
+            /**
+             * Feasible
+             * @default 0
+             */
+            feasible: number;
+            /**
+             * Ms
+             * @default 0
+             */
+            ms: number;
         };
         /** PossibleDeletion */
         PossibleDeletion: {
@@ -18246,6 +18983,187 @@ export interface components {
              */
             undo_id: string | null;
         };
+        /** Profile */
+        Profile: {
+            /**
+             * Archetypes
+             * @default []
+             */
+            archetypes: components["schemas"]["ProfileArchetype"][];
+            /**
+             * Strategies
+             * @default []
+             */
+            strategies: components["schemas"]["Strategy"][];
+            /**
+             * Unknown Cards
+             * @default []
+             */
+            unknown_cards: number[];
+            /**
+             * Seeded
+             * @default false
+             */
+            seeded: boolean;
+            /**
+             * Main Total
+             * @default 0
+             */
+            main_total: number;
+            /**
+             * Extra Total
+             * @default 0
+             */
+            extra_total: number;
+            /**
+             * Roles
+             * @default {}
+             */
+            roles: {
+                [key: string]: number;
+            };
+        };
+        /** ProfileArchetype */
+        ProfileArchetype: {
+            /** Name */
+            name: string;
+            /** Share */
+            share: number;
+            /** Cards */
+            cards: number;
+            /**
+             * Main
+             * @default false
+             */
+            main: boolean;
+        };
+        /** Proposal */
+        Proposal: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Strategy
+             * @default
+             */
+            strategy: string;
+            /**
+             * Strategy Key
+             * @default
+             */
+            strategy_key: string;
+            /**
+             * Strategy Kind
+             * @default
+             */
+            strategy_kind: string;
+            /** Primary Archetype */
+            primary_archetype?: string | null;
+            /**
+             * Secondary
+             * @default []
+             */
+            secondary: string[];
+            /**
+             * Goal
+             * @default
+             */
+            goal: string;
+            /**
+             * Goal Key
+             * @default
+             */
+            goal_key: string;
+            /** Main */
+            main: number[];
+            /**
+             * Extra
+             * @default []
+             */
+            extra: number[];
+            /**
+             * Side
+             * @default []
+             */
+            side: number[];
+            /**
+             * Sizes
+             * @default {}
+             */
+            sizes: {
+                [key: string]: number;
+            };
+            /**
+             * Mechanics
+             * @default []
+             */
+            mechanics: string[];
+            quality: components["schemas"]["Quality"];
+            /**
+             * @default {
+             *       "cards": []
+             *     }
+             */
+            explanation: components["schemas"]["Explanation"];
+            /**
+             * Strengths
+             * @default []
+             */
+            strengths: string[];
+            /**
+             * Weaknesses
+             * @default []
+             */
+            weaknesses: string[];
+            /**
+             * Composition
+             * @default {}
+             */
+            composition: {
+                [key: string]: number;
+            };
+            /**
+             * Card Relevance
+             * @default {}
+             */
+            card_relevance: {
+                [key: string]: string;
+            };
+            /**
+             * Engine Graph
+             * @default {}
+             */
+            engine_graph: {
+                [key: string]: number;
+            };
+            /**
+             * Static Routes
+             * @default []
+             */
+            static_routes: components["schemas"]["StaticRoute"][];
+            /**
+             * Incomplete
+             * @default []
+             */
+            incomplete: string[];
+            /**
+             * Unmet Requirements
+             * @default []
+             */
+            unmet_requirements: string[];
+            /**
+             * Missing
+             * @default []
+             */
+            missing: components["schemas"]["src__api__models_generator__MissingCard"][];
+            /**
+             * Score
+             * @default 0
+             */
+            score: number;
+            validation?: components["schemas"]["Validation"] | null;
+        };
         /** ProposalApplyRequest */
         ProposalApplyRequest: {
             /**
@@ -18499,6 +19417,70 @@ export interface components {
         PutBackInput: {
             /** Packs */
             packs: number;
+        };
+        /** Quality */
+        Quality: {
+            /**
+             * Quality
+             * @default 0
+             */
+            quality: number;
+            /**
+             * Synergy
+             * @default 0
+             */
+            synergy: number;
+            /**
+             * Consistency
+             * @default 0
+             */
+            consistency: number;
+            /**
+             * Cohesion
+             * @default 0
+             */
+            cohesion: number;
+            /**
+             * Dead Cards
+             * @default 0
+             */
+            dead_cards: number;
+            /**
+             * Conflicts
+             * @default 0
+             */
+            conflicts: number;
+            /**
+             * Interaction Density
+             * @default 0
+             */
+            interaction_density: number;
+            /**
+             * Resource Cards
+             * @default 0
+             */
+            resource_cards: number;
+            /**
+             * Roles
+             * @default {}
+             */
+            roles: {
+                [key: string]: number;
+            };
+            /**
+             * Probabilities
+             * @description Percent, for the role classification
+             */
+            probabilities?: {
+                [key: string]: number;
+            };
+            /**
+             * Objective
+             * @default {}
+             */
+            objective: {
+                [key: string]: number;
+            };
         };
         /** QuestionChoice */
         QuestionChoice: {
@@ -18895,13 +19877,8 @@ export interface components {
                 [key: string]: number;
             };
             cost?: components["schemas"]["AdvisorCost"] | null;
-            /**
-             * Profile
-             * @description Archetypes and strategies the deck shows
-             */
-            profile?: {
-                [key: string]: unknown;
-            };
+            /** @description Archetypes and strategies the deck shows */
+            profile?: components["schemas"]["Profile"];
             /** Weights */
             weights?: {
                 [key: string]: number;
@@ -19402,6 +20379,45 @@ export interface components {
              */
             kept: components["schemas"]["RepairKept"][];
         };
+        /** Report */
+        Report: {
+            /**
+             * History
+             * @default
+             */
+            history: string;
+            /**
+             * History Errors
+             * @default []
+             */
+            history_errors: string[];
+            /**
+             * Collection Revision
+             * @default 0
+             */
+            collection_revision: number;
+            /**
+             * Eligibility
+             * @default
+             */
+            eligibility: string;
+            /** Eligible Cards */
+            eligible_cards?: number | null;
+            /** Inferred Dates */
+            inferred_dates?: number | null;
+            /**
+             * Owned Cards
+             * @default 0
+             */
+            owned_cards: number;
+            /**
+             * Owned Copies
+             * @default 0
+             */
+            owned_copies: number;
+            /** Reserved Copies */
+            reserved_copies?: number | null;
+        };
         /** ReportPrinting */
         ReportPrinting: {
             /** Set Code */
@@ -19414,6 +20430,23 @@ export interface components {
             set_date?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        /** Requirement */
+        Requirement: {
+            /** Ok */
+            ok: boolean;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Cards
+             * @default 0
+             */
+            cards: number;
+            /** Tuners */
+            tuners?: number | null;
         };
         /** ResolveRequest */
         ResolveRequest: {
@@ -22897,6 +23930,18 @@ export interface components {
             /** Recorded At */
             recorded_at?: string | null;
         };
+        /** StaticRoute */
+        StaticRoute: {
+            /** Cards */
+            cards: number[];
+            /** Text */
+            text: string;
+            /**
+             * Verified
+             * @default false
+             */
+            verified: boolean;
+        };
         /** StockChange */
         StockChange: {
             /** Operation Id */
@@ -23138,6 +24183,74 @@ export interface components {
              */
             points: components["schemas"]["src__api__models_prices__PricePoint"][];
         };
+        /** Strategy */
+        Strategy: {
+            /** Name */
+            name: string;
+            /**
+             * Cards
+             * @default []
+             */
+            cards: number[];
+            /**
+             * Strength
+             * @default 0
+             */
+            strength: number;
+            /**
+             * Basis
+             * @default
+             */
+            basis: string;
+        };
+        /** StrategyFound */
+        StrategyFound: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Score
+             * @default 0
+             */
+            score: number;
+            /**
+             * Buildable
+             * @default false
+             */
+            buildable: boolean;
+            /**
+             * Archetypes
+             * @default []
+             */
+            archetypes: string[];
+            /** Mechanic */
+            mechanic?: string | null;
+            /**
+             * Core
+             * @default []
+             */
+            core: number[];
+            /**
+             * Missing
+             * @default []
+             */
+            missing: number[];
+            /**
+             * Reasons
+             * @default []
+             */
+            reasons: string[];
+            /**
+             * Metrics
+             * @default {}
+             */
+            metrics: {
+                [key: string]: number;
+            };
+        };
         /** SuggestInput */
         SuggestInput: {
             /** Cards */
@@ -23217,6 +24330,16 @@ export interface components {
             closed_products: components["schemas"]["ClosedProductOut"][];
             /** Same In Pack */
             same_in_pack: string | null;
+        };
+        /** SummoningRoute */
+        SummoningRoute: {
+            /** Card Id */
+            card_id: number;
+            /**
+             * Materials
+             * @default []
+             */
+            materials: number[];
         };
         /** Swap */
         Swap: {
@@ -23939,6 +25062,97 @@ export interface components {
              */
             apply_id?: string | null;
         };
+        /** UpgradeAsk */
+        UpgradeAsk: {
+            /**
+             * Collections
+             * @description Collection files; empty: all
+             */
+            collections?: string[] | null;
+            /** Ownership */
+            ownership?: ("owned" | "owned_suggest" | "any") | null;
+            /**
+             * Budget
+             * @description For unowned copies, in euro
+             */
+            budget?: number | null;
+            /**
+             * Banlist
+             * @description A ban list, or a family such as `TCG`; empty: none
+             */
+            banlist?: string | null;
+            /** @description A historical card pool (docs/DeckGenerator.md) */
+            history?: components["schemas"]["HistoryPool"] | null;
+            mechanics?: components["schemas"]["Mechanics"] | null;
+            /** Main Size */
+            main_size?: number | null;
+            /** Auto Size */
+            auto_size?: boolean | null;
+            /** Side Size */
+            side_size?: number | null;
+            /** Goal */
+            goal?: string | null;
+            /** Archetype */
+            archetype?: string | null;
+            /** Mechanic */
+            mechanic?: string | null;
+            /** Count */
+            count?: number | null;
+            /** Diversity */
+            diversity?: ("quality" | "balanced" | "max" | "variants") | null;
+            /** Effort */
+            effort?: ("fast" | "balanced" | "advanced" | "expert") | null;
+            /** Time Budget */
+            time_budget?: number | null;
+            /**
+             * Simultaneous
+             * @description Every proposal at the same time from the same copies
+             */
+            simultaneous?: boolean | null;
+            /**
+             * Reserve Decks
+             * @description Deck files whose cards are kept back
+             */
+            reserve_decks?: string[] | null;
+            /** Engine Validation */
+            engine_validation?: boolean | null;
+            /** Seed */
+            seed?: number | null;
+            /**
+             * Avoid
+             * @description Cards a different proposal should not be built around
+             */
+            avoid?: number[] | null;
+            deck: components["schemas"]["GeneratorDeck"];
+            /**
+             * Deck Id
+             * @default deck
+             */
+            deck_id: string;
+        };
+        /** UpgradeLine */
+        UpgradeLine: {
+            /** Card Id */
+            card_id: number;
+            /** Copies */
+            copies: number;
+            /**
+             * Buy
+             * @default 0
+             */
+            buy: number;
+            /** Price */
+            price?: number | null;
+        };
+        /** Usage */
+        Usage: {
+            /** Card Id */
+            card_id: number;
+            /** Owned */
+            owned: number;
+            /** Used */
+            used: number;
+        };
         /** UseOut */
         UseOut: {
             /** Id */
@@ -23956,6 +25170,16 @@ export interface components {
             copies: number;
             /** Reason */
             reason: string | null;
+        };
+        /** Validation */
+        Validation: {
+            /** Ok */
+            ok: boolean;
+            /**
+             * Problems
+             * @default []
+             */
+            problems: string[];
         };
         /**
          * ValidationIssue
@@ -24223,6 +25447,26 @@ export interface components {
             folder: string;
             /** Filename */
             filename: string;
+        };
+        /** MissingCard */
+        src__api__models_decks__MissingCard: {
+            /** Card Id */
+            card_id: number;
+            /** Name */
+            name: string | null;
+            /** Quantity */
+            quantity: number;
+            /** @description For one copy; null: unknown */
+            price: components["schemas"]["CardPrice"] | null;
+        };
+        /** MissingCard */
+        src__api__models_generator__MissingCard: {
+            /** Card Id */
+            card_id: number;
+            /** Missing */
+            missing: number;
+            /** Price */
+            price?: number | null;
         };
         /** RestoreRequest */
         src__api__models_merge__RestoreRequest: {
@@ -30228,6 +31472,248 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeckFolderChanged"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    generator_choices_api_v1_generator_choices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneratorChoices"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_generation_api_v1_generator_jobs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeneratorAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneratorJob"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_upgrade_api_v1_generator_upgrades_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpgradeAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneratorJob"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    generation_api_v1_generator_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneratorJob"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    stop_generation_api_v1_generator_jobs__job_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    check_ownership_api_v1_generator_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnershipCheck"];
                 };
             };
             /** @description The request was refused */
