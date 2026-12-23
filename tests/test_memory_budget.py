@@ -78,3 +78,28 @@ def test_release_and_allocator_do_not_fail():
     mb.release()
     assert isinstance(mb.configure_allocator(), bool)
     assert mb.rss_mb() > 0 and set(mb.summary()) >= {"mode", "low_memory", "memory_limit_mb", "cpus", "heavy_limit"}
+
+
+def test_expensive_work_waits_while_memory_is_short(monkeypatch):
+    files = {"/sys/fs/cgroup/memory.pressure": "some avg10=42.00 avg60=3.00 avg300=1.00 total=1\nfull avg10=0 avg60=0 avg300=0 total=0"}
+    monkeypatch.setattr(mb, "_read", lambda path: files.get(path, ""))
+    assert mb.under_pressure() is True
+    files["/sys/fs/cgroup/memory.pressure"] = "some avg10=0.50 avg60=0 avg300=0 total=1"
+    assert mb.under_pressure() is False
+    files.clear()
+    assert mb.under_pressure() is False  # no pressure information (cgroup v1, other systems): never waits
+
+    states = iter([True, True, False])
+    monkeypatch.setattr(mb, "under_pressure", lambda: next(states, False))
+    monkeypatch.setattr(mb, "low_memory", lambda: True)
+    slept, told = [], []
+
+    async def fast_sleep(seconds):
+        slept.append(seconds)
+
+    async def go():
+        monkeypatch.setattr(mb.asyncio, "sleep", fast_sleep)
+        async with mb.heavy("values", on_wait=told.append):
+            return "ran"
+
+    assert asyncio.run(go()) == "ran" and slept == [5.0, 5.0] and told == ["free memory", "free memory"]

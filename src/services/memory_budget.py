@@ -157,6 +157,12 @@ async def heavy(what: str, on_wait: Optional[Callable[[str], None]] = None) -> A
             on_wait(", ".join(running().values()) or "another job")
         await asyncio.sleep(1.0)
         token = _acquire(what, wait=False)
+    if low_memory():  # the system is short of memory right now: wait a little, it may pass
+        until = time.monotonic() + PRESSURE_WAIT
+        while under_pressure() and time.monotonic() < until:
+            if on_wait is not None:
+                on_wait("free memory")
+            await asyncio.sleep(5.0)
     mark = _holding.set(True)
     started, before = time.monotonic(), rss_mb()
     try:
@@ -166,6 +172,24 @@ async def heavy(what: str, on_wait: Optional[Callable[[str], None]] = None) -> A
         _release_slot(token)
         await asyncio.get_running_loop().run_in_executor(None, release)
         logger.info("Heavy work %s: %.1f s, server %d → %d MB", what, time.monotonic() - started, before, rss_mb())
+
+
+# ---------------------------------------------------------------- pressure
+
+PRESSURE_WAIT = 120.0  # seconds expensive work waits at most for memory pressure to pass
+PRESSURE_LIMIT = 10.0  # percent of the last 10 s in which some work waited for memory
+
+
+def under_pressure() -> bool:
+    """Whether work in this container waited for memory recently (Linux pressure stall information of the cgroup)."""
+    for line in _read("/sys/fs/cgroup/memory.pressure").splitlines():
+        if line.startswith("some "):
+            fields = dict(part.split("=", 1) for part in line.split()[1:] if "=" in part)
+            try:
+                return float(fields.get("avg10", 0)) >= PRESSURE_LIMIT
+            except ValueError:
+                return False
+    return False
 
 
 # ---------------------------------------------------------------- process memory
