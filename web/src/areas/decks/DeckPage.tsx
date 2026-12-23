@@ -37,6 +37,7 @@ import { DeckBoard, type Moving, readStack, SECTION_NAMES, type View, VIEWS } fr
 import { DetailsDialog, ExportDialog, MoveDecksDialog, RenameDeckDialog } from "./DeckDialogs";
 import { allTags } from "./deckList";
 import { Kinds } from "./DeckRow";
+import { AdvisorTab } from "./AdvisorTab";
 import { PullListTab, StatsTab, TestHandTab } from "./DeckTabs";
 import { BanListDialog, CountDialog, SaveListDialog } from "./DeckTools";
 import { missingCost, problemText, verdict, worth } from "./rules";
@@ -88,7 +89,7 @@ const watchWide = (listener: () => void) => {
 
 const copiesIn = (cards: readonly number[], passcode: number) => cards.filter((other) => other === passcode).length;
 
-const TABS = ["deck", "hand", "pull", "stats", "suggestions"] as const;
+const TABS = ["deck", "hand", "pull", "stats", "advisor", "suggestions"] as const;
 type Open = "adding" | "rename" | "move" | "details" | "export" | "list" | "save-list" | "count";
 
 function Editor({ place, deck, library }: { place: Place; deck: Deck; library: Library }) {
@@ -317,6 +318,7 @@ function Editor({ place, deck, library }: { place: Place; deck: Deck; library: L
                 { value: "hand", label: "Test hand", content: <CardHint {...hinting}><TestHandTab main={cards.main} hand={hand?.main === cards.main ? hand.hand : undefined} onHand={(next) => setHand({ main: cards.main, hand: next })} look={look} summary={summary} /></CardHint> },
                 { value: "pull", label: "Pull list", content: <PullListTab deck={place} collection={from.collection === ALL_COLLECTIONS ? undefined : from.collection} saving={!settled} /> },
                 { value: "stats", label: "Stats", content: <StatsTab summary={summary} /> },
+                { value: "advisor", label: "Advisor", content: <AdvisorTab cards={cards} place={place} from={from} banlist={wanted || undefined} locked={locked} onAdd={(passcode, section) => addCard(passcode, section)} /> },
                 {
                   value: "suggestions", label: about?.open_suggestions ? `Suggestions ${about.open_suggestions}` : "Suggestions",
                   content: <SuggestionsTab place={place} revision={deck.revision} settled={settled} owned={collection ? ownedIn(library, storage) : undefined} session={session} />,

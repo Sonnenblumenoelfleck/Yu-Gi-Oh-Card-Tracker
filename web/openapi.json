@@ -113,6 +113,435 @@
         }
       }
     },
+    "/api/v1/advisor/status": {
+      "get": {
+        "tags": [
+          "advisor"
+        ],
+        "summary": "Advisor Status",
+        "description": "Whether the card relationship index is there, being built or out of date.",
+        "operationId": "advisor_status_api_v1_advisor_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvisorStatus"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/advisor/choices": {
+      "get": {
+        "tags": [
+          "advisor"
+        ],
+        "summary": "Advisor Choices",
+        "description": "Modes, criteria, categories and ownership filters, with the owner's defaults.",
+        "operationId": "advisor_choices_api_v1_advisor_choices_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvisorChoices"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/advisor/index": {
+      "post": {
+        "tags": [
+          "advisor"
+        ],
+        "summary": "Rebuild Index",
+        "description": "Build the card relationship index anew, in the background (several minutes); the status says when it is done.",
+        "operationId": "rebuild_index_api_v1_advisor_index_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvisorStatus"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/advisor/recommend": {
+      "post": {
+        "tags": [
+          "advisor"
+        ],
+        "summary": "Recommend",
+        "description": "Cards that fit the deck, best first, each with the reasons, warnings, owned copies and price.",
+        "operationId": "recommend_api_v1_advisor_recommend_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdvisorAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recommendations"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/advisor/analysis": {
+      "post": {
+        "tags": [
+          "advisor"
+        ],
+        "summary": "Analysis",
+        "description": "The deck as a whole: sizes, roles, opening hand probabilities, problems and possible swaps.",
+        "operationId": "analysis_api_v1_advisor_analysis_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdvisorAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Analysis"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/advisor/compare": {
+      "post": {
+        "tags": [
+          "advisor"
+        ],
+        "summary": "Compare",
+        "description": "The deck before and after a change, measured the same way. Nothing is changed.",
+        "operationId": "compare_api_v1_advisor_compare_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdvisorCompareAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/advisor/set-aside": {
+      "get": {
+        "tags": [
+          "advisor"
+        ],
+        "summary": "Set Aside",
+        "description": "Cards the owner does not want suggested for this deck.",
+        "operationId": "set_aside_api_v1_advisor_set_aside_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "deck",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300,
+              "description": "`group/name`",
+              "title": "Deck"
+            },
+            "description": "`group/name`"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetAside"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "advisor"
+        ],
+        "summary": "Change Set Aside",
+        "description": "Replace the cards set aside for this deck; an empty list takes them all back.",
+        "operationId": "change_set_aside_api_v1_advisor_set_aside_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAsideChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetAside"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/app/manifest": {
       "get": {
         "tags": [
@@ -31919,6 +32348,794 @@
         ],
         "title": "AdjustLp"
       },
+      "AdvisorAsk": {
+        "properties": {
+          "main": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Main"
+          },
+          "extra": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Extra"
+          },
+          "side": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Side"
+          },
+          "deck": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Deck",
+            "description": "`group/name` of a saved deck: its cards set aside count; empty: none",
+            "default": ""
+          },
+          "collection": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection",
+            "description": "Collection file to count owned copies in; `*`: all; null: not counted"
+          },
+          "storage": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storage"
+          },
+          "banlist": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Banlist",
+            "description": "A ban list, or a family such as `TCG`; empty or null: none"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "weights": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weights",
+            "description": "Multipliers 0 to 2 per criterion"
+          },
+          "ownership": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "owned",
+                  "not_owned",
+                  "sufficient"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ownership"
+          },
+          "max_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Price"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
+          "include_unknown_price": {
+            "type": "boolean",
+            "title": "Include Unknown Price",
+            "default": false
+          },
+          "prefer_owned": {
+            "type": "boolean",
+            "title": "Prefer Owned",
+            "default": false
+          },
+          "prefer_cheap": {
+            "type": "boolean",
+            "title": "Prefer Cheap",
+            "default": false
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Category",
+            "default": ""
+          },
+          "placement": {
+            "type": "string",
+            "enum": [
+              "all",
+              "main",
+              "extra",
+              "side"
+            ],
+            "title": "Placement",
+            "default": "all"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 200.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "seed_archetype": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed Archetype"
+          },
+          "history": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History",
+            "description": "A historical card pool (docs/DeckGenerator.md); null: the one in the settings"
+          },
+          "dismissed": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Dismissed",
+            "description": "Set aside for this question only"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AdvisorAsk",
+        "description": "The cards of a deck (need not be saved) and the advisor's choices. Unset choices: the owner's defaults."
+      },
+      "AdvisorCard": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "default": ""
+          },
+          "image_id": {
+            "type": "integer",
+            "title": "Image Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "image_id"
+        ],
+        "title": "AdvisorCard",
+        "description": "A card that an answer names."
+      },
+      "AdvisorChoices": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "modes": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array",
+            "title": "Modes"
+          },
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array",
+            "title": "Criteria"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
+          "ownership": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array",
+            "title": "Ownership"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/AdvisorDefaults"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "modes",
+          "criteria",
+          "categories",
+          "ownership",
+          "defaults"
+        ],
+        "title": "AdvisorChoices"
+      },
+      "AdvisorCompareAsk": {
+        "properties": {
+          "main": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Main"
+          },
+          "extra": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Extra"
+          },
+          "side": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Side"
+          },
+          "deck": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Deck",
+            "description": "`group/name` of a saved deck: its cards set aside count; empty: none",
+            "default": ""
+          },
+          "collection": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection",
+            "description": "Collection file to count owned copies in; `*`: all; null: not counted"
+          },
+          "storage": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storage"
+          },
+          "banlist": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Banlist",
+            "description": "A ban list, or a family such as `TCG`; empty or null: none"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "weights": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weights",
+            "description": "Multipliers 0 to 2 per criterion"
+          },
+          "ownership": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "owned",
+                  "not_owned",
+                  "sufficient"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ownership"
+          },
+          "max_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Price"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
+          "include_unknown_price": {
+            "type": "boolean",
+            "title": "Include Unknown Price",
+            "default": false
+          },
+          "prefer_owned": {
+            "type": "boolean",
+            "title": "Prefer Owned",
+            "default": false
+          },
+          "prefer_cheap": {
+            "type": "boolean",
+            "title": "Prefer Cheap",
+            "default": false
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Category",
+            "default": ""
+          },
+          "placement": {
+            "type": "string",
+            "enum": [
+              "all",
+              "main",
+              "extra",
+              "side"
+            ],
+            "title": "Placement",
+            "default": "all"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 200.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "seed_archetype": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed Archetype"
+          },
+          "history": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History",
+            "description": "A historical card pool (docs/DeckGenerator.md); null: the one in the settings"
+          },
+          "dismissed": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Dismissed",
+            "description": "Set aside for this question only"
+          },
+          "after": {
+            "additionalProperties": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "propertyNames": {
+              "enum": [
+                "main",
+                "extra",
+                "side"
+              ]
+            },
+            "type": "object",
+            "title": "After",
+            "description": "The deck after the change; zones not given stay"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "after"
+        ],
+        "title": "AdvisorCompareAsk"
+      },
+      "AdvisorContext": {
+        "properties": {
+          "history": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History",
+            "description": "The historical card pool in words; null: all cards"
+          },
+          "history_errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "History Errors",
+            "default": []
+          },
+          "owned_known": {
+            "type": "boolean",
+            "title": "Owned Known"
+          },
+          "excluded": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Excluded",
+            "default": []
+          },
+          "genesys": {
+            "type": "boolean",
+            "title": "Genesys",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "owned_known"
+        ],
+        "title": "AdvisorContext"
+      },
+      "AdvisorCost": {
+        "properties": {
+          "known_total": {
+            "type": "number",
+            "title": "Known Total"
+          },
+          "known_cards": {
+            "type": "integer",
+            "title": "Known Cards"
+          },
+          "unknown_cards": {
+            "type": "integer",
+            "title": "Unknown Cards"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "known_total",
+          "known_cards",
+          "unknown_cards",
+          "note"
+        ],
+        "title": "AdvisorCost"
+      },
+      "AdvisorDefaults": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "weights": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Weights"
+          },
+          "ownership": {
+            "type": "string",
+            "title": "Ownership"
+          },
+          "max_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Price"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "history": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "weights",
+          "ownership",
+          "limit"
+        ],
+        "title": "AdvisorDefaults"
+      },
+      "AdvisorStatus": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "present": {
+            "type": "boolean",
+            "title": "Present",
+            "description": "Whether the card relationship index is there"
+          },
+          "building": {
+            "type": "boolean",
+            "title": "Building"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale"
+          },
+          "cards": {
+            "type": "integer",
+            "title": "Cards"
+          },
+          "last_build": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Last Build",
+            "default": {}
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "description": "Collections revision the owned copies follow"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "present",
+          "building",
+          "stale",
+          "cards",
+          "revision"
+        ],
+        "title": "AdvisorStatus"
+      },
+      "AdvisorWarning": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "severity": {
+            "type": "number",
+            "title": "Severity"
+          },
+          "text": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/CardRef"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Text"
+          },
+          "deck_cards": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Deck Cards",
+            "default": []
+          },
+          "temporal": {
+            "type": "string",
+            "title": "Temporal",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "severity",
+          "text"
+        ],
+        "title": "AdvisorWarning"
+      },
       "AmountInput": {
         "properties": {
           "kind": {
@@ -32013,6 +33230,173 @@
         ],
         "title": "AmountOut",
         "description": "A tip, a refund or another amount of the whole order that the document does not name."
+      },
+      "Analysis": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "sizes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Sizes",
+            "default": {}
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/AnalysisNote"
+            },
+            "type": "array",
+            "title": "Notes",
+            "default": []
+          },
+          "distribution": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Distribution",
+            "default": {}
+          },
+          "archetypes": {
+            "items": {
+              "$ref": "#/components/schemas/Archetype"
+            },
+            "type": "array",
+            "title": "Archetypes",
+            "default": []
+          },
+          "roles": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Role"
+            },
+            "type": "object",
+            "title": "Roles",
+            "default": {}
+          },
+          "probabilities": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Probabilities",
+            "description": "Exact probabilities in percent for the heuristic role classification (starter_5, two_starters_5, \u2026)"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "type": "array",
+            "title": "Problems",
+            "default": []
+          },
+          "strategies": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategies"
+          },
+          "contributions": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Contributions",
+            "description": "Card id -> share of the deck's synergy"
+          },
+          "swaps": {
+            "items": {
+              "$ref": "#/components/schemas/Swap"
+            },
+            "type": "array",
+            "title": "Swaps",
+            "default": []
+          },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdvisorContext"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cards": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AdvisorCard"
+            },
+            "type": "object",
+            "title": "Cards",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "title": "Analysis"
+      },
+      "AnalysisNote": {
+        "properties": {
+          "level": {
+            "type": "string",
+            "title": "Level"
+          },
+          "text": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/CardRef"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "text"
+        ],
+        "title": "AnalysisNote"
       },
       "Announced": {
         "properties": {
@@ -33085,6 +34469,29 @@
           "collection"
         ],
         "title": "ApplyTo"
+      },
+      "Archetype": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "share": {
+            "type": "number",
+            "title": "Share"
+          },
+          "cards": {
+            "type": "integer",
+            "title": "Cards"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "share",
+          "cards"
+        ],
+        "title": "Archetype"
       },
       "ArrivedInput": {
         "properties": {
@@ -36774,6 +38181,19 @@
         ],
         "title": "CardPurchases"
       },
+      "CardRef": {
+        "properties": {
+          "card": {
+            "type": "integer",
+            "title": "Card"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card"
+        ],
+        "title": "CardRef"
+      },
       "CardScan": {
         "properties": {
           "scan_id": {
@@ -39278,6 +40698,24 @@
         ],
         "title": "CheckedBackup"
       },
+      "Choice": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "Choice"
+      },
       "ClosedPacks": {
         "properties": {
           "kept": {
@@ -40652,6 +42090,38 @@
           "type"
         ],
         "title": "CompactStorage"
+      },
+      "Comparison": {
+        "properties": {
+          "before": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Before"
+          },
+          "after": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "After"
+          },
+          "cards": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AdvisorCard"
+            },
+            "type": "object",
+            "title": "Cards",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "required": [
+          "before",
+          "after"
+        ],
+        "title": "Comparison"
       },
       "ConfirmedArtwork": {
         "properties": {
@@ -47207,6 +48677,57 @@
         "type": "object",
         "title": "EventsHidden",
         "description": "Events that ``view=cards`` left out of this page."
+      },
+      "Evidence": {
+        "properties": {
+          "criterion": {
+            "type": "string",
+            "title": "Criterion"
+          },
+          "strength": {
+            "type": "number",
+            "title": "Strength"
+          },
+          "confidence": {
+            "type": "string",
+            "title": "Confidence"
+          },
+          "text": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/CardRef"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Text"
+          },
+          "deck_cards": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Deck Cards",
+            "default": []
+          },
+          "direction": {
+            "type": "string",
+            "title": "Direction",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "criterion",
+          "strength",
+          "confidence",
+          "text"
+        ],
+        "title": "Evidence"
       },
       "ExactPrinting": {
         "properties": {
@@ -60309,6 +61830,45 @@
         ],
         "title": "PrintingPrices"
       },
+      "Problem": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "card": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card"
+          },
+          "text": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/CardRef"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "Problem"
+      },
       "ProductChange": {
         "properties": {
           "operation_id": {
@@ -62377,6 +63937,228 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ReceiveInput"
+      },
+      "Recommendation": {
+        "properties": {
+          "card_id": {
+            "type": "integer",
+            "title": "Card Id"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score",
+            "description": "0 to 100"
+          },
+          "criteria": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Criteria"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "type": "array",
+            "title": "Evidence"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/AdvisorWarning"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "placement": {
+            "type": "string",
+            "title": "Placement"
+          },
+          "quality": {
+            "type": "string",
+            "title": "Quality"
+          },
+          "in_deck": {
+            "type": "integer",
+            "title": "In Deck"
+          },
+          "max_copies": {
+            "type": "integer",
+            "title": "Max Copies"
+          },
+          "suggested_copies": {
+            "type": "integer",
+            "title": "Suggested Copies"
+          },
+          "banlist": {
+            "type": "string",
+            "title": "Banlist",
+            "default": ""
+          },
+          "owned": {
+            "type": "integer",
+            "title": "Owned",
+            "default": 0
+          },
+          "buy": {
+            "type": "integer",
+            "title": "Buy",
+            "default": 0
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price",
+            "description": "Lowest value of the card's printings in euro; null: unknown"
+          },
+          "price_metric": {
+            "type": "string",
+            "title": "Price Metric",
+            "default": ""
+          },
+          "price_as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price As Of"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id",
+          "score",
+          "criteria",
+          "evidence",
+          "warnings",
+          "category",
+          "placement",
+          "quality",
+          "in_deck",
+          "max_copies",
+          "suggested_copies"
+        ],
+        "title": "Recommendation"
+      },
+      "Recommendations": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "recommendations": {
+            "items": {
+              "$ref": "#/components/schemas/Recommendation"
+            },
+            "type": "array",
+            "title": "Recommendations",
+            "default": []
+          },
+          "candidates": {
+            "type": "integer",
+            "title": "Candidates",
+            "default": 0
+          },
+          "scored": {
+            "type": "integer",
+            "title": "Scored",
+            "default": 0
+          },
+          "hidden": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Hidden",
+            "description": "Left out by each filter"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdvisorCost"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profile": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Profile",
+            "description": "Archetypes and strategies the deck shows"
+          },
+          "weights": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Weights"
+          },
+          "context": {
+            "$ref": "#/components/schemas/AdvisorContext"
+          },
+          "cards": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AdvisorCard"
+            },
+            "type": "object",
+            "title": "Cards",
+            "description": "Every card named, by id"
+          },
+          "elapsed_ms": {
+            "type": "number",
+            "title": "Elapsed Ms",
+            "default": 0
+          },
+          "cached": {
+            "type": "boolean",
+            "title": "Cached",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "context"
+        ],
+        "title": "Recommendations"
       },
       "RecordInput": {
         "properties": {
@@ -66249,6 +68031,32 @@
         ],
         "title": "ReviewSuggested",
         "description": "What to show first. null: nothing is known, so it has to be asked. What is still in `open` is only confirmed by an\nanswer that says it: a page shows it to be checked."
+      },
+      "Role": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "copies": {
+            "type": "integer",
+            "title": "Copies"
+          },
+          "cards": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Cards"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "copies",
+          "cards"
+        ],
+        "title": "Role"
       },
       "RowChange": {
         "properties": {
@@ -71580,6 +73388,52 @@
         ],
         "title": "SessionsEnded"
       },
+      "SetAside": {
+        "properties": {
+          "deck": {
+            "type": "string",
+            "title": "Deck"
+          },
+          "cards": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Cards"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deck",
+          "cards"
+        ],
+        "title": "SetAside"
+      },
+      "SetAsideChange": {
+        "properties": {
+          "deck": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Deck"
+          },
+          "cards": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Cards"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "deck",
+          "cards"
+        ],
+        "title": "SetAsideChange"
+      },
       "SetCorrected": {
         "properties": {
           "undo_id": {
@@ -74263,6 +76117,54 @@
           "same_in_pack"
         ],
         "title": "SuggestionOut"
+      },
+      "Swap": {
+        "properties": {
+          "remove": {
+            "type": "integer",
+            "title": "Remove"
+          },
+          "remove_score": {
+            "type": "number",
+            "title": "Remove Score"
+          },
+          "add": {
+            "type": "integer",
+            "title": "Add"
+          },
+          "add_score": {
+            "type": "number",
+            "title": "Add Score"
+          },
+          "copies": {
+            "type": "integer",
+            "title": "Copies"
+          },
+          "text": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/CardRef"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "remove",
+          "remove_score",
+          "add",
+          "add_score",
+          "copies",
+          "text"
+        ],
+        "title": "Swap"
       },
       "SyncEntry": {
         "properties": {

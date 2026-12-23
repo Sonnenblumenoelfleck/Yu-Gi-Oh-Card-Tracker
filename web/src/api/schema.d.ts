@@ -44,6 +44,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/advisor/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Advisor Status
+         * @description Whether the card relationship index is there, being built or out of date.
+         */
+        get: operations["advisor_status_api_v1_advisor_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/advisor/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Advisor Choices
+         * @description Modes, criteria, categories and ownership filters, with the owner's defaults.
+         */
+        get: operations["advisor_choices_api_v1_advisor_choices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/advisor/index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rebuild Index
+         * @description Build the card relationship index anew, in the background (several minutes); the status says when it is done.
+         */
+        post: operations["rebuild_index_api_v1_advisor_index_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/advisor/recommend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recommend
+         * @description Cards that fit the deck, best first, each with the reasons, warnings, owned copies and price.
+         */
+        post: operations["recommend_api_v1_advisor_recommend_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/advisor/analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Analysis
+         * @description The deck as a whole: sizes, roles, opening hand probabilities, problems and possible swaps.
+         */
+        post: operations["analysis_api_v1_advisor_analysis_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/advisor/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare
+         * @description The deck before and after a change, measured the same way. Nothing is changed.
+         */
+        post: operations["compare_api_v1_advisor_compare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/advisor/set-aside": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Set Aside
+         * @description Cards the owner does not want suggested for this deck.
+         */
+        get: operations["set_aside_api_v1_advisor_set_aside_get"];
+        /**
+         * Change Set Aside
+         * @description Replace the cards set aside for this deck; an empty list takes them all back.
+         */
+        put: operations["change_set_aside_api_v1_advisor_set_aside_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/app/manifest": {
         parameters: {
             query?: never;
@@ -6673,6 +6817,321 @@ export interface components {
              */
             amount: number;
         };
+        /**
+         * AdvisorAsk
+         * @description The cards of a deck (need not be saved) and the advisor's choices. Unset choices: the owner's defaults.
+         */
+        AdvisorAsk: {
+            /** Main */
+            main?: number[];
+            /** Extra */
+            extra?: number[];
+            /** Side */
+            side?: number[];
+            /**
+             * Deck
+             * @description `group/name` of a saved deck: its cards set aside count; empty: none
+             * @default
+             */
+            deck: string;
+            /**
+             * Collection
+             * @description Collection file to count owned copies in; `*`: all; null: not counted
+             */
+            collection?: string | null;
+            /** Storage */
+            storage?: string | null;
+            /**
+             * Banlist
+             * @description A ban list, or a family such as `TCG`; empty or null: none
+             */
+            banlist?: string | null;
+            /** Mode */
+            mode?: string | null;
+            /**
+             * Weights
+             * @description Multipliers 0 to 2 per criterion
+             */
+            weights?: {
+                [key: string]: number;
+            } | null;
+            /** Ownership */
+            ownership?: ("all" | "owned" | "not_owned" | "sufficient") | null;
+            /** Max Price */
+            max_price?: number | null;
+            /** Budget */
+            budget?: number | null;
+            /**
+             * Include Unknown Price
+             * @default false
+             */
+            include_unknown_price: boolean;
+            /**
+             * Prefer Owned
+             * @default false
+             */
+            prefer_owned: boolean;
+            /**
+             * Prefer Cheap
+             * @default false
+             */
+            prefer_cheap: boolean;
+            /**
+             * Category
+             * @default
+             */
+            category: string;
+            /**
+             * Placement
+             * @default all
+             * @enum {string}
+             */
+            placement: "all" | "main" | "extra" | "side";
+            /** Limit */
+            limit?: number | null;
+            /** Seed Archetype */
+            seed_archetype?: string | null;
+            /**
+             * History
+             * @description A historical card pool (docs/DeckGenerator.md); null: the one in the settings
+             */
+            history?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Dismissed
+             * @description Set aside for this question only
+             */
+            dismissed?: number[];
+        };
+        /**
+         * AdvisorCard
+         * @description A card that an answer names.
+         */
+        AdvisorCard: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @default
+             */
+            type: string;
+            /** Image Id */
+            image_id: number;
+        };
+        /** AdvisorChoices */
+        AdvisorChoices: {
+            /** Enabled */
+            enabled: boolean;
+            /** Modes */
+            modes: components["schemas"]["Choice"][];
+            /** Criteria */
+            criteria: components["schemas"]["Choice"][];
+            /** Categories */
+            categories: components["schemas"]["Choice"][];
+            /** Ownership */
+            ownership: components["schemas"]["Choice"][];
+            defaults: components["schemas"]["AdvisorDefaults"];
+        };
+        /** AdvisorCompareAsk */
+        AdvisorCompareAsk: {
+            /** Main */
+            main?: number[];
+            /** Extra */
+            extra?: number[];
+            /** Side */
+            side?: number[];
+            /**
+             * Deck
+             * @description `group/name` of a saved deck: its cards set aside count; empty: none
+             * @default
+             */
+            deck: string;
+            /**
+             * Collection
+             * @description Collection file to count owned copies in; `*`: all; null: not counted
+             */
+            collection?: string | null;
+            /** Storage */
+            storage?: string | null;
+            /**
+             * Banlist
+             * @description A ban list, or a family such as `TCG`; empty or null: none
+             */
+            banlist?: string | null;
+            /** Mode */
+            mode?: string | null;
+            /**
+             * Weights
+             * @description Multipliers 0 to 2 per criterion
+             */
+            weights?: {
+                [key: string]: number;
+            } | null;
+            /** Ownership */
+            ownership?: ("all" | "owned" | "not_owned" | "sufficient") | null;
+            /** Max Price */
+            max_price?: number | null;
+            /** Budget */
+            budget?: number | null;
+            /**
+             * Include Unknown Price
+             * @default false
+             */
+            include_unknown_price: boolean;
+            /**
+             * Prefer Owned
+             * @default false
+             */
+            prefer_owned: boolean;
+            /**
+             * Prefer Cheap
+             * @default false
+             */
+            prefer_cheap: boolean;
+            /**
+             * Category
+             * @default
+             */
+            category: string;
+            /**
+             * Placement
+             * @default all
+             * @enum {string}
+             */
+            placement: "all" | "main" | "extra" | "side";
+            /** Limit */
+            limit?: number | null;
+            /** Seed Archetype */
+            seed_archetype?: string | null;
+            /**
+             * History
+             * @description A historical card pool (docs/DeckGenerator.md); null: the one in the settings
+             */
+            history?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Dismissed
+             * @description Set aside for this question only
+             */
+            dismissed?: number[];
+            /**
+             * After
+             * @description The deck after the change; zones not given stay
+             */
+            after: {
+                [key: string]: number[];
+            };
+        };
+        /** AdvisorContext */
+        AdvisorContext: {
+            /**
+             * History
+             * @description The historical card pool in words; null: all cards
+             */
+            history?: string | null;
+            /**
+             * History Errors
+             * @default []
+             */
+            history_errors: string[];
+            /** Owned Known */
+            owned_known: boolean;
+            /**
+             * Excluded
+             * @default []
+             */
+            excluded: number[];
+            /**
+             * Genesys
+             * @default false
+             */
+            genesys: boolean;
+        };
+        /** AdvisorCost */
+        AdvisorCost: {
+            /** Known Total */
+            known_total: number;
+            /** Known Cards */
+            known_cards: number;
+            /** Unknown Cards */
+            unknown_cards: number;
+            /** Note */
+            note: string;
+        };
+        /** AdvisorDefaults */
+        AdvisorDefaults: {
+            /** Mode */
+            mode: string;
+            /** Weights */
+            weights: {
+                [key: string]: number;
+            };
+            /** Ownership */
+            ownership: string;
+            /** Max Price */
+            max_price?: number | null;
+            /** Budget */
+            budget?: number | null;
+            /** Limit */
+            limit: number;
+            /** History */
+            history?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** AdvisorStatus */
+        AdvisorStatus: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Present
+             * @description Whether the card relationship index is there
+             */
+            present: boolean;
+            /** Building */
+            building: boolean;
+            /** Stale */
+            stale: boolean;
+            /** Cards */
+            cards: number;
+            /**
+             * Last Build
+             * @default {}
+             */
+            last_build: {
+                [key: string]: unknown;
+            };
+            /** Last Error */
+            last_error?: string | null;
+            /**
+             * Revision
+             * @description Collections revision the owned copies follow
+             */
+            revision: number;
+        };
+        /** AdvisorWarning */
+        AdvisorWarning: {
+            /** Kind */
+            kind: string;
+            /** Severity */
+            severity: number;
+            /** Text */
+            text: (string | components["schemas"]["CardRef"])[];
+            /**
+             * Deck Cards
+             * @default []
+             */
+            deck_cards: number[];
+            /**
+             * Temporal
+             * @default
+             */
+            temporal: string;
+        };
         /** AmountInput */
         AmountInput: {
             /**
@@ -6712,6 +7171,87 @@ export interface components {
             date: string | null;
             /** Note */
             note: string;
+        };
+        /** Analysis */
+        Analysis: {
+            /** Ok */
+            ok: boolean;
+            /** Error */
+            error?: string | null;
+            /**
+             * Sizes
+             * @default {}
+             */
+            sizes: {
+                [key: string]: number;
+            };
+            /**
+             * Notes
+             * @default []
+             */
+            notes: components["schemas"]["AnalysisNote"][];
+            /**
+             * Distribution
+             * @default {}
+             */
+            distribution: {
+                [key: string]: number;
+            };
+            /**
+             * Archetypes
+             * @default []
+             */
+            archetypes: components["schemas"]["Archetype"][];
+            /**
+             * Roles
+             * @default {}
+             */
+            roles: {
+                [key: string]: components["schemas"]["Role"];
+            };
+            /**
+             * Probabilities
+             * @description Exact probabilities in percent for the heuristic role classification (starter_5, two_starters_5, …)
+             */
+            probabilities?: {
+                [key: string]: number | string;
+            };
+            /**
+             * Problems
+             * @default []
+             */
+            problems: components["schemas"]["Problem"][];
+            /** Strategies */
+            strategies?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
+             * Contributions
+             * @description Card id -> share of the deck's synergy
+             */
+            contributions?: {
+                [key: string]: number;
+            };
+            /**
+             * Swaps
+             * @default []
+             */
+            swaps: components["schemas"]["Swap"][];
+            context?: components["schemas"]["AdvisorContext"] | null;
+            /**
+             * Cards
+             * @default {}
+             */
+            cards: {
+                [key: string]: components["schemas"]["AdvisorCard"];
+            };
+        };
+        /** AnalysisNote */
+        AnalysisNote: {
+            /** Level */
+            level: string;
+            /** Text */
+            text: (string | components["schemas"]["CardRef"])[];
         };
         /** Announced */
         Announced: {
@@ -7057,6 +7597,15 @@ export interface components {
              * @description Default: chosen by itself where only one choice is possible; otherwise 409 names the stacks
              */
             entries?: components["schemas"]["StackChoice"][] | null;
+        };
+        /** Archetype */
+        Archetype: {
+            /** Name */
+            name: string;
+            /** Share */
+            share: number;
+            /** Cards */
+            cards: number;
         };
         /** ArrivedInput */
         ArrivedInput: {
@@ -8418,6 +8967,11 @@ export interface components {
              */
             assumed: number;
         };
+        /** CardRef */
+        CardRef: {
+            /** Card */
+            card: number;
+        };
         /** CardScan */
         CardScan: {
             /** Scan Id */
@@ -9312,6 +9866,13 @@ export interface components {
              */
             dry_run: true;
         };
+        /** Choice */
+        Choice: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
         /**
          * ClosedPacks
          * @description What became of the packs that were not recorded: a number for each answer. Together they are all of them.
@@ -9878,6 +10439,24 @@ export interface components {
             type: string;
             /** Set Code */
             set_code?: string | null;
+        };
+        /** Comparison */
+        Comparison: {
+            /** Before */
+            before: {
+                [key: string]: number;
+            };
+            /** After */
+            after: {
+                [key: string]: number;
+            };
+            /**
+             * Cards
+             * @default {}
+             */
+            cards: {
+                [key: string]: components["schemas"]["AdvisorCard"];
+            };
         };
         /**
          * ConfirmedArtwork
@@ -12419,6 +12998,27 @@ export interface components {
              * @default 0
              */
             other: number;
+        };
+        /** Evidence */
+        Evidence: {
+            /** Criterion */
+            criterion: string;
+            /** Strength */
+            strength: number;
+            /** Confidence */
+            confidence: string;
+            /** Text */
+            text: (string | components["schemas"]["CardRef"])[];
+            /**
+             * Deck Cards
+             * @default []
+             */
+            deck_cards: number[];
+            /**
+             * Direction
+             * @default
+             */
+            direction: string;
         };
         /**
          * ExactPrinting
@@ -17365,6 +17965,15 @@ export interface components {
             /** Rarity */
             rarity: string[];
         };
+        /** Problem */
+        Problem: {
+            /** Kind */
+            kind: string;
+            /** Card */
+            card?: number | null;
+            /** Text */
+            text: (string | components["schemas"]["CardRef"])[];
+        };
         /** ProductChange */
         ProductChange: {
             /** Operation Id */
@@ -18144,6 +18753,124 @@ export interface components {
             lines?: {
                 [key: string]: number;
             } | null;
+        };
+        /** Recommendation */
+        Recommendation: {
+            /** Card Id */
+            card_id: number;
+            /**
+             * Score
+             * @description 0 to 100
+             */
+            score: number;
+            /** Criteria */
+            criteria: {
+                [key: string]: number;
+            };
+            /** Evidence */
+            evidence: components["schemas"]["Evidence"][];
+            /** Warnings */
+            warnings: components["schemas"]["AdvisorWarning"][];
+            /** Category */
+            category: string;
+            /** Placement */
+            placement: string;
+            /** Quality */
+            quality: string;
+            /** In Deck */
+            in_deck: number;
+            /** Max Copies */
+            max_copies: number;
+            /** Suggested Copies */
+            suggested_copies: number;
+            /**
+             * Banlist
+             * @default
+             */
+            banlist: string;
+            /**
+             * Owned
+             * @default 0
+             */
+            owned: number;
+            /**
+             * Buy
+             * @default 0
+             */
+            buy: number;
+            /**
+             * Price
+             * @description Lowest value of the card's printings in euro; null: unknown
+             */
+            price?: number | null;
+            /**
+             * Price Metric
+             * @default
+             */
+            price_metric: string;
+            /** Price As Of */
+            price_as_of?: string | null;
+            /** Cost */
+            cost?: number | null;
+        };
+        /** Recommendations */
+        Recommendations: {
+            /** Ok */
+            ok: boolean;
+            /** Error */
+            error?: string | null;
+            /**
+             * Recommendations
+             * @default []
+             */
+            recommendations: components["schemas"]["Recommendation"][];
+            /**
+             * Candidates
+             * @default 0
+             */
+            candidates: number;
+            /**
+             * Scored
+             * @default 0
+             */
+            scored: number;
+            /**
+             * Hidden
+             * @description Left out by each filter
+             */
+            hidden?: {
+                [key: string]: number;
+            };
+            cost?: components["schemas"]["AdvisorCost"] | null;
+            /**
+             * Profile
+             * @description Archetypes and strategies the deck shows
+             */
+            profile?: {
+                [key: string]: unknown;
+            };
+            /** Weights */
+            weights?: {
+                [key: string]: number;
+            };
+            context: components["schemas"]["AdvisorContext"];
+            /**
+             * Cards
+             * @description Every card named, by id
+             */
+            cards?: {
+                [key: string]: components["schemas"]["AdvisorCard"];
+            };
+            /**
+             * Elapsed Ms
+             * @default 0
+             */
+            elapsed_ms: number;
+            /**
+             * Cached
+             * @default false
+             */
+            cached: boolean;
         };
         /** RecordInput */
         RecordInput: {
@@ -19566,6 +20293,15 @@ export interface components {
              * @description The scanner has an answer for everything: one press on `choice_id`, sent with this language and edition, is enough. false: ask what is in `open`
              */
             complete: boolean;
+        };
+        /** Role */
+        Role: {
+            /** Label */
+            label: string;
+            /** Copies */
+            copies: number;
+            /** Cards */
+            cards: number[];
         };
         /**
          * RowChange
@@ -21437,6 +22173,20 @@ export interface components {
             /** Ended */
             ended: number;
         };
+        /** SetAside */
+        SetAside: {
+            /** Deck */
+            deck: string;
+            /** Cards */
+            cards: number[];
+        };
+        /** SetAsideChange */
+        SetAsideChange: {
+            /** Deck */
+            deck: string;
+            /** Cards */
+            cards: number[];
+        };
         /** SetCorrected */
         SetCorrected: {
             /** Undo Id */
@@ -22407,6 +23157,21 @@ export interface components {
             closed_products: components["schemas"]["ClosedProductOut"][];
             /** Same In Pack */
             same_in_pack: string | null;
+        };
+        /** Swap */
+        Swap: {
+            /** Remove */
+            remove: number;
+            /** Remove Score */
+            remove_score: number;
+            /** Add */
+            add: number;
+            /** Add Score */
+            add_score: number;
+            /** Copies */
+            copies: number;
+            /** Text */
+            text: (string | components["schemas"]["CardRef"])[];
         };
         /** SyncEntry */
         SyncEntry: {
@@ -23650,6 +24415,329 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PreconstructedList"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    advisor_status_api_v1_advisor_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisorStatus"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    advisor_choices_api_v1_advisor_choices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisorChoices"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    rebuild_index_api_v1_advisor_index_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisorStatus"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    recommend_api_v1_advisor_recommend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdvisorAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recommendations"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    analysis_api_v1_advisor_analysis_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdvisorAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Analysis"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    compare_api_v1_advisor_compare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdvisorCompareAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_aside_api_v1_advisor_set_aside_get: {
+        parameters: {
+            query: {
+                /** @description `group/name` */
+                deck: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetAside"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    change_set_aside_api_v1_advisor_set_aside_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAsideChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetAside"];
                 };
             };
             /** @description The request was refused */

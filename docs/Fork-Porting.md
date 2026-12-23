@@ -27,7 +27,8 @@ Status: **open** (not yet ported; in the browser not reachable), **API** (endpoi
 | Low Memory mode (Auto, On, Off), detected limits, running jobs | Settings → Performance and memory | Settings → Performance (`/api/v1/settings/memory`) | done |
 | TCGTracking switch with its explanation | Settings → Data sources | Updates (sources) | open |
 | Pricing mode (strict, balanced, estimated), fallback price for unpriced cards | Settings → Data sources; collection, dashboard | Settings; totals | open / owner |
-| Deck Advisor: recommendations, ownership and budget filters, deck analysis, opening hands, explanations | Deck Builder → Advisor tab | Decks | open |
+| Deck Advisor: recommendations with reasons and warnings, owned copies and prices, add, set aside, deck analysis (roles, opening hand chances, problems, swaps), mode, ownership, price, kind, placement, count | Deck Builder → Advisor tab | Decks → a deck → Advisor (`/api/v1/advisor`) | done |
+| Deck Advisor, still to come: criterion weights, budget, edition and rarity filters, prefer cheaper, list of set-aside cards, all evidence with card text, compare and replace a swap, starting suggestions for an empty deck | Deck Builder → Advisor tab | Decks → Advisor | open |
 | Deck Advisor and Generator settings, editions and historical card pools | Settings; filter in the panels | Settings; Decks | open |
 | Deck Generator: generation, mechanics rules, proposals, inventory, cancel, save and open | Deck Builder → Generator | Decks | open |
 | Printing price panel on the card | Card view | Card page | owner (upstream: `Cardmarket.tsx`, `CardmarketVersions.tsx`) |
