@@ -38,7 +38,7 @@ Status: **open** (not yet ported; in the browser not reachable), **API** (endpoi
 | Price review (unverified owned printings, conflicts, confirm several at once) | `/prices/review` | Review or Prices | open / owner |
 | Manual Cardmarket product assignment | Catalog editor | Card page (`PUT /prices/links`, upstream's) | owner |
 | Collection value with certainty, daily valuation snapshots | Collection, Dashboard | Home, Money | owner (upstream: totals, history) |
-| Cross-language card search | Collection, Bulk add, Sets, Scan | Cards search (`/app/search`) | open (check upstream) |
+| Cross-language card search | Collection, Bulk add, Sets, Scan | upstream's server search (`/api/v1/app/search`, `useServerHits`) in Cards, Sets, Storage, Add, a deck's Add cards and the catalog: names in every loaded language, typing errors, texts; the fork's additions to `search_service` stay (`tests/test_multilang_search_and_migration.py`) | done |
 | Duel engine settings (install, update, rollback, resources) | Settings | Settings → Duel engine (`/api/v1/settings/duel-engine`) | done |
 | Automated duels, solo, AI, hotseat, history and replays | `/playtest?mode=…` | Decks → Engine duel (`/playtest/engine`, `/playtest/engine/history`, `/api/v1/engine-duels`), on upstream's playtest board | done |
 | Multiplayer: rooms, invitations, guests, reconnection, rematch | `/playtest`, `/duel/join/{code}` | Engine duel → Multiplayer room; the guest page `/duel/join/{code}` (`/api/v1/engine-duels/rooms`, `/api/v1/duel-public`); presence by polling | done |
