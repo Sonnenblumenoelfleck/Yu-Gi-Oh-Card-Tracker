@@ -12,16 +12,14 @@ everything a screen may want to say about a day later has to be stored on that d
 
 from __future__ import annotations
 
-import contextlib
 import logging
 import os
 from collections import defaultdict
 from datetime import date
-from typing import Any, Callable, Container, Dict, Iterator, List, Mapping
+from typing import Any, Callable, Container, Dict, List, Mapping
 
 from src.core.audit import audit
-from src.core.file_locks import lock_for
-from src.core.process_lock import process_lock
+from src.core.file_locks import lock_across_processes
 from src.core.persistence import PersistenceManager
 from src.services import price_rule
 from src.services.market_values import CardRef, PriceBook
@@ -96,12 +94,6 @@ class CollectionTotals:
     def path(self) -> str:
         return os.path.join(self.book.archive.directory, "collection_totals.json")
 
-    @contextlib.contextmanager
-    def _held(self) -> Iterator[None]:
-        """The file's lock in this process and across processes: the values job may run in a child process."""
-        with lock_for(self.path), process_lock(self.path + ".lock"):
-            yield
-
     def _document(self) -> Dict[str, Any]:
         """Raises ``Unreadable`` instead of answering with nothing: the next write would make that true."""
         return {"schema_version": 2, "currency": "EUR", "collections": {}, "closed": [], **(read_original(self.path) or {})}
@@ -111,7 +103,7 @@ class CollectionTotals:
 
     def close(self, name: str, change: Optional[str] = None) -> None:
         """The collection was deleted. Its totals stay, but no longer under its name."""
-        with self._held():
+        with lock_across_processes(self.path):  # the values job runs in a child process
             document = self._document()
             if _close(document, name, change):
                 write_json(self.path, document)
@@ -119,7 +111,7 @@ class CollectionTotals:
     def reopen(self, name: str, now: Optional[str] = None, change: Optional[str] = None) -> None:
         """A deleted collection was brought back, and its history with it. ``now``: its name from now on; ``change``:
         the deletion, for of the same name there can have been several."""
-        with lock_for(self.path):
+        with lock_across_processes(self.path):  # the values job runs in a child process
             document = self._document()
             all_closed = [one for one in reversed(document["closed"]) if one["name"] == name]
             closed = next((one for one in all_closed if change and one.get("change") == change), None) or next(
@@ -131,7 +123,7 @@ class CollectionTotals:
 
     def rename(self, old: str, new: str) -> None:
         """The history follows a renamed collection. What is left under the new name belonged to another one."""
-        with self._held():
+        with lock_across_processes(self.path):  # the values job runs in a child process
             document = self._document()
             stored = document["collections"]
             if old != new and old in stored:
@@ -165,7 +157,7 @@ class CollectionTotals:
                 logger.warning("No total for collection %s: %s", name, exc)
                 failed.append(name)
         check()
-        with self._held():
+        with lock_across_processes(self.path):  # the values job runs in a child process
             document, names = self._document(), set(manager.list_collections())
             stored = document["collections"]
             totals = {name: value for name, value in totals.items() if name in names}  # not deleted or renamed meanwhile
