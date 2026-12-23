@@ -37,14 +37,18 @@ from typing import Any, Callable, ContextManager, Dict, Iterator, List, Optional
 
 import yaml
 
+from src.core import stack_origin
 from src.core.actor_context import get_current_actor
 from src.core.audit import _fsync_directory, audit
+from src.core.collection_change import SavedChange
 from src.core.audit_snapshots import collection_snapshot, record_collection_change
 from src.core.changelog_manager import ChangelogManager, changelog_manager
 from src.core.file_locks import lock_for
 from src.core.models import Collection, StorageDefinition
 from src.core.persistence import PersistenceManager, persistence
 from src.core.process_lock import LockTimeout, process_lock
+from src.core.work_done import note_replayed
+from src.services import scan_journal
 from src.services.ledger.journal import JournalFault
 from src.services.ledger.service import COMBINED, ConflictError, LedgerService, NotFoundError, Outcome, fingerprint, ledger_service
 from src.services.printing_moves import Moves, ledger_entry, printings
@@ -67,12 +71,19 @@ DAMAGED = ("OpenYuGi's own note about it is damaged, so it cannot be finished. C
            "keep both as they are, or take the purchase back")
 SKIPPED = {"import_draft": "The import itself could not be marked, because its file is damaged; everything else is done. "
                            "Throw it away in the list of imports.",
+           "chosen_storage": "The storage chosen for new cards could not follow, so choose it again; everything else is done.",
+           "purchase_prices": "The purchase prices in the price history could not be updated; everything else is done.",
            "purchase_order": "The purchase prices of this order could not be updated; everything else is done."}
 Record = Dict[str, Any]
 
 
 class OperationPending(RuntimeError):
-    """An operation is decided but could not be finished yet; it is finished as soon as possible."""
+    """An operation is decided but could not be finished yet; it is finished as soon as possible.
+    ``of_another``: the one that was asked for has not begun, because it has to wait for that."""
+
+    def __init__(self, message: str, *, of_another: bool = False) -> None:
+        super().__init__(message)
+        self.of_another = of_another
 
 
 class NeedsOwner(RuntimeError):
@@ -97,6 +108,7 @@ class Done:
     result: Dict[str, Any]
     operation_id: str
     replayed: bool = False
+    saved: Optional[SavedChange] = None  # of the collection that was handed in, if it changed
 
     @property
     def warnings(self) -> List[str]:
@@ -113,6 +125,7 @@ class Operations:
         self._may_undo: Dict[str, Callable[[Record], None]] = {}
         self._applied: set = set()  # their collection is saved; a later step failed in this process
         self._retry: Optional[threading.Timer] = None
+        self._stopped = False
         self._holds = threading.local()
         self._reset_log()
         ledger.hold_corrections, ledger.corrections = self._exclusive, self.corrections_since
@@ -223,6 +236,10 @@ class Operations:
             return json.loads(handle.read(size))
 
     # ------------------------------------------------------------------ looking
+    def reading(self) -> ContextManager[Any]:
+        """For whoever looks at the operations while holding a lock that comes after theirs: taken before it."""
+        return lock_for(os.path.join(self.directory, ".lock"))
+
     def list(self, collection: Optional[str] = None, limit: int = 50) -> List[Record]:
         """Newest first, without stacks; with ``undone``."""
         with lock_for(os.path.join(self.directory, ".lock")):
@@ -263,23 +280,25 @@ class Operations:
     # ------------------------------------------------------------------ doing
     def run(self, name: str, prepare: Callable[[Optional[Collection]], Parts], *, collection: Optional[str] = None,
             subject: str = "", request_id: Optional[str] = None, payload: Any = None, uses_ledger: bool = True,
-            locks: Sequence[Callable[[], ContextManager[Any]]] = (), more: Sequence[str] = ()) -> Done:
+            locks: Sequence[Callable[[], ContextManager[Any]]] = (), more: Sequence[str] = (), of_card: bool = False) -> Done:
         """Do one operation. ``prepare(collection)`` runs under every lock, checks everything, changes the
         loaded collection in memory and returns the :class:`Parts`; if it raises, nothing happens.
-        The same ``request_id`` returns the first answer again. ``subject`` can be done once until undone;
+        The same ``request_id`` of the same sender returns the first answer again. ``subject`` can be done once until undone;
         what comes before a ``#`` in it waits while another of its operations is not finished.
         ``more``: further collection files; ``prepare`` then gets ``{file: collection}`` as second argument.
-        They need a ledger part, because its entry decides for all of them."""
+        They need a ledger part, because its entry decides for all of them.
+        ``of_card``: ``request_id`` names a scanned card. Whoever sends it, it is saved once until undone."""
         mark = fingerprint([name, payload])
         with self._exclusive():
             waiting = self._recover()
             self._refresh_log()
-            again = self._earlier(request_id, mark)
+            again = self._earlier(request_id, mark, of_card)
             if again is not None:
                 return again
             for other in waiting:
                 if (subject and other["subject"].partition("#")[0] == subject.partition("#")[0]) or ("problem" not in other and _files(other) & {collection, *more} - {None}):
-                    raise OperationPending(f"\"{other['summary']}\" is not finished yet; {other.get('problem') or other.get('hint') or 'try again in a moment'}")
+                    raise OperationPending(f"\"{other['summary']}\" is not finished yet; {other.get('problem') or other.get('hint') or 'try again in a moment'}",
+                                           of_another=True)
             if subject:
                 done = next((r["id"] for r in self._index.values() if r["subject"] == subject and r["state"] == "done"
                              and r["id"] not in self._undone), None)
@@ -294,19 +313,26 @@ class Operations:
                     held.enter_context(self.ledger.journal.exclusive())
                 return self._do(name, prepare, collection, subject, request_id, mark, more)
 
-    def _earlier(self, request_id: Optional[str], mark: str) -> Optional[Done]:
-        earlier = next((r for r in reversed(list(self._index.values())) if r["request_id"] == request_id
-                        and r["state"] == "done" and r["id"] not in self._undone), None) if request_id else None
+    def _earlier(self, request_id: Optional[str], mark: str, of_card: bool = False) -> Optional[Done]:
+        earlier = self._sent(request_id, of_card)
         if earlier is None:
             return None
         if earlier["fingerprint"] != mark:
             raise ConflictError(f"request id {request_id!r} was already used for something else", earlier["id"])
+        if earlier["id"] in self._undone:  # a repeat must not bring back what somebody took back
+            raise ConflictError("this was saved, and undone since then; do it anew if you want it again", earlier["id"])
+        note_replayed()
         return Done(dict(earlier["result"]), earlier["id"], replayed=True)
+
+    def _sent(self, request_id: Optional[str], of_card: bool = False) -> Optional[Record]:
+        """The operation that this sender asked for under this id, or with ``of_card`` anybody, if it still counts."""
+        return next((r for r in reversed(list(self._index.values())) if r["request_id"] == request_id and r["state"] == "done"
+                     and (r["id"] not in self._undone if of_card else r.get("sender") in (None, get_current_actor().sender))), None) if request_id else None
 
     def knows(self, request_id: Optional[str]) -> bool:
         with lock_for(os.path.join(self.directory, ".lock")):
             self._refresh_log()
-            return bool(request_id) and any(r["request_id"] == request_id and r["id"] not in self._undone for r in self._index.values())
+            return self._sent(request_id) is not None
 
     def answered(self, name: str, payload: Any, request_id: Optional[str]) -> Optional[Done]:
         """The first answer to a request, for callers that look at the present state before they ``run``."""
@@ -323,7 +349,7 @@ class Operations:
                 seen[file] = _signature(os.path.join(self.store.data_dir, file))
                 collection = self.store.load_collection(file)
             except FileNotFoundError:
-                raise ConflictError(f"the collection {file} does not exist any more") from None
+                raise ConflictError(f"the collection '{os.path.splitext(file)[0]}' does not exist any more. Nothing was saved") from None
             except (ValueError, yaml.YAMLError):
                 raise ConflictError(f"{file} cannot be read, so nothing was changed. Repair the file or put a backup of it back, then try again") from None
             files[file] = collection, _state(collection)
@@ -335,10 +361,10 @@ class Operations:
             raise ValueError("several collections can only be changed together with the ledger")
         record: Record = {
             "id": f"co-{uuid.uuid4().hex[:12]}", "at": _now(), "name": name, "summary": parts.summary or name, "state": "done",
-            "actor": get_current_actor().name, "request_id": request_id, "fingerprint": mark, "subject": subject,
+            "actor": get_current_actor().name, "sender": get_current_actor().sender, "request_id": request_id, "fingerprint": mark, "subject": subject,
             **(changed[filename] if filename else _difference(None, None, {})), "more": others, "ledger": parts.ledger is not None, "undoes": parts.undoes, "result": parts.result, "follow": parts.follow,
             "undo_follow": parts.undo_follow, "history": list(parts.history), "staged": None}
-        noted = False
+        noted, saved = False, None
 
         def decide(staged: Optional[str] = None) -> None:
             nonlocal noted
@@ -347,6 +373,7 @@ class Operations:
                     raise ConflictError(f"{file} was changed by another program meanwhile; nothing was saved, try again")
             os.makedirs(self.directory, exist_ok=True)
             record["staged"] = staged and os.path.basename(staged)
+            record["revisions"] = staged and [self.store.collection_revision(filename), self.store._file_revision(staged)]
             self._write_note(record)
             noted = True
             if parts.ledger is not None:
@@ -362,8 +389,8 @@ class Operations:
             record["group"] = group
             try:
                 if _touches_collection(record):
-                    with self._scans_return(parts.undoes):
-                        self.store.save_collection(loaded, filename, before_replace=decide)
+                    with self._undoing(record):
+                        saved = self.store.save_collection(loaded, filename, before_replace=decide)
                     self._applied.add(record["id"])
                 else:
                     decide()
@@ -373,7 +400,7 @@ class Operations:
                 self._settle(record, exc)
             else:
                 self._finish_or_retry(record)
-        return Done(dict(record["result"]), record["id"])
+        return Done(dict(record["result"]), record["id"], saved=saved)
 
     def _settle(self, record: Record, exc: BaseException) -> None:
         """Something failed after the note was begun. Returns if the operation counts, raises if it does not."""
@@ -467,7 +494,8 @@ class Operations:
         """Bring the collection to the state after the operation, if it is not there yet. ``part``: one of ``more``."""
         filename, mark = (part or record)["collection"], (record["id"], part["collection"]) if part else record["id"]
         done = record.get("applied") if part is None else filename in record.get("applied_more", ())
-        record = {**record, **(part or {})}
+        note, own = record, part or record
+        record = {**record, **own}
         if not filename or mark in self._applied or done or not _touches_collection(record):
             return
         with self.store.collection_lock(filename), audit.batch(record["name"], correlation_id=record["group"]):
@@ -480,13 +508,34 @@ class Operations:
                 raise NeedsOwner(f"cards of this operation were changed in {filename} by something else before it was finished")
             if state == "before":
                 _change(collection, record)
-                with self._scans_return(record["undoes"]):
-                    self.store.save_collection(collection, filename)
-            elif not audit.query(correlation_id=record["group"], entity_type="collection", entity_id=filename, limit=1)["items"]:
-                earlier = collection.working_copy()  # the crash came between the file and its history
+
+                def expect(staged: str) -> None:
+                    """So that the next start can tell the scans, if this one ends before it does."""
+                    own["revisions"] = [self.store.collection_revision(filename), self.store._file_revision(staged)]
+                    self._write_note(note)
+
+                with self._undoing(record), scan_journal.known(filename, record.get("moves")):
+                    self.store.save_collection(collection, filename, before_replace=expect)
+                self._applied.add(mark)
+                return
+            # It ended after the file was written, perhaps before the history and the scans were told.
+            in_history = audit.query(correlation_id=record["group"], entity_type="collection", entity_id=filename, limit=1)["items"]
+            revisions, moves = record.get("revisions"), record.get("moves")
+            tells = moves and revisions and self.store.collection_revision(filename) == revisions[1]
+            if tells or not in_history:
+                earlier = collection.working_copy()
                 _change(earlier, _inverse(record))
-                record_collection_change(filename, collection_snapshot(earlier), collection_snapshot(collection))
+                before, after = collection_snapshot(earlier), collection_snapshot(collection)
+            if not in_history:
+                record_collection_change(filename, before, after)
+            if tells:  # scans that know it already skip it
+                with self._undoing(record), scan_journal.known(filename, moves):
+                    self.store._tell_scans("collection_changed", filename, collection, None, SavedChange(before, after, *revisions, record["group"]))
         self._applied.add(mark)
+
+    def _undoing(self, record: Record) -> ContextManager[None]:
+        """Tells the scans which change a save takes back, so that they return to their copies."""
+        return scan_journal.undoing(self._full(record["undoes"]).get("group")) if record["undoes"] else nullcontext()
 
     def _finish(self, record: Record, recovering: bool = False) -> None:
         more = record.get("more") or []
@@ -494,10 +543,10 @@ class Operations:
             self._apply(record, part)
         if record["collection"] or more:
             _fsync_directory(self.store.data_dir)
-        if record["stacks"]:
+        if _listed(record):
             self._to_changelog(record, recovering)
         for part in more:
-            if part["stacks"]:
+            if _listed(part):
                 self._to_changelog({**record, **part}, recovering)
         for step in record["follow"]:
             said: List[str] = []
@@ -513,7 +562,7 @@ class Operations:
                 record["result"]["warnings"] = [w for w in record["result"].get("warnings") or [] if w not in said] + said
         self._refresh_log()
         if record["id"] not in self._index:
-            self._log({k: v for k, v in record.items() if k not in ("applied", "problem")})
+            self._log({**_logged_part(record), "more": [_logged_part(part) for part in more]})
         self._refresh_log()
         self._discard(record)
 
@@ -614,11 +663,13 @@ class Operations:
                 self.ledger._audit(entry, *record.get("history") or ("ledger", "create"))
 
     def _retry_later(self) -> None:
-        if self._retry is not None and self._retry.is_alive():
+        if self._stopped or (self._retry is not None and self._retry.is_alive()):
             return
 
         def again() -> None:
             self._retry = None
+            if self._stopped:
+                return
             try:
                 self.recover()
             except Exception:
@@ -628,6 +679,20 @@ class Operations:
         self._retry = threading.Timer(RETRY_SECONDS, again)
         self._retry.daemon = True
         self._retry.start()
+
+    def start(self) -> int:
+        """At the start of the app: ``recover``, and again later as long as something is open."""
+        self._stopped = False
+        return self.recover()
+
+    def stop(self) -> None:
+        """No further tries; one that is running ends first. What is open is finished at the next start."""
+        self._stopped = True
+        retry = self._retry
+        if retry is not None:
+            retry.cancel()
+        with lock_for(os.path.join(self.directory, ".lock")):
+            pass
 
     def resolve(self, operation_id: str, choice: str) -> None:
         """The owner decides about an operation with a ``problem``: ``keep`` the collection as it is now, or
@@ -652,7 +717,7 @@ class Operations:
                 self._discard(record)
                 return
             self._applied.add(record["id"])
-            self._finish({**record, "stacks": [], "more": []}, recovering=True)
+            self._finish({**record, "stacks": [], "gone_storages": [], "changed_storages": [], "more": []}, recovering=True)
 
     def _take_back(self, record: Record) -> None:
         """Put back what still is as the operation left it. Safe to repeat."""
@@ -668,15 +733,8 @@ class Operations:
             return bool(mine or changed)
 
         if record["collection"] in self.store.list_collections():
-            with self._scans_return(record["id"]):
+            with scan_journal.undoing(record["group"]):
                 self.store.update_collection(record["collection"], back)
-
-    def _scans_return(self, undoes: Optional[str]) -> ContextManager[Any]:
-        """Every save that takes an operation back runs in here, so that the owner's card scans find their
-        copy again."""
-        # TODO: as soon as the service for own scans (``card_scans``) is merged:
-        #   return card_scans.undoing(<"at" of the operation ``undoes``>) if undoes else nullcontext()
-        return nullcontext()
 
     # ------------------------------------------------------------------ undo
     def changed_since(self, operation_id: str) -> Optional[str]:
@@ -823,8 +881,9 @@ class Operations:
             self._refresh_log()
             scans: Dict[str, List[Record]] = {}
             for record in self._index.values():
-                if record["result"].get("source_ref") and record["state"] == "done" and record["id"] not in self._undone:
-                    scans.setdefault(record["result"]["source_ref"], []).append(record)
+                if record["state"] == "done" and record["id"] not in self._undone:
+                    for scan in record["result"].get("copies") or filter(None, [record["result"].get("source_ref")]):
+                        scans.setdefault(scan, []).append(record)
         out: Dict[str, Tuple[str, str]] = {}
         latest: Dict[Any, Tuple[int, str, str]] = {}  # stack: its last change
         for age, entry in enumerate(reversed(self.changelog.load_history(filename))):
@@ -862,6 +921,11 @@ def _moves(record: Record) -> Optional[Moves]:
     return next((Moves.load(step["data"]["moves"]) for step in record["follow"] if step["data"].get("moves")), None)
 
 
+def _logged_part(record: Record) -> Record:
+    """Without what only matters until the operation is finished."""
+    return {k: v for k, v in record.items() if k not in ("applied", "problem", "moves", "revisions")}
+
+
 def _files(record: Record) -> set:
     return {record["collection"], *(part["collection"] for part in record.get("more") or ())}
 
@@ -874,11 +938,19 @@ def _difference(file: Optional[str], now: Optional[Collection], before: Record) 
     """What an operation changed in one collection."""
     if now is None:
         return {"collection": file, "stacks": [], "new_storages": [], "gone_storages": [], "changed_storages": []}
-    storages = before["storages"]
-    return {"collection": file, "stacks": touched_stacks(before["rows"], stack_rows(now)),
+    storages, base = before["storages"], now._base_snapshot and now._base_snapshot["entries"]
+    stacks = touched_stacks(before["rows"], stack_rows(now))
+    # Which stack became which: the scans need it if this has to be done again after a crash.
+    moves = stack_origin.moves(now, base, base, {}) if stacks and base and now._stack_keys is not None else None
+    return {"collection": file, "stacks": stacks, "moves": moves,
             "new_storages": [s.model_dump(mode="json") for s in now.storage_definitions if s.name not in storages],
             "gone_storages": sorted(set(storages) - {s.name for s in now.storage_definitions}),
             "changed_storages": _changed_storages(storages, now.storage_definitions)}
+
+
+def _listed(record: Record) -> bool:
+    """Whether the undo list of the collection names it: also a deleted storage that was empty."""
+    return any(record.get(name) for name in ("stacks", "gone_storages", "changed_storages"))
 
 
 def _touches_collection(record: Record) -> bool:

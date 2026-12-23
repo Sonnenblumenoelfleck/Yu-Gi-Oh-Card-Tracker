@@ -18,6 +18,7 @@ from src.services.collection_values import CollectionTotals
 from src.services.market_values import CardRef, PriceBook
 from src.services.price_collection import PriceArchive
 from src.services.price_history import PriceHistoryStore
+from src.services.shown_price import ShownPrices
 from src.services.sources import SourceStore, write_json
 from src.services.value_job import ValueJob
 from tests.test_price_series import cardmarket, tcgplayer
@@ -78,7 +79,7 @@ def world(tmp_path, monkeypatch):
 
     service = SimpleNamespace(load_card_database=load, get_card=lambda number, language="en": next((c for c in cards if c.id == number), None),
                               database_languages=lambda: ["en"], _get_db_file=lambda language: str(db),
-                              overlay=SimpleNamespace(path=str(tmp_path / "overlay.json")))
+                              overlay=SimpleNamespace(path=str(tmp_path / "overlay.json")), source_set_names=dict)
     job = ValueJob(book, totals, lambda: service)
     monkeypatch.setattr(updates, "price_book", book)
     monkeypatch.setattr(updates, "collection_totals", totals)
@@ -165,6 +166,87 @@ def test_a_stated_link_wins_is_audited_and_can_be_taken_back(world):
     assert [a[2] for a, _ in entries] == ["create", "delete"] and entries[1][1]["before"]["cardmarket"] == 3003
 
 
+def test_the_link_to_cardmarket_is_exact_or_says_what_is_possible(world):
+    run(world)
+
+    def link(item):
+        return world.api.get("/api/v1/prices/links", params={"item": item}).json()
+
+    page = "https://www.cardmarket.com/en/YuGiOh/Products"
+    assert link("card:3/plain3")["cardmarket_url"] == f"{page}?idProduct=1003"
+    several = link("card:3/secret3")
+    assert several["cardmarket_url"] is None and [c["url"] for c in several["candidates"]] == [f"{page}?idProduct=2003", f"{page}?idProduct=3003"]
+    assert several["cardmarket_search"] == f"{page}/Search?searchString=Test+Card+D+MIX-EN003"
+    sealed = link("sealed:cm-9001")
+    assert (sealed["cardmarket_url"], sealed["cardmarket_search"]) == (f"{page}?idProduct=9001", None)
+    # A German copy that only the collection knows; and a page typed in by hand comes first, but only one of Cardmarket.
+    world.files.save_collection(collection((3, "MIX-DE003", "Secret Rare", 1), (4, "NEW-DE004", "Common", 1)), "mine.json")
+    assert len(link("card:3/own3")["candidates"]) == 2
+    unknown = link("card:4/own4")
+    assert (unknown["cardmarket_url"], unknown["candidates"]) == (None, []) and "NEW-DE004" in unknown["cardmarket_search"]
+    secret = common.ygo_service.get_card(3).card_sets[2]
+    for typed in ("javascript:alert(1)", "https://www.cardmarket.com.shop.example/x", "https://www.cardmarket.com@shop.example/x",
+                  "http://www.cardmarket.com/x", "https://www.cardmarket.com:x/", "https://[", ""):
+        secret.cardmarket_url = typed
+        assert link("card:3/secret3")["cardmarket_url"] is None, typed
+    secret.cardmarket_url = by_hand = f"{page}/Singles/Mixed-Set/Test-Card-D-V2"
+    assert link("card:3/secret3")["cardmarket_url"] == link("card:3/own3")["cardmarket_url"] == by_hand
+    assert link("card:3/super3")["cardmarket_url"] is None
+    # Its own product, kept by hand, is worth more than the page of the printing in another language ...
+    kept = {"item": "card:3/own3", "cardmarket_product": 2003, "source": "manual"}
+    assert world.api.put("/api/v1/prices/links", json=kept).json()["cardmarket_url"] == f"{page}?idProduct=2003"
+    world.api.delete("/api/v1/prices/links", params={"item": "card:3/own3"})
+    # ... and if two others name different pages, neither answers for it.
+    french = secret.model_copy(update={"variant_id": "french3", "set_code": "MIX-FR003", "set_rarity": "secret rare"})
+    common.ygo_service.get_card(3).card_sets.append(french)
+    assert link("card:3/own3")["cardmarket_url"] == by_hand
+    french.cardmarket_url = f"{page}/Singles/Mixed-Set/Other"
+    assert link("card:3/own3")["cardmarket_url"] is None
+    common.ygo_service.get_card(3).card_sets.pop()
+    # The product of the plain printing is certain, but a German copy only takes it over, as it does a page typed in there.
+    plain = common.ygo_service.get_card(3).card_sets[0]
+    world.files.save_collection(collection((3, "PLN-DE003", "ultra rare", 1)), "mine.json")
+    assert link("card:3/own3")["cardmarket_url"] == f"{page}?idProduct=1003"
+    plain.cardmarket_url = by_hand
+    assert link("card:3/own3")["cardmarket_url"] == by_hand
+    world.files.save_collection(collection((3, "MIX-DE003", "Secret Rare", 1)), "mine.json")
+    secret.image_id = 99  # another artwork than the copy has
+    assert link("card:3/own3")["cardmarket_url"] is None
+    secret.cardmarket_url = None
+    body = {"item": "card:3/secret3", "cardmarket_product": 3003, "source": "manual"}
+    assert world.api.put("/api/v1/prices/links", json=body).json()["cardmarket_url"] == f"{page}?idProduct=3003"
+
+
+@pytest.mark.parametrize("known, code, sure", [
+    ("PLN-EN003", "PLN-DE003", True), ("PLN-EN003", "PLN-G003", True), ("PLN-E003", "PLN-G003", True),  # one page for all languages of Europe
+    ("PLN-ENC41", "PLN-DEC41", True),
+    ("PLN-EN003", "PLN-003", False), ("PLN-003", "PLN-G003", False),  # without letters: the North American print
+    ("PLN-EN003", "PLN-AE003", False), ("PLN-EN003", "PLN-KR003", False), ("PLN-EN003", "PLN-JP003", False),
+    ("PLN-003", "PLN-003", True), ("PLN-AE003", "PLN-AE003", True)])
+def test_only_another_language_of_the_same_print_leads_to_its_page(world, known, code, sure):
+    """The price may still be taken over; the page of another print is only offered to look at."""
+    page = "https://www.cardmarket.com/en/YuGiOh/Products?idProduct=1003"
+    plain = common.ygo_service.get_card(3).card_sets[0]
+    plain.set_code = known
+    run(world)
+    world.files.save_collection(collection((3, code, "Ultra Rare", 1)), "mine.json")
+    link = world.api.get("/api/v1/prices/links", params={"item": "card:3/own3"}).json()
+    assert (link["cardmarket_url"], link["confirmed"]) == ((page, True) if sure else (None, False))
+    assert [one["url"] for one in link["candidates"]] == [page]
+    assert world.book.values([CardRef(3, code, "Ultra Rare")])[0].price.value == 30.0
+    # The same for a page that somebody typed in for the other one; a product of its own comes before that.
+    plain.cardmarket_url = typed = "https://www.cardmarket.com/en/YuGiOh/Products/Singles/Plain-Set/Test-Card-D"
+    assert world.api.get("/api/v1/prices/links", params={"item": "card:3/own3"}).json()["cardmarket_url"] == (page if code == known else typed if sure else None)
+
+
+def test_the_same_print_answers_before_another_with_the_same_number(world):
+    """In Europe the English code, not the one without letters, which is another product."""
+    card = common.ygo_service.get_card(3)
+    card.card_sets.append(card.card_sets[1].model_copy(update={"variant_id": "old3", "set_code": "PLN-003", "set_rarity": "Ultra Rare"}))
+    run(world)
+    assert world.book.products(CardRef(3, "PLN-DE003", "Ultra Rare")).link.products == (1003,)
+
+
 def point(price, day="2026-12-20", source="manual", price_type="market", currency="EUR"):
     return {"subject": {"kind": "variant", "card_id": "3", "variant_id": "secret3"}, "source": source, "currency": currency,
             "price": price, "observed_at": day, "price_type": price_type}
@@ -219,20 +301,20 @@ def test_thinning_keeps_ends_and_peaks():
 
 def test_the_bulk_file_has_every_printing_and_a_version_that_changes_with_the_prices(world):
     world.files.save_collection(collection((3, "PLN-DE003", "Ultra Rare", 2)), "Main.json")
-    assert world.api.get("/api/v1/app/prices").json()["version"] is None
+    assert world.api.get("/api/v1/prices/current").json()["version"] is None
     run(world)
-    version = world.api.get("/api/v1/app/prices").json()["version"]
-    answer = world.api.get(f"/api/v1/app/prices/{version}")
+    version = world.api.get("/api/v1/prices/current").json()["version"]
+    answer = world.api.get(f"/api/v1/prices/current/{version}")
     assert "immutable" in answer.headers["cache-control"] and "private" in answer.headers["cache-control"]
     rows = answer.json()["printings"]
     assert {len(column) for column in rows.values()} == {3 * CARDS + 1}  # and the German one from the collection
     assert rows["value"][rows["set_code"].index("PLN-DE003")] == 3000
-    old = world.api.get("/api/v1/app/prices/other")
+    old = world.api.get("/api/v1/prices/current/other")
     assert old.status_code == 404 and old.headers["cache-control"] == "no-store"
     world.archive.store(cardmarket("2026-12-31", prices(1.5)))
     world.today.day = date(2026, 12, 31)
     run(world)
-    assert world.api.get("/api/v1/app/prices").json()["version"] != version
+    assert world.api.get("/api/v1/prices/current").json()["version"] != version
 
 
 def test_collection_totals_count_unknown_and_uncertain_copies_and_past_days_stay(world):
@@ -247,6 +329,24 @@ def test_collection_totals_count_unknown_and_uncertain_copies_and_past_days_stay
     world.files.rename_collection("Main.json", "Renamed.json")
     assert len(world.api.get("/api/v1/collections/Renamed.json/value-history").json()["points"]) == 2
     assert world.api.get("/api/v1/collections/Main.json/value-history").status_code == 404
+
+
+def test_the_total_of_a_day_is_the_sum_of_the_list_also_with_copies_that_only_have_an_offer(world):  # AM-02
+    world.archive.store(cardmarket("2026-12-31", prices() | {2004: {"low": 4.0}, 3004: {"low": 70.0}}))
+    world.today.day = date(2026, 12, 31)
+    held = [(3, "PLN-EN003", "Ultra Rare", 2), (5, "MIX-EN005", "Secret Rare", 1), (4, "MIX-EN004", "Secret Rare", 3), (5, "XXX-1", "Rare", 4)]
+    world.files.save_collection(collection(*held), "Main.json")
+    run(world)
+    [point] = world.api.get("/api/v1/collections/Main.json/value-history").json()["points"]
+    table = ShownPrices(SimpleNamespace(market_price_info=lambda *_: None, history=world.history), world.book).table({5: 100})
+    listed = [(table.of(CardRef(card, code, rarity, None, f"own{card}")), copies) for card, code, rarity, copies in held]
+    assert [shown.state for shown, _ in listed] == ["normal", "low", "offer_only", "card"]
+    summed = sum(shown.cents * copies for shown, copies in listed if not shown.of_card)
+    uncertain = sum(shown.cents * copies for shown, copies in listed if shown.state in ("low", "offer_only"))
+    assert (point["value"], point["uncertain_value"]) == (f"{summed / 100:.2f}", f"{uncertain / 100:.2f}") == ("74.00", "14.00")
+    assert (point["copies"], point["unpriced_copies"], point["uncertain_copies"], point["unpriced_offers"]) == (10, 4, 4, "12.00")
+    assert point["states"]["offer_only"] == {"copies": 3, "value": "12.00"}
+    assert float(point["low"]) <= 74 <= float(point["high"])
 
 
 def test_an_unreadable_collection_does_not_cost_the_others_their_day(world):
@@ -287,8 +387,8 @@ def ask(world, item="card:3/plain3", **query):
 
 
 def bulk(world, code="PLN-EN003", rarity="Ultra Rare"):
-    version = world.api.get("/api/v1/app/prices").json()["version"]
-    document = world.api.get(f"/api/v1/app/prices/{version}").json()
+    version = world.api.get("/api/v1/prices/current").json()["version"]
+    document = world.api.get(f"/api/v1/prices/current/{version}").json()
     rows = document["printings"]
     at = list(zip(rows["set_code"], rows["rarity"])).index((code, rarity))
     marks = [name for bit, name in enumerate(document["mark_names"]) if rows["marks"][at] >> bit & 1]
@@ -475,7 +575,7 @@ def test_days_outside_the_games_life_are_refused(world):  # C1-08
 
 def test_the_bulk_file_is_unpacked_for_whoever_does_not_take_gzip(world):  # C1-14
     run(world)
-    url = "/api/v1/app/prices/" + world.api.get("/api/v1/app/prices").json()["version"]
+    url = "/api/v1/prices/current/" + world.api.get("/api/v1/prices/current").json()["version"]
     for header, packed in (("identity", False), ("gzip;q=0", False), ("gzip, br", True), ("*", True), ("br;q=1, gzip;q=0.5", True)):
         answer = world.api.get(url, headers={"Accept-Encoding": header})
         assert (answer.headers.get("content-encoding") == "gzip") is packed and answer.json()["day"] == DAY, header
@@ -489,3 +589,12 @@ def test_a_text_that_is_no_rarity_never_gets_a_price(world):
     assert plain.price.value == 30.0 and plain.confirmed
     assert (new.price.value, new.price.low, new.price.state, number.price.value) == (None, None, "none", None)
     assert world.files.load_collection("mine.json").cards[0].variants[0].rarity == "New"
+
+
+def test_a_product_names_its_printings_only_if_the_link_is_certain_or_stated(world):
+    run(world)
+    found = world.book.printings_by_product(catalog())
+    assert [ref.variant_id for ref in found[1003]] == ["plain3"]
+    assert 2003 not in found and 3003 not in found  # one of two versions, and nobody knows which
+    world.book.record_link(OPEN.key, {"cardmarket": 3003}, "Stated")
+    assert [ref.variant_id for ref in world.book.printings_by_product(catalog())[3003]] == ["secret3"]

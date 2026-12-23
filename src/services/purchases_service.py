@@ -3,7 +3,7 @@
 ``purchase_orders.py`` turns orders into ledger transactions and back. Every purchase of the ledger is shown here,
 whoever recorded it. Orders of the old file ``data/purchases/purchases.json`` are shown too until they are moved
 (``plan_move``/``move``); the file itself is never written again. Changing or deleting one moves that one.
-Order PDFs stay in ``data/purchases/attachments/``.
+PDFs of older orders stay in ``data/purchases/attachments/``; nothing is added there.
 
 Every change is one ledger operation with its own undo, and is recorded in the history (entity type ``purchase``).
 """
@@ -12,22 +12,25 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import uuid
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from datetime import datetime, timedelta, timezone
+from functools import partial
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 
-from src.core.file_locks import lock_for
-from src.services.ledger.model import ItemRef, Transaction
-from src.services.ledger.service import ConflictError, Draft, LedgerService, Outcome, fingerprint, ledger_service
+from src.services import operations
+from src.services.ledger.model import ItemRef, Line, Transaction
+from src.services.ledger.service import ORDER_CHANGES, ORDER_TIMES, ConflictError, Draft, LedgerService, Outcome, fingerprint, ledger_service
+from src.services.order_copies import Given, Put, given, is_imported, of_lines, placed
 from src.services.purchase_models import (  # noqa: F401 - names used by callers of this module
     CONDITIONS, PLATFORMS, DuplicateOrderError, PurchaseItem, PurchaseOrder, PurchaseOrderInput, order_fingerprint,
 )
-from src.services.purchase_orders import KIND, MovePlan, OrderRecord, Orders, move_old, read, stated, write
+from src.services.purchase_orders import KIND, MovePlan, OrderRecord, Orders, Shown, card_ref, move_old, read, release, shown_lines, stated, write
 from src.services.sealed.products import ProductService, product_service
 
 PURCHASES_DIR = os.path.join("data", "purchases")
 RECORD = "record order"
+EQUAL_WITHIN = timedelta(minutes=10)
 
 
 def _content_mark(raw: Dict[str, Any]) -> str:
@@ -46,6 +49,14 @@ def renew_fingerprints(doc: Dict[str, Any], order_ids: Iterable[str]) -> None:
         doc["orders"][oid]["import_fingerprint"] = _content_mark(doc["orders"][oid])
 
 
+def _moment(text: str) -> datetime:
+    try:
+        at = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:  # an old order
+        return datetime.min.replace(tzinfo=timezone.utc)
+    return at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+
+
 class PurchasesService:
     def __init__(self, directory: str = PURCHASES_DIR, ledger: Optional[LedgerService] = None) -> None:
         """Without ``ledger``: the app's own, or for another folder the ledger next to it."""
@@ -56,6 +67,7 @@ class PurchasesService:
         self.ledger = ledger
         self.products = product_service if ledger is product_service.ledger else ProductService(ledger)
         self._old_file: Tuple[Any, Dict[str, PurchaseOrder]] = (None, {})
+        self._shown: Shown = {}
 
     @property
     def path(self) -> str:
@@ -81,12 +93,14 @@ class PurchasesService:
             self._old_file = (mark, {i: PurchaseOrder(**raw) for i, raw in doc["orders"].items()})
         return self._old_file[1]
 
-    def _all(self, draft: Optional[Draft] = None) -> Orders:
+    def _all(self, draft: Optional[Draft] = None, *, to_look: bool = False) -> Orders:
+        """``to_look``: the orders are shared with other callers and must not be changed. That is much faster."""
+        before = self._shown if to_look else None
         if draft is not None:
-            return read(draft.all(KIND, OrderRecord), draft.transactions(), self._old())
+            return read(draft.all(KIND, OrderRecord), draft.transactions(), self._old(), before)
         with self.ledger.journal.lock:  # both kinds from one moment
             records, transactions = self.ledger.records(KIND, OrderRecord), self.ledger.records("tx", Transaction)
-        return read(records, transactions, self._old())
+        return read(records, transactions, self._old(), before)
 
     def _orders(self) -> Dict[str, PurchaseOrder]:
         return self._all().shown
@@ -136,8 +150,11 @@ class PurchasesService:
 
     def find_outside_ledger(self, platform: str, external_order_id: Optional[str]) -> Optional[PurchaseOrder]:
         """The same, but only among orders that are no purchase of the ledger: not moved yet, or only notes."""
+        return self._duplicate(self.outside_ledger(), platform, external_order_id)
+
+    def outside_ledger(self) -> List[PurchaseOrder]:
         orders = self._all()
-        return self._duplicate((o for i, o in orders.shown.items() if orders.parts(i)[1] is None), platform, external_order_id)
+        return [order for i, order in orders.shown.items() if orders.parts(i)[1] is None]
 
     @staticmethod
     def _duplicate(orders: Iterable[PurchaseOrder], platform: str, external_order_id: Optional[str], fingerprint: Optional[str] = None,
@@ -152,14 +169,31 @@ class PurchasesService:
                 return order
         return None
 
+    @staticmethod
+    def _equal_just_now(orders: Iterable[PurchaseOrder], new: PurchaseOrder) -> Optional[PurchaseOrder]:
+        """The same purchase recorded within the last minutes: perhaps sent again because the answer got lost. Two really equal
+        ones are possible, so it is only named."""
+        def content(order: PurchaseOrder) -> Any:
+            return order_fingerprint(order.platform, order.seller, order.order_date, order.items), order.public()["total"]
+
+        if new.external_order_id:  # that tells them apart
+            return None
+        since = _moment(new.created_at) - EQUAL_WITHIN
+        return next((o for o in orders if o.status != "undone" and _moment(o.created_at) >= since and content(o) == content(new)), None)
+
+    def _printing(self, card_id: int, variant_id: Optional[str]) -> Optional[ItemRef]:
+        from src.services.sealed.items import known_item  # it knows the entries, which know this module
+
+        return known_item(ItemRef(kind="card", key=f"{card_id}/{variant_id}"), self.ledger) if variant_id else None
+
     def purchases_for_variant(self, card_id: int, variant_id: Optional[str] = None) -> List[Dict[str, Any]]:
         """Every purchase of a card (or one printing), newest first, with its order context."""
-        rows = []
+        rows, wanted = [], self._printing(card_id, variant_id)
         for order in self.list_orders(card_id=card_id):
             if order.status == "undone":
                 continue
             for item in order.items:
-                if item.card_id != card_id or (variant_id and item.variant_id != variant_id):
+                if item.card_id != card_id or (wanted and not card_ref(item).same_item(wanted)):
                     continue
                 rows.append({
                     "order_id": order.id, "platform": order.platform, "seller": order.seller,
@@ -167,6 +201,20 @@ class PurchasesService:
                     "currency": order.currency, **item.model_dump(mode="json"),
                 })
         return rows
+
+    def purchases_in(self, card_id: int, collection: str, lots: Mapping[str, int], variant_id: Optional[str] = None) -> List[Dict[str, Any]]:
+        """As :meth:`purchases_for_variant`, with ``here``: how many of the copies lie in this collection now. ``lots`` says
+        it for the purchases of the ledger; an order that was not moved there yet names its collection itself."""
+        orders, here, wanted = self._all(), [], self._printing(card_id, variant_id)
+        for order in self.list_orders(card_id=card_id):
+            if order.status == "undone":
+                continue
+            _, tx = orders.parts(order.id)
+            lines = shown_lines(tx)
+            for number, item in enumerate(order.items):
+                if item.card_id == card_id and (wanted is None or card_ref(item).same_item(wanted)):
+                    here.append(lots.get(f"{tx.id}:{lines[number].id}", 0) if tx else item.quantity if item.collection == collection else 0)
+        return [{**row, "here": copies} for row, copies in zip(self.purchases_for_variant(card_id, variant_id), here)]
 
     def cost_basis(self, card_id: int, variant_id: Optional[str] = None) -> Dict[str, Dict[str, float]]:
         """``{currency: {"quantity", "cost", "average"}}`` over all purchases (shipping not allocated)."""
@@ -226,8 +274,11 @@ class PurchasesService:
             if duplicate is not None:
                 raise DuplicateOrderError(duplicate.id)
             order = new(uuid.uuid4().hex[:12], draft.now)
+            equal = None if allow_duplicate else self._equal_just_now(self._all(draft).shown.values(), order)
             write(draft, self.products, order, None, None)
-            return {"id": order.id, "at": draft.now}
+            return {"id": order.id, "at": draft.now, **({"warnings": [
+                f"An equal purchase was recorded shortly before ({equal.id}, {equal.created_at}). Both are kept. If it is the same one, "
+                "undo or delete one of them."]} if equal else {})}
 
         done = self.ledger.run(RECORD, change, summary=f"Recorded {data.platform} order {data.external_order_id or ''}".strip(),
                                request_id=request_id, payload=payload or [data, allow_duplicate], entity="purchase", action="create")
@@ -263,9 +314,13 @@ class PurchasesService:
         done = self._change("undo order", order_id, change, summary=f"Marked order {order_id} undone (import undone)")
         return self.get_order(done.result["id"])
 
-    def _delete(self, draft: Draft, orders: Orders, order: PurchaseOrder) -> Dict[str, Any]:
+    def _delete(self, draft: Draft, orders: Orders, order: PurchaseOrder, release_sales: bool = False) -> Dict[str, Any]:
         record, tx = orders.parts(order.id)
+        draft.remove(ORDER_TIMES, order.id)
+        draft.remove(ORDER_CHANGES, order.id)
         if tx is not None:
+            if release_sales:
+                release(draft, tx)
             draft.remove("tx", tx.id)
         if order.id in self._old():  # so that it does not come back from there
             draft.put(KIND, order.id, OrderRecord(id=order.id, state="deleted", created_at=order.created_at, updated_at=draft.now))
@@ -273,47 +328,34 @@ class PurchasesService:
             draft.remove(KIND, order.id)
         return {"id": order.id}
 
-    def check_delete(self, order_id: str) -> None:
+    def check_delete(self, order_id: str, release_sales: bool = False) -> None:
         """Raises what :meth:`delete_order` would, before anything else is changed for it."""
         with self.ledger.journal.lock:
             self.ledger.book()  # catches up with the file
             draft = Draft(self.ledger)
             orders = self._all(draft)
-            self._delete(draft, orders, self._get(orders, order_id))
+            self._delete(draft, orders, self._get(orders, order_id), release_sales)
             draft.book()
 
-    def delete_order(self, order_id: str, request_id: Optional[str] = None) -> Outcome:
-        """Only the order. Refused while sales or openings use its copies. With its cards and prices as one step:
+    def delete_order(self, order_id: str, request_id: Optional[str] = None, *, release_sales: bool = False) -> Outcome:
+        """Only the order. Refused while sales or openings use its copies; with ``release_sales`` its sales stay with an
+        unknown cost, and only openings refuse. With its cards and prices as one step:
         :func:`src.services.purchase_import.delete_order_with_cards`."""
-        return self._change("delete order", order_id, self._delete, summary=f"Deleted order {order_id}", action="delete", request_id=request_id)
+        return self._change("delete order", order_id, partial(self._delete, release_sales=release_sales), summary=f"Deleted order {order_id}", action="delete", request_id=request_id)
 
-    def add_attachment(self, order_id: str, filename: str, content: bytes) -> PurchaseOrder:
-        safe = re.sub(r"[^A-Za-z0-9._-]+", "_", os.path.basename(filename or "order.pdf"))[:80] or "order.pdf"
-        if not safe.lower().endswith(".pdf"):
-            raise ValueError("Only PDF attachments are supported")
-        order_id = self.get_order(order_id).id
-        stored = f"{order_id}-{safe}"
-        with lock_for(os.path.join(self.attachments_dir, stored)):
-            os.makedirs(self.attachments_dir, exist_ok=True)
-            with open(os.path.join(self.attachments_dir, stored), "wb") as handle:
-                handle.write(content)
+    def brought(self, order_id: str) -> Tuple[Optional[Transaction], List[Tuple[Line, Put, int]]]:
+        """An imported order, and which copies it put into a collection that are neither sold nor lost: ``(line, where, copies)``."""
+        with self.ledger.journal.lock:
+            book, tx = self.ledger.book(), self.ledger.records("tx", Transaction).get(order_id)
+            if tx is None or not is_imported(tx):
+                return None, []
+            lots = {lot.id: lot for lot in book.lots.values() if lot.transaction_id == tx.id}
+        return tx, of_lines(tx, lots, placed(operations.operations, tx, order_id))
 
-            def change(draft: Draft, orders: Orders, order: PurchaseOrder) -> Dict[str, Any]:
-                record, tx = orders.parts(order.id)
-                if stored not in order.attachments:
-                    order.attachments.append(stored)
-                if record is None and tx is None:  # still in the old file
-                    order.updated_at = draft.now
-                    write(draft, self.products, order, None, None)
-                else:
-                    record = record.model_copy(deep=True) if record else OrderRecord(
-                        id=order.id, transaction_id=tx.id, source="ledger", created_at=tx.created_at)
-                    record.attachments, record.updated_at = order.attachments, draft.now
-                    draft.put(KIND, order.id, record)
-                return {"id": order.id}
-
-            self._change("attach to order", order_id, change, summary=f"Attached {safe}")
-        return self.get_order(order_id)
+    def prices_given(self, order_id: str) -> List[Given]:
+        """Prices that the import of this order gave to copies which were in the collection before."""
+        tx = self.ledger.records("tx", Transaction).get(order_id)
+        return given(operations.operations, tx) if tx is not None and is_imported(tx) else []
 
     # ---------------------------------------------------------------- the old file
     def waiting(self) -> int:

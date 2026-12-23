@@ -19,6 +19,11 @@ How the prices get here is described in [Updates.md](Updates.md).
 (`rule`, now `combined-4`), so a value that was stored earlier can be explained later. The numbers in the rule are in
 `src/services/price_rule.py`.
 
+A list, a deck or a chart shows a printing without any of these at the general Cardmarket price of its card, if the
+catalog has one (state `card`, "from €0.15"). It belongs to the cheapest printing, so it is never part of what a
+collection is worth; those copies count as "without a price". Amounts in dollars, such as the catalog's `set_price`, are
+never used as euros. The old pages did that, so the value of a collection can be lower after the update.
+
 `marks` says how the value came about. No mark: it is the European price of exactly this printing.
 
 | Mark | Meaning |
@@ -118,24 +123,57 @@ Measured on 22 December 2026 with a real catalog (14,239 English and 14,156 Germ
   costs a file read per card.
 - **Card screen.** The price panel and the list of printings load off the event loop.
 
+The card page links to the printing at Cardmarket. A page typed in for the printing (`cardmarket_url`) comes first, then
+its one certain product. If it is not certain, the page offers the possible versions with their prices, and the right one
+can be kept, which is the same as `PUT /prices/links`. Without any product it is a search for name and code. The app
+itself never opens these addresses. They are made in one place, `src/services/market_links.py`.
+
+German, French and other printings use the price of the printing with the same number. Cardmarket has no price per
+language, and one page for all languages of a European print, so `-DE003` and `-G003` lead to the page of `-EN003`. An old
+code without letters (North America), `-AE` (Asia), `-KR` and `-JP` are other prints: they take over the price if nothing
+better is known, but such a page is only offered to look at (`same_print` in `src/services/art_sources.py`).
+
+## Where it is shown
+
+Lists, decks and charts take their price from `updates.shown_prices` (`src/services/shown_price.py`), so they never
+disagree with the page of a card. As long as no market prices were collected, and for a printing that is newer than the
+last calculation, it gives the recorded price. A deck counts the cheapest printing that has a value; a mere offer counts
+only if no printing has one.
+
 ## API
 
 | Call | Answer |
 | --- | --- |
 | `GET /prices/value?item=&day=` | One value with range, state, sources and notes |
 | `GET /prices/history?item=&from=&to=&max_points=` | The chart: combined line, averages before the first day, US prices in dollars and converted, recorded prices. Days without a price are left out, never filled in |
-| `GET`, `PUT`, `DELETE /prices/links` | The products behind an item |
-| `GET /app/prices`, `/app/prices/{version}` | Today's values of the whole catalog in one file, in whole cents |
+| `GET`, `PUT`, `DELETE /prices/links` | The products behind an item, and its page at Cardmarket |
+| `GET /prices/current`, `/prices/current/{version}` | Today's values of the whole catalog in one file, in whole cents |
 | `GET /collections/{file}/value-history` | One total per day: copies, value, lowest and highest possible value, copies without a price, and the value by mark (`kinds`) and by state |
 
 An item is `card:<card id>/<variant id>` or `sealed:cm-<Cardmarket product number>`.
 
 The total of a day is written after the prices came in, and again when a collection changes on the same day (at most
-once an hour). After that day it never changes. Days on which the app did not run are missing. The totals of a deleted
+once an hour). After that day it never changes. A copy with only a cheapest offer counts with it, as an uncertain one, as
+in the lists; the file keeps these offers apart (`unpriced_offers`). Days on which the app did not run are missing. The totals of a deleted
 collection are kept in the file under `closed` and never mix with a new collection of the same name.
 
 `collection_totals.json` and `recorded_links.json` cannot be built again. If one of them cannot be read, nothing is
 written to it: calls that need it answer 503, the job shows the reason, and a damaged file is also copied aside.
+
+## Sealed products of a set
+
+The values job also works out which of Cardmarket's sealed products belong to which set (`src/services/set_products.py`,
+kept in `links.json.gz`). A wrong product under a set is worse than a missing one, so a part of a name is never enough:
+
+- **By name:** all words of the product's name, without those of the packaging ("Booster Box", "Case"), are the name of
+  exactly one set, and the cards that Cardmarket files with it do not contradict.
+- **By cards:** those cards belong to one set only, and the names agree or at least 15 cards are the same.
+
+A product of "Alpha Set: Special Edition" is also shown under "Alpha Set" if both have the same code. Asian editions,
+opened products, value boxes, tickets and lots are left out.
+
+The names are part of the catalog the browser keeps, so the page of a set can lay the products out at once. Their prices
+follow in an answer of their own.
 
 ## Files in `data/prices/`
 

@@ -35,6 +35,7 @@ EXACT = "exact"  # in ``kinds``: the value has no mark
 
 def total(book: PriceBook, collection: Any, day: str) -> Dict[str, Any]:
     """Copies, value, range, and how the value came about. A copy without a price counts as unpriced, never as 0 euro.
+    One with only a cheapest offer does too, and its offer stands apart; :func:`with_offers` puts them together.
 
     ``kinds``: copies and value by mark (``market_values.MARKS``, or exact); a copy with two marks is in both.
     ``states``: copies and value by state (normal, medium, low, converted, offer_only, none); each copy once."""
@@ -76,6 +77,17 @@ def total(book: PriceBook, collection: Any, day: str) -> Dict[str, Any]:
             "oldest_price_date": min(dates, default=None), "usd_per_eur": rate, "rule_version": price_rule.RULE}
 
 
+def with_offers(stored: Mapping[str, Any]) -> Dict[str, Any]:
+    """A day as it is shown: a copy with only a cheapest offer counts with it, as an uncertain one, like in every list.
+
+    The file keeps the offers apart. So this holds for the days before it was decided too, and no step comes into the chart."""
+    offers, states = stored["unpriced_offers"], stored["states"]
+    copies = states.get("offer_only", {"copies": 0})["copies"]
+    return {**stored, **{name: stored[name] + offers for name in ("value", "low", "high", "uncertain_value")},
+            "unpriced_copies": stored["unpriced_copies"] - copies, "uncertain_copies": stored["uncertain_copies"] + copies,
+            "states": {**states, **({"offer_only": {"copies": copies, "value": offers}} if copies else {})}}
+
+
 class CollectionTotals:
     def __init__(self, book: PriceBook, persistence: Callable[[], PersistenceManager], today: Callable[[], date] = date.today):
         self.book, self.persistence, self.today = book, persistence, today
@@ -97,11 +109,24 @@ class CollectionTotals:
     def _all(self) -> Dict[str, Dict[str, Dict[str, Any]]]:
         return self._document()["collections"]
 
-    def close(self, name: str) -> None:
+    def close(self, name: str, change: Optional[str] = None) -> None:
         """The collection was deleted. Its totals stay, but no longer under its name."""
         with self._held():
             document = self._document()
-            if _close(document, name):
+            if _close(document, name, change):
+                write_json(self.path, document)
+
+    def reopen(self, name: str, now: Optional[str] = None, change: Optional[str] = None) -> None:
+        """A deleted collection was brought back, and its history with it. ``now``: its name from now on; ``change``:
+        the deletion, for of the same name there can have been several."""
+        with lock_for(self.path):
+            document = self._document()
+            all_closed = [one for one in reversed(document["closed"]) if one["name"] == name]
+            closed = next((one for one in all_closed if change and one.get("change") == change), None) or next(
+                (one for one in all_closed if not one.get("change")), None)
+            if closed and (now or name) not in document["collections"]:
+                document["closed"].remove(closed)
+                document["collections"][now or name] = closed["days"]
                 write_json(self.path, document)
 
     def rename(self, old: str, new: str) -> None:
@@ -124,7 +149,7 @@ class CollectionTotals:
     def stamps(self) -> Dict[str, str]:
         """Changes with every change of a collection, so that the day's total can be brought up to date."""
         manager = self.persistence()
-        return {name: str(self.book._stamp(os.path.join(manager.data_dir, name))) for name in manager.list_collections()}
+        return {name: str(self.book.changed_at(os.path.join(manager.data_dir, name))) for name in manager.list_collections()}
 
     def record(self, check: Check = never) -> Dict[str, Any]:
         """Write today's totals (again, if they are there: the last run of a day counts)."""
@@ -154,10 +179,10 @@ class CollectionTotals:
         return {"day": day, "collections": len(totals), "failed": failed}
 
 
-def _close(document: Dict[str, Any], name: str) -> bool:
+def _close(document: Dict[str, Any], name: str, change: Optional[str] = None) -> bool:
     days = document["collections"].pop(name, None)
     if days:
-        document["closed"].append({"name": name, "closed_at": iso(now()), "days": days})
+        document["closed"].append({"name": name, "closed_at": iso(now()), "days": days, **({"change": change} if change else {})})
     return days is not None
 
 

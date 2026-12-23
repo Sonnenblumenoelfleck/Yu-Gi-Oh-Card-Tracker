@@ -42,6 +42,7 @@ import re
 import shutil
 import tempfile
 import time
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional, Protocol, Sequence, Tuple
@@ -49,6 +50,7 @@ from urllib.parse import urlsplit
 
 from src.core import rarities
 from src.core.file_locks import lock_for
+from src.services.sources import reason as plain_reason
 
 logger = logging.getLogger(__name__)
 
@@ -99,36 +101,75 @@ class HttpResponse:
     body: bytes
 
 
+unanswered: ContextVar[Optional[List[str]]] = ContextVar("unanswered", default=None)
+
+
+def note_error(error: BaseException) -> None:
+    """Tell whoever wants a picture that its site gave no answer at all, not even that there is none."""
+    import aiohttp
+
+    told = unanswered.get()
+    causes = (error, error.__cause__)
+    if told is not None and any(isinstance(one, (aiohttp.ClientError, TimeoutError)) and not isinstance(one, ValueError) for one in causes):
+        told.append(type(error).__name__)
+
+
 class HttpClient(Protocol):
     async def get(self, url: str, params: Optional[Mapping[str, Any]] = None,
                   max_bytes: int = MAX_IMAGE_BYTES) -> HttpResponse: ...
 
 
+MAX_REDIRECTS = 4
+
+
+class WrongAddress(ValueError):
+    """The picture is somewhere the client may not ask."""
+
+
 class AiohttpClient:
     """The real HTTP client: one session, a User-Agent, a timeout and a body cap."""
 
-    def __init__(self, user_agent: str, timeout: float = 30.0):
+    def __init__(self, user_agent: str, timeout: float = 30.0, allowed: Optional[Callable[[str], bool]] = None):
+        self.allowed = allowed  # with it, every address is checked, also after a redirect
         self.user_agent = user_agent
         self.timeout = timeout
         self._session = None
 
     async def get(self, url: str, params: Optional[Mapping[str, Any]] = None,
                   max_bytes: int = MAX_IMAGE_BYTES) -> HttpResponse:
+        """``WrongAddress`` if ``allowed`` does not take the address, or one that it leads on to."""
         import aiohttp
+        from yarl import URL
+
+        from src.services.remote_picture import public_connector  # a card of one's own can name any address
 
         if self._session is None:
             self._session = aiohttp.ClientSession(
+                connector=public_connector(),
                 headers={"User-Agent": self.user_agent}, timeout=aiohttp.ClientTimeout(total=self.timeout))
+        if self.allowed is not None:
+            for _ in range(MAX_REDIRECTS + 1):
+                if not self.allowed(url):
+                    raise WrongAddress(f"Refusing to load from {urlsplit(url).hostname}")
+                async with self._session.get(url, params=params, allow_redirects=False) as response:
+                    if response.status not in (301, 302, 303, 307, 308) or not response.headers.get("Location"):
+                        return await self._read(response, max_bytes)
+                    url, params = str(response.url.join(URL(response.headers["Location"]))), None
+            raise WrongAddress("The address leads on to too many others")
         async with self._session.get(url, params=params, allow_redirects=True) as response:
-            # read(n) returns what has arrived so far, not n bytes: read until the end or the cap.
-            chunks: List[bytes] = []
-            size = 0
-            async for chunk in response.content.iter_chunked(64 * 1024):
-                chunks.append(chunk)
-                size += len(chunk)
-                if size > max_bytes:
-                    break
-            return HttpResponse(response.status, dict(response.headers), b"".join(chunks))
+            return await self._read(response, max_bytes)
+
+    @staticmethod
+    async def _read(response: Any, max_bytes: int) -> HttpResponse:
+        # read(n) returns what has arrived so far, not n bytes: read until the end or the cap.
+        chunks: List[bytes] = []
+        size = 0
+        async for chunk in response.content.iter_chunked(64 * 1024):
+            chunks.append(chunk)
+            size += len(chunk)
+            if size > max_bytes:
+                break
+        return HttpResponse(response.status, dict(response.headers), b"".join(chunks))
 
     async def close(self) -> None:
         if self._session is not None:
@@ -273,6 +314,7 @@ def to_jpeg(data: bytes, width: Optional[int] = None) -> bytes:
         return out.getvalue()
 
 
+NORMAL_WIDTH = 421  # what the largest tile needs on a sharp screen
 REPLACED_DIR = ".replaced"  # inside the images folder: backups of files the sync replaced
 
 
@@ -302,6 +344,35 @@ def write_image(images_dir: str, filename: str, data: bytes, replace: bool = Fal
     return True
 
 
+LEAST_WIDTH = 100  # the pictures that the sources of the catalog have are wider
+
+
+def _is_linked(image_id: int, url: str) -> bool:
+    """The owner chose this address, for a card of their own: any size is right."""
+    from src.services.sources import SourceClient
+    from src.services.ygo_api import ygo_service
+
+    try:
+        SourceClient.source_for(url)
+    except ValueError:
+        return True
+    doc, _ = ygo_service.overlay.load_with_fallback()
+    own = (entry.get("card") for cards in doc["languages"].values() for entry in (cards.get("cards") or {}).values())
+    return any(image_id in (card.get("id"), *(image.get("id") for image in card.get("card_images") or [])) for card in own if card)
+
+
+def store_picture(images_dir: str, filename: str, body: bytes, high: bool, url: str) -> bool:
+    """Keep a downloaded card picture as the pages show it: JPEG, the small one not too wide. False: it is not a
+    complete picture, or too small to be a card of the catalog."""
+    info = image_info(body) if len(body) <= MAX_IMAGE_BYTES else None
+    if info is None or info[1] < LEAST_WIDTH and not _is_linked(validate_image_filename(filename)[0], url):
+        return False
+    width = None if high else NORMAL_WIDTH  # some sources only have the original
+    fits = info[0] == "JPEG" and (width is None or info[1] <= width)
+    write_image(images_dir, filename, body if fits else to_jpeg(body, width))
+    return True
+
+
 # The views fetch a page of images while the user waits: higher limits for YGOPRODeck's CDN.
 VIEW_HOST_LIMITS = {"ygoprodeck": (8, 0.05), "yugipedia": (1, 1.0), "ygoresources": (2, 0.5), "konami": (1, 6.0),
                     "other": (2, 0.5)}
@@ -310,7 +381,8 @@ VIEW_HOST_LIMITS = {"ygoprodeck": (8, 0.05), "yugipedia": (1, 1.0), "ygoresource
 async def fetch_images(images_dir: str, url_map: Mapping[int, str], high: bool,
                        progress: Optional[Callable[[float], None]] = None) -> Dict[int, bool]:
     """On-demand downloads for the views (#621 R1-06): polite fetcher with the app's User-Agent,
-    complete-image check, JPEG on disk, atomic write that never replaces a valid file."""
+    complete-image check, JPEG on disk, atomic write that never replaces a valid file. A picture that cannot be had,
+    also one without a number (an old scan can lack it), is ``False`` and never stops the others."""
     from src.services.async_utils import io_bound
 
     client = AiohttpClient(configured_user_agent())
@@ -322,23 +394,21 @@ async def fetch_images(images_dir: str, url_map: Mapping[int, str], high: bool,
         nonlocal done
         ok = False
         try:
+            filename = image_filename(image_id, high)
             response = await fetcher.get(url)
-            info = image_info(response.body) if response.status == 200 and len(response.body) <= MAX_IMAGE_BYTES else None
-            if info is None:
-                logger.warning("Image %s from %s: HTTP %s, not a complete image", image_id, url, response.status)
-            else:
-                data = response.body if info[0] == "JPEG" else await io_bound(to_jpeg, response.body)
-                await io_bound(write_image, images_dir, image_filename(image_id, high), data)
-                ok = True
+            ok = response.status == 200 and await io_bound(store_picture, images_dir, filename, response.body, high, url)
+            if not ok:
+                logger.warning("Image %s from %s: HTTP %s, not a complete image of a card", image_id, url, response.status)
         except Exception as exc:  # one bad image must not stop the page
             logger.warning("Image %s from %s failed: %s", image_id, url, exc)
+            note_error(exc)
         results[image_id] = ok
         done += 1
         if progress:
             progress(done / max(1, len(url_map)))
 
     try:
-        await asyncio.gather(*(one(int(i), u) for i, u in url_map.items() if u))
+        await asyncio.gather(*(one(i, u) for i, u in url_map.items() if u))
     finally:
         await client.close()
     return results
@@ -1278,6 +1348,7 @@ class SyncJob:
         self.status: Dict[str, Any] = {"state": "idle"}
         self.last_report: Optional[Dict[str, Any]] = None
         self._sync: Optional[ImageSync] = None
+        self._cancel_asked = False  # before there was a sync to cancel
         self._task: Optional[asyncio.Task] = None
 
     async def load_inputs(self) -> Tuple[Dict[str, Any], Dict[str, Any]]:
@@ -1316,16 +1387,35 @@ class SyncJob:
         if options.max_lookups is None:
             options.max_lookups = configured_max_lookups()
         self.status = {"state": "running", "dry_run": options.dry_run, "done": 0, "total": None}
+        from src.services.jobs import jobs
+
+        with jobs.follow("image_sync", "Looking for missing card pictures" if options.dry_run else "Fetching card pictures",
+                         cancel=self.cancel) as job:
+            def tell(info: Dict[str, Any]) -> None:
+                job.done, job.total = info.get("done") or 0, info.get("total")
+                jobs.tell(job)
+                if progress:
+                    progress(info)
+
+            report = await self._work(options, client, tell)
+            job.counts.update({name: value for name, value in report["download"].items()
+                               if isinstance(value, int) and not isinstance(value, bool)})
+            if report.get("cancelled"):
+                job.state = "cancelled"
+            return report
+
+    async def _work(self, options: SyncOptions, client: Optional[HttpClient],
+                    progress: Callable[[Dict[str, Any]], None]) -> Dict[str, Any]:
         owned = None
         try:
             catalog, collections = await self.load_inputs()
             plan = build_plan(catalog, collections)
             self._sync, owned = self._make(options, client)
+            self._sync.cancelled = self._cancel_asked
 
             def on_progress(info: Dict[str, Any]) -> None:
                 self.status.update(info)
-                if progress:
-                    progress(info)
+                progress(info)
 
             report = await self._sync.run(plan, options, on_progress)
             self.last_report = report
@@ -1339,10 +1429,10 @@ class SyncJob:
                            "dry_run": options.dry_run, "finished_at": report.get("finished_at")}
             return report
         except Exception as exc:
-            self.status = {"state": "failed", "error": str(exc)[:300]}
+            self.status = {"state": "failed", "error": plain_reason(exc)[:300]}
             raise
         finally:
-            self.running = False
+            self.running = self._cancel_asked = False
             self._sync = None
             if owned is not None:
                 await owned.close()
@@ -1362,10 +1452,12 @@ class SyncJob:
         self._task = asyncio.get_running_loop().create_task(runner())
 
     def cancel(self) -> bool:
+        if not self.running:
+            return False
+        self._cancel_asked = True
         if self._sync is not None:
             self._sync.cancelled = True
-            return True
-        return False
+        return True
 
 
 sync_job = SyncJob()

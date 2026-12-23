@@ -5,6 +5,7 @@ import io
 import json
 import os
 import random
+import re
 import shutil
 import threading
 import time
@@ -17,6 +18,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import src.services.catalog_updates as cu
+import src.services.ygo_api as ygo_api
 from src.api import common, routes_collections, routes_updates
 from src.api.auth import get_principal
 from src.core.audit import audit
@@ -36,6 +38,8 @@ from tests.test_catalog_auto import _codes, _restore_rows, env  # noqa: F401 (fi
 from tests.test_catalog_base import run
 
 CARD = "First Dragon"
+# Beside the good copy of the own changes: its former versions by time, and its place in the history of this device.
+NOTES = re.compile(r"overlay\.last-good(-[0-9-]{22}|\.info)\.json")
 
 
 def _lists(env, *rows):  # noqa: F811
@@ -82,7 +86,8 @@ def world(env):  # noqa: F811
     env.own, env.owned = own, owned
     env.files = lambda: {str(p.relative_to(env.tmp)): p.read_bytes() for p in env.tmp.rglob("*") if p.is_file()
                          and p.parts[len(env.tmp.parts)] in ("data", "db") and "collections" in p.parts + ("collections",) and
-                         (p.parent.name == "collections" or p.name.startswith(("card_db", "overlay"))) and not p.name.endswith(".lock")}
+                         (p.parent.name == "collections" or p.name.startswith(("card_db", "overlay"))) and not p.name.endswith(".lock")
+                         and not NOTES.fullmatch(p.name)}
     env.topics = lambda: {g["topic"]: [q["current"] for q in g["entries"]] for g in env.repair.status()["groups"]}
     return env
 
@@ -232,6 +237,18 @@ def test_a_second_run_changes_nothing(world):
     assert world.go()["repair"]["corrected"] == 0 and world.files() == files
     cu.write_json(world.store.path("repair"), {**world.repair.state(), "stamp": None})
     assert run(world.repair.run(["en"]))["corrected"] == 0 and world.files() == files
+
+
+def test_a_correction_waits_while_the_own_changes_are_damaged_and_stops_no_update(world):
+    _faulty(world)
+    path = ygo_api.overlay_path()
+    whole = open(path, "rb").read() if os.path.exists(path) else b""
+    with open(path, "wb") as handle:
+        handle.write(b"{cut")
+    owned = world.owned()
+    assert world.go()["repair"]["corrected"] == 0 and world.owned() == owned and open(path, "rb").read() == b"{cut"
+    run(world.service.use_good_overlay()) if whole else os.remove(path)
+    assert world.go()["repair"]["corrected"] > 0
 
 
 def test_two_devices_write_the_same_files(world, monkeypatch):
@@ -427,7 +444,7 @@ def test_one_answer_for_a_kind_of_fault(world):
     world.own(*[_stack(f"GAM-DE05{n}", "Common", 1) for n in (0, 1)], _stack("GAM-DE052", "New", 1))
     world.go()
     assert {t: len(e) for t, e in world.topics().items()} == {"stock": 2, "no_rarity": 1}
-    assert run(world.repair.answer([{"topic": "stock", "decision": "keep"}])) == {"answered": 2, "corrected": 0, "skipped": []}
+    assert run(world.repair.answer([{"topic": "stock", "decision": "keep"}])) == {"answered": 2, "corrected": 0, "skipped": [], "waiting": False}
     assert list(world.topics()) == ["no_rarity"] and ("GAM-DE050", "Common", 1) in world.owned()
     assert run(world.repair.answer([{"topic": "no_rarity", "decision": "fix"}]))["skipped"]
     assert run(world.repair.answer([{"topic": "no_rarity", "decision": "fix", "choice": 1}]))["corrected"] == 1
@@ -493,7 +510,7 @@ def test_the_api_shows_answers_and_undoes_a_repair(world, monkeypatch):
     detail = api.get(f"/api/v1/updates/catalog/repairs/{last['id']}").json()
     assert detail["changes"][0]["kind"] == "owned" and detail["total"] == len(detail["changes"])
     done = api.post("/api/v1/updates/catalog/repair/answers", json={"answers": [{"topic": "stock", "decision": "fix"}]}).json()
-    assert done == {"answered": 1, "corrected": 1, "skipped": []} and ("GAM-DE054", "Short Print", 5) in world.owned()
+    assert done.pop("undo_id") and done == {"answered": 1, "corrected": 1, "waiting": False, "soon": False, "skipped": []} and ("GAM-DE054", "Short Print", 5) in world.owned()
     for repair in api.get("/api/v1/updates/catalog/repairs").json():
         assert api.post(f"/api/v1/updates/catalog/repairs/{repair['id']}/undo").json()["kept"] == []
         assert api.post(f"/api/v1/updates/catalog/repairs/{repair['id']}/undo").status_code == 409
@@ -690,18 +707,187 @@ def test_guard_a_repair_that_changes_anything_else_is_refused(world, monkeypatch
 
     monkeypatch.setattr(catalog_repair.LanguageRepair, "run", run_)
     monkeypatch.setattr(world.service, "_view_of", wrong)
-    with pytest.raises(RepairRefused, match=message):
+    if fault in ("card", "order"):  # not about one card
+        with pytest.raises(RepairRefused, match=message):
+            run(world.repair.run(["en"]))
+    else:
+        assert run(world.repair.run(["en"]))["corrected"] == 0
+        (question,) = world.repair.status()["groups"][0]["entries"]
+        assert question["topic"] == "left" and message in question["reason"] and question["card_id"] == 1
+    assert world.files() == start
+
+
+def _other_card(world):
+    """Card 2 has a fault too, in the same collection."""
+    _lists(world, *_regions((50, 51)), *[(*row, "Second Mage") for row in _regions((60,))])
+    world.own(_stack("GAM-G050", "Super Rare", 2), _stack("GAM-G060", "Super Rare", 3, card=2, image=2))
+
+
+@pytest.mark.parametrize("languages", [["en"], ["en", "de"], ["de", "en"]])
+def test_a_card_that_cannot_be_corrected_does_not_hold_up_the_others(world, monkeypatch, languages):
+    _other_card(world)
+    if "de" in languages:
+        world.web.cards["de"] = world.web.cards["en"]
+        run(world.service.fetch_card_database("de"))
+    _update_only(world, monkeypatch)
+    real = catalog_repair.LanguageRepair._card
+
+    def wrong(self, card):
+        card = real(self, card)
+        return {**card, "desc": "Something else"} if card["id"] == 1 and self.language == "en" else card
+
+    monkeypatch.setattr(catalog_repair.LanguageRepair, "_card", wrong)
+    before = totals(world.persistence.load_collection("Main.json"))
+    start = world.files()
+    run(world.repair.run(languages))
+    assert world.owned() == {("GAM-G050", "Super Rare", 2), ("GAM-DE060", "Super Rare", 3)}
+    assert totals(world.persistence.load_collection("Main.json")) == before
+    (group,) = world.repair.status()["groups"]
+    (question,) = group["entries"]
+    assert (question["topic"], question["card_id"], question["copies"], question["name"]) == ("left", 1, 2, CARD)
+    assert question["current"]["set_code"] == "GAM-G050" and question["wanted"] == {"set_code": "GAM-DE050", "rarity": "Super Rare"}
+    after = world.files()
+    cu.write_json(world.store.path("repair"), {**world.repair.state(), "stamp": None})
+    assert run(world.repair.run(languages))["corrected"] == 0 and world.files() == after
+
+    # "Keep mine" ends the question; without the fault the card is corrected like any other.
+    run(world.repair.answer([{"topic": "left", "decision": "keep"}]))
+    assert world.repair.status()["groups"] == []
+    assert run(world.repair.undo(world.repair.repairs()[-1]["id"]))["kept"] == [] and world.files() == start
+    monkeypatch.setattr(catalog_repair.LanguageRepair, "_card", real)
+    cu.write_json(world.store.path("repair"), {**world.repair.state(), "stamp": None})
+    run(world.repair.run(languages))
+    assert ("GAM-DE050", "Super Rare", 2) in world.owned()
+
+
+@pytest.mark.parametrize("place", ["printing", "own change", "card", "collection"])
+def test_an_unexpected_error_in_one_card_does_not_stop_the_others(world, monkeypatch, place):
+    _other_card(world)
+    run(world.service.update_card_fields(1, {"desc": "My text."}))
+    _update_only(world, monkeypatch)
+    owner, name, card_of = {
+        "printing": (catalog_repair.catalog_faults, "judge", lambda lists, card_id, *_: card_id),
+        "own change": (catalog_repair.LanguageRepair, "_edits", lambda self, card, entry: card["id"]),
+        "card": (catalog_repair.LanguageRepair, "_card", lambda self, card: card["id"]),
+        "collection": (catalog_repair.CollectionEditor, "correct_printing", lambda collection, card_id, *_: card_id)}[place]
+    real = getattr(owner, name)
+
+    def broken(*args, **more):
+        if card_of(*args) == 1:
+            raise KeyError("something nobody thought of")
+        return real(*args, **more)
+
+    monkeypatch.setattr(owner, name, staticmethod(broken) if place == "collection" else broken)
+    before = totals(world.persistence.load_collection("Main.json"))
+    run(world.repair.run(["en"]))
+    assert world.owned() == {("GAM-G050", "Super Rare", 2), ("GAM-DE060", "Super Rare", 3)}
+    assert totals(world.persistence.load_collection("Main.json")) == before
+    ((question,),) = [group["entries"] for group in world.repair.status()["groups"]]
+    assert (question["topic"], question["card_id"], question["name"]) == ("left", 1, CARD) and "unexpected error" in question["reason"]
+
+
+def test_the_same_unexpected_error_in_many_cards_stops_early_and_is_explained_once(world, monkeypatch, caplog):
+    _other_card(world)
+    _update_only(world, monkeypatch)
+    start = world.files()
+    monkeypatch.setattr(catalog_repair, "LEFT_AT_MOST", 1)
+
+    def broken(*_):
+        raise KeyError("something nobody thought of")
+
+    monkeypatch.setattr(catalog_repair.catalog_faults, "judge", broken)
+    with pytest.raises(RepairRefused, match="More than 1 cards"):
+        run(world.repair.run(["en"]))
+    lines = [one for one in caplog.records if "could not be looked at" in one.getMessage()]
+    assert [bool(one.exc_info) for one in lines] == [True, False] and world.files() == start
+
+
+def test_a_question_is_answered_while_another_card_cannot_be_corrected(world, monkeypatch):
+    _lists(world, *_regions((50,)), *[(code, region, ["Short Print"], "Second Mage") for code, region, _ in _regions((60,))])
+    world.own(_stack("GAM-G050", "Super Rare", 2), _stack("GAM-DE060", "Common", 3, card=2, image=2))
+    _update_only(world, monkeypatch)
+    real = catalog_repair.LanguageRepair._card
+
+    def wrong(self, card):
+        card = real(self, card)
+        return {**card, "desc": "Something else"} if card["id"] == 1 else card
+
+    monkeypatch.setattr(catalog_repair.LanguageRepair, "_card", wrong)
+    run(world.repair.run(["en"]))
+    assert set(world.topics()) == {"left", "stock"}
+    done = run(world.repair.answer([{"topic": "stock", "decision": "fix", "choice": 0}]))
+    assert (done["answered"], done["waiting"]) == (1, False) and done["corrected"] > 0
+    assert world.owned() == {("GAM-G050", "Super Rare", 2), ("GAM-DE060", "Short Print", 3)}
+
+
+def test_with_many_such_cards_the_repair_itself_is_wrong_and_nothing_is_written(world, monkeypatch):
+    _other_card(world)
+    _update_only(world, monkeypatch)
+    start, real = world.files(), catalog_repair.LanguageRepair._card
+    monkeypatch.setattr(catalog_repair, "LEFT_AT_MOST", 1)
+    monkeypatch.setattr(catalog_repair.LanguageRepair, "_card", lambda self, card: {**real(self, card), "desc": "Something else"})
+    with pytest.raises(RepairRefused, match="other values"):
         run(world.repair.run(["en"]))
     assert world.files() == start
+
+
+@pytest.mark.parametrize("languages", [["en", "de"], ["de", "en"]])
+def test_with_many_such_cards_in_one_language_nothing_is_written_in_the_others_either(world, monkeypatch, languages):
+    _other_card(world)
+    world.web.cards["de"] = world.web.cards["en"]
+    run(world.service.fetch_card_database("de"))
+    _update_only(world, monkeypatch)
+    start, real = world.files(), catalog_repair.LanguageRepair._card
+    monkeypatch.setattr(catalog_repair, "LEFT_AT_MOST", 1)
+
+    def wrong(self, card):
+        card = real(self, card)
+        return {**card, "desc": "Something else"} if self.language == "de" else card
+
+    monkeypatch.setattr(catalog_repair.LanguageRepair, "_card", wrong)
+    with pytest.raises(RepairRefused, match="3 cards could not be corrected.*other values"):
+        run(world.repair.run(languages))
+    assert world.files() == start
+
+
+@pytest.mark.parametrize("name", ["review_queue.json", "scans/scans_temp.json", "imports/draft.json"])
+def test_a_row_without_a_rarity_stays_while_something_uses_it(world, monkeypatch, name):
+    """On the production data a saved question of Review named such a row, and that stopped everything."""
+    junk = {"set_name": "Gamma", "set_code": "GAM-EN001", "set_rarity": "New", "card_image_id": 1, "variant_id": "a" * 32}
+    _other_card(world)
+    _update_only(world, monkeypatch)
+    path = world.service._get_db_file("en")
+    with open(path, encoding="utf-8") as handle:
+        cards = json.load(handle)
+    real = {**junk, "set_rarity": "Ultra Rare", "variant_id": "b" * 32}
+    cards[0]["card_sets"] = [s for s in cards[0]["card_sets"] if s["set_code"] != "GAM-EN001"] + [real, junk]
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(cards, handle)
+    world.service._cards_cache.clear()
+    user = world.tmp / "data" / name
+    user.parent.mkdir(exist_ok=True)
+    user.write_text(json.dumps({"items": [{"card_id": 1, "variant_id": "a" * 32}]}))
+    run(world.repair.run(["en"]))
+    assert world.owned() == {("GAM-DE050", "Super Rare", 2), ("GAM-DE060", "Super Rare", 3)} and world.topics() == {}
+    assert _printings(world)["GAM-EN001", "New"] == "a" * 32
+
+    user.write_text("{}")  # answered: nothing uses it any more
+    cu.write_json(world.store.path("repair"), {**world.repair.state(), "stamp": None})
+    run(world.repair.run(["en"]))
+    assert ("GAM-EN001", "New") not in _printings(world) and ("GAM-EN001", "Ultra Rare") in _printings(world)
 
 
 def test_guard_a_collection_that_would_lose_copies_is_not_written(world, monkeypatch):
     _faulty(world)
     owned, real = world.owned(), catalog_repair.correct_collection
 
+    calls = []
+
     def wrong(collection, *args):
         found = real(collection, *args)
-        collection.cards[0].variants[0].entries[0].quantity += 1
+        calls.append(1)
+        if len(calls) > 1:  # not yet when it is tried
+            collection.cards[0].variants[0].entries[0].quantity += 1
         return found
 
     monkeypatch.setattr(catalog_repair, "correct_collection", wrong)
@@ -765,6 +951,7 @@ def _one_folder(world):
     world.updates.repair = world.repair = CatalogRepair(world.updates, world.persistence, world.operations, data_dir=str(data))
     return lambda: {str(p.relative_to(data)): p.read_bytes() for folder in ("db", "catalog", "collections", "changelogs", "operations")
                     for p in (data / folder).rglob("*") if p.is_file() and not p.name.endswith((".lock", ".part")) and p.name != "overlay.last-good.json"
+                    and not NOTES.fullmatch(p.name)
                     and "backup" not in p.parts and "pre_overlay" not in p.parts}
 
 

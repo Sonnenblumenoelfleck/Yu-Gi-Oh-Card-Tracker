@@ -29,7 +29,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
-from typing import Callable, Dict, Iterable, List, Mapping, Optional, Tuple
+from typing import Callable, Container, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from src.services.ledger.model import (
     ADJUST_IN, ADJUST_OUT, ADJUST_REASONS, ESTIMATE, NEVER_ARRIVED, Hold, ItemRef, OpenInfo, Pull, Transaction,
@@ -391,6 +391,7 @@ def opening_weights(info: OpenInfo, pulls: List[Pull], missing: int, typical: Op
 
 
 # What shared the cost of an opened product between its fixed contents (promos) and its packs.
+USES = {"sell": "the sale", "open": "the opening", "adjust": "the entry"}
 SPLIT_RULES = {
     "none": "there is only one of the two",
     "value": "opening-day values of the fixed cards and of a loose pack",
@@ -584,8 +585,12 @@ def update_book(book: Book, transactions: Mapping[str, Transaction], pulls: Mapp
     return new
 
 
-def build_book(transactions: Mapping[str, Transaction], pulls: Mapping[str, Pull], holds: Optional[Mapping[str, Hold]] = None) -> Book:
-    """Derive the whole book; raises :class:`LedgerError` if the records do not add up."""
+def build_book(transactions: Mapping[str, Transaction], pulls: Mapping[str, Pull], holds: Optional[Mapping[str, Hold]] = None,
+               stored: Optional[Container[Tuple[str, str, str]]] = None) -> Book:
+    """Derive the whole book; raises :class:`LedgerError` if the records do not add up.
+
+    ``stored``: before a write, which copies are taken from which lot already (item key, lot, item key of the lot). Those were the same
+    item when they were entered, also if the catalog says otherwise by now; anything new must be the same item today."""
     problems: List[str] = []
     txs = sorted(transactions.values(), key=lambda t: (t.seq, t.id))
     for tx in txs:
@@ -637,9 +642,10 @@ def build_book(transactions: Mapping[str, Transaction], pulls: Mapping[str, Pull
                 lot = book.lots.get(source.lot)
                 label = line.item.label or line.item.key if line.item else line.id
                 if lot is None:
-                    problems.append(f"{label}: the purchase or pull {source.lot} does not exist (any more)")
+                    problems.append(f"{label}: {USES.get(tx.type, 'an entry')} of {tx.date} needs copies whose purchase or opened product is not there (any more)")
                     continue
-                if line.item and not line.item.same_item(lot.item):
+                if line.item and not (line.item.same_item(lot.item) or line.item.can_be(lot.item) and (
+                        stored is None or (line.item.key, lot.id, lot.item.key) in stored)):
                     problems.append(f"{label}: {source.lot} is a different item ({lot.item.label or lot.item.key})")
                 if source.quantity == 0:
                     if lot.origin == "open" and lot.id in pulls and (lot.item.kind == "card" or pulls[lot.id].whole_unit):

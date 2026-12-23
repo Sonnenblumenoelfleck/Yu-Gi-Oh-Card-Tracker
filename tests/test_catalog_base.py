@@ -144,6 +144,23 @@ def test_a_value_outside_the_overlay_reaches_the_base(svc):
                 if s["variant_id"] == local.variant_id)["cardmarket_url"] == "https://example.test/local"
 
 
+def test_several_links_are_written_at_once(svc, monkeypatch):
+    first = _base(svc)[0]["card_sets"][0]["variant_id"]
+    local = run(svc.add_card_variant(1, "Promo", "PRO-001", "Common", image_id=1)).variant_id
+    writes, save = [], svc.save_card_database
+
+    async def counted(*args, **options):
+        writes.append(1)
+        return await save(*args, **options)
+
+    monkeypatch.setattr(svc, "save_card_database", counted)
+    links = [(1, first, "https://example.test/a"), ("1", local, "https://example.test/b"), (1, "nobody", "https://example.test/c")]
+    assert run(svc.set_variant_cardmarket_urls(links)) == 2 and len(writes) == 1
+    kept = {s["variant_id"]: s.get("cardmarket_url") for s in _reloaded(svc)[1]["card_sets"]}
+    assert (kept[first], kept[local]) == ("https://example.test/a", "https://example.test/b")
+    assert run(svc.set_variant_cardmarket_urls(links)) == 0 and len(writes) == 1
+
+
 def _bake(svc):
     """What versions before this fix did: write the view into the base file."""
     svc._save_json_file(svc._get_db_file("en"), ygo_api._serialize_cards(run(svc.load_card_database("en"))))
@@ -386,3 +403,31 @@ def test_the_history_gets_whole_records_only_of_cards_that_changed_beyond_their_
     assert [c["id"] for c in old] == [2, 3, 4, 4, 5] and [c["id"] for c in new] == [2, 3, 4, 6]
     assert old[0] == {"id": 2, "name": "Priced", "card_prices": 0} and new[0]["card_prices"] == 1
     assert old[1]["card_sets"][0]["set_rarity"] == "Common" and new[1]["card_sets"][0]["set_rarity"] == "Rare"
+
+
+def test_a_name_with_html_signs_in_the_set_list_is_read_as_text():
+    before = {"A~alphas-deck": {"id": "A~alphas-deck", "code": "A", "name": "Alpha&apos;s Deck", "date": "2020-01-01", "names": []}}
+    after = catalog_sets.merge(before, [{"name": "Alpha&apos;s Deck", "code": "A", "date": "2020-01-01"}])
+    assert {sid: entry["name"] for sid, entry in after.items()} == {"A~alphas-deck": "Alpha's Deck"}
+
+
+def test_a_new_list_with_another_main_set_leaves_every_set_its_picture(svc, tmp_path, monkeypatch):
+    from src.services.image_manager import image_manager
+
+    data = os.path.dirname(os.path.dirname(os.path.abspath(ygo_api.SETS_FILE)))
+    monkeypatch.setattr(image_manager, "sets_dir", os.path.join(data, "sets"))
+    os.makedirs(image_manager.sets_dir)
+
+    def rows(one, two):
+        return [{"set_name": name, "set_code": "ZZZ", "num_of_cards": count, "tcg_date": "2020-01-01"} for name, count in (("One", one), ("Two", two))]
+
+    run(svc.store_set_list(rows(5, 4)))
+    one, two = (next(entry["id"] for entry in svc._all_sets if entry["name"] == name) for name in ("One", "Two"))
+    with open(image_manager.get_set_image_path("ZZZ"), "wb") as handle:  # an earlier version loaded it
+        handle.write(b"One")
+    later = type(svc)()  # the app starts again, and the next list says that the other set is larger
+    later.overlay = svc.overlay
+    run(later.store_set_list(rows(5, 6)))
+    assert next(entry["id"] for entry in later._all_sets if entry["code"] == "ZZZ" and entry["primary"]) == two
+    assert open(image_manager.get_set_image_path(one), "rb").read() == b"One"
+    assert not os.path.exists(image_manager.get_set_image_path(two)) and not os.path.exists(image_manager.get_set_image_path("ZZZ"))

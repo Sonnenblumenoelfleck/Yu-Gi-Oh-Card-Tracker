@@ -10,12 +10,15 @@ from typing import Any, List
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from starlette.exceptions import HTTPException
 
 from src.api import common, routes
 from src.api.auth import Principal, get_principal
+from src.api.errors import _changed_meanwhile, _http_error
 from src.core.audit import audit
 from src.core.models import ApiCard, ApiCardImage, ApiCardSet
 from src.core.persistence import PersistenceManager
+from src.core.seen import ChangedMeanwhile
 
 
 def make_card(card_id: int, name: str, *, set_code: str = "LOB-001", rarity: str = "Ultra Rare",
@@ -68,6 +71,8 @@ def env(tmp_path, monkeypatch):
 def client(env) -> Any:
     app = FastAPI()
     app.include_router(routes.router)
+    app.add_exception_handler(ChangedMeanwhile, _changed_meanwhile)
+    app.add_exception_handler(HTTPException, _http_error)
     app.dependency_overrides[get_principal] = lambda: Principal(kind="user", name="admin", scope="admin")
     with TestClient(app) as test_client:
         yield test_client
@@ -75,3 +80,14 @@ def client(env) -> Any:
 
 def history(entity_type: str | None = None, entity_id: str | None = None) -> List[dict]:
     return audit.query(entity_type=entity_type, entity_id=entity_id, limit=500)["items"]
+
+
+def picture(kind="PNG", **options):
+    """A small whole picture of this format, as a file."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    data = BytesIO()
+    Image.effect_noise((64, 48), 60).convert("RGB").save(data, kind, **options)
+    return data.getvalue()
