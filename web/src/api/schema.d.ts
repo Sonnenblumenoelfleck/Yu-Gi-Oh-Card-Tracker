@@ -4644,6 +4644,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/pricing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pricing Settings
+         * @description Which values the sums of the app count, and the price of a copy without one. The values do not change.
+         */
+        get: operations["pricing_settings_api_v1_settings_pricing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change Pricing */
+        patch: operations["change_pricing_api_v1_settings_pricing_patch"];
+        trace?: never;
+    };
+    "/api/v1/prices/certainty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Price Certainty
+         * @description How sure the price of a printing is, how its Cardmarket product was found, every figure of the price guide for each
+         *     possible product, and TCGplayer's prices per edition.
+         */
+        get: operations["price_certainty_api_v1_prices_certainty_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/prices/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review
+         * @description Owned printings whose product is not verified, the most valuable first, with the possible products and what
+         *     CardTrader claims where Cardmarket's list contradicts it.
+         */
+        get: operations["review_api_v1_prices_review_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/prices/review/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm
+         * @description This product is the printing: the shown one, another possible one, or the one CardTrader names.
+         */
+        post: operations["confirm_api_v1_prices_review_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/prices/review/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Block
+         * @description The found product is wrong: no value until a product is stated.
+         */
+        post: operations["block_api_v1_prices_review_block_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/prices/review/take-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take Back
+         * @description Forget what was stated for the printing; the price book finds its product again.
+         */
+        post: operations["take_back_api_v1_prices_review_take_back_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/prices/review/confirm-many": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Many
+         * @description Confirm the one product each printing already has; printings with several possible products are skipped. One
+         *     history batch.
+         */
+        post: operations["confirm_many_api_v1_prices_review_confirm_many_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/prices/points": {
         parameters: {
             query?: never;
@@ -9189,6 +9333,16 @@ export interface components {
              */
             take_over: boolean;
         };
+        /** Candidate */
+        Candidate: {
+            /** Product */
+            product: number;
+            /**
+             * Value
+             * @description EUR
+             */
+            value?: number | null;
+        };
         /** CandidateEntryOut */
         CandidateEntryOut: {
             /** Operation Id */
@@ -10185,6 +10339,34 @@ export interface components {
             high: (number | null)[];
             /** Date */
             date: (number | null)[];
+            /**
+             * Certainties
+             * @default []
+             */
+            certainties: ("verified" | "manual" | "inferred" | "estimated" | "unknown")[];
+            /**
+             * Certainty
+             * @description Index into certainties, in the order of the printings
+             * @default []
+             */
+            certainty: number[];
+            /**
+             * Mode
+             * @default balanced
+             * @enum {string}
+             */
+            mode: "strict" | "balanced" | "estimated";
+            /**
+             * Counted
+             * @description Certainties that the sums count
+             * @default []
+             */
+            counted: ("verified" | "manual" | "inferred" | "estimated" | "unknown")[];
+            /**
+             * Fallback
+             * @description Cents counted for each copy without a price; null: none
+             */
+            fallback?: number | null;
         };
         /** CatalogPrintings */
         CatalogPrintings: {
@@ -11408,6 +11590,31 @@ export interface components {
                 [key: string]: components["schemas"]["AdvisorCard"];
             };
         };
+        /** ConfirmAsk */
+        ConfirmAsk: {
+            /** Card Id */
+            card_id: number;
+            /** Set Code */
+            set_code: string;
+            /** Rarity */
+            rarity: string;
+            /** Variant Id */
+            variant_id: string;
+            /** Image Id */
+            image_id?: number | null;
+            /** Product */
+            product: number;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** ConfirmMany */
+        ConfirmMany: {
+            /** Printings */
+            printings: components["schemas"]["Printing-Input"][];
+        };
         /**
          * ConfirmedArtwork
          * @description A printing that shows another artwork than the catalog says.
@@ -11749,6 +11956,17 @@ export interface components {
                 [key: string]: string;
             };
             draft: components["schemas"]["ImportOut"];
+        };
+        /** Decided */
+        Decided: {
+            /** Done */
+            done: number;
+            /**
+             * Skipped
+             * @description Several products were possible: one has to be chosen by a person
+             * @default 0
+             */
+            skipped: number;
         };
         /** Decision */
         Decision: {
@@ -15055,6 +15273,21 @@ export interface components {
             used_at: string;
         } & {
             [key: string]: unknown;
+        };
+        /** GuideFigures */
+        GuideFigures: {
+            /** Trend */
+            trend?: number | null;
+            /** Low */
+            low?: number | null;
+            /** Avg */
+            avg?: number | null;
+            /** Avg1 */
+            avg1?: number | null;
+            /** Avg7 */
+            avg7?: number | null;
+            /** Avg30 */
+            avg30?: number | null;
         };
         /**
          * HandMetrics
@@ -19027,7 +19260,7 @@ export interface components {
             kind: "card" | "sealed" | "accessory" | "storage" | "unread";
             /** Name */
             name: string;
-            printing: components["schemas"]["Printing"] | null;
+            printing: components["schemas"]["Printing-Output"] | null;
             /** Language */
             language: string | null;
             /** Condition */
@@ -19821,6 +20054,78 @@ export interface components {
             /** Points */
             points: components["schemas"]["PricePointIn"][];
         };
+        /** PriceCertainty */
+        PriceCertainty: {
+            /** Item */
+            item: string;
+            /**
+             * Certainty
+             * @enum {string}
+             */
+            certainty: "verified" | "manual" | "inferred" | "estimated" | "unknown";
+            /**
+             * Counted
+             * @description Whether the sums count it in the pricing mode
+             */
+            counted: boolean;
+            /**
+             * Method
+             * @description exact, cross reference, elimination, price order, recorded, unconfirmed
+             */
+            method?: string | null;
+            /**
+             * Blocked
+             * @description The owner marked the found product as wrong
+             */
+            blocked: boolean;
+            /**
+             * Other Language
+             * @description The product is the printing with this number in other languages
+             */
+            other_language: boolean;
+            /**
+             * Stated By
+             * @default
+             */
+            stated_by: string;
+            /**
+             * Conflicts
+             * @description Products CardTrader names for this printing that Cardmarket's list contradicts
+             * @default []
+             */
+            conflicts: number[];
+            /**
+             * Cardmarket
+             * @description Price guide of each possible product, EUR
+             * @default {}
+             */
+            cardmarket: {
+                [key: string]: components["schemas"]["GuideFigures"];
+            };
+            /** Cardmarket Date */
+            cardmarket_date?: string | null;
+            /** Tcgplayer Product */
+            tcgplayer_product?: number | null;
+            /**
+             * Tcgplayer
+             * @description Edition -> TCGplayer prices, USD
+             * @default {}
+             */
+            tcgplayer: {
+                [key: string]: {
+                    [key: string]: number | null;
+                };
+            };
+            /** Tcgplayer Date */
+            tcgplayer_date?: string | null;
+            /**
+             * Rate
+             * @description USD per EUR (ECB)
+             */
+            rate?: number | null;
+            /** Rate Date */
+            rate_date?: string | null;
+        };
         /** PriceChart */
         PriceChart: {
             /** Series */
@@ -20141,11 +20446,54 @@ export interface components {
              */
             resettle: boolean;
         };
+        /** PricingChange */
+        PricingChange: {
+            /** Mode */
+            mode?: ("strict" | "balanced" | "estimated") | null;
+            /** Fallback Enabled */
+            fallback_enabled?: boolean | null;
+            /** Fallback Price */
+            fallback_price?: number | null;
+        };
+        /** PricingSettings */
+        PricingSettings: {
+            /**
+             * Mode
+             * @description strict: verified and recorded by hand; balanced: also inferred; estimated: also estimated
+             * @enum {string}
+             */
+            mode: "strict" | "balanced" | "estimated";
+            /**
+             * Fallback Enabled
+             * @description Count each copy without a price at fallback_price
+             */
+            fallback_enabled: boolean;
+            /**
+             * Fallback Price
+             * @description EUR
+             */
+            fallback_price: number;
+            /** Counted */
+            counted: ("verified" | "manual" | "inferred" | "estimated" | "unknown")[];
+        };
+        /** Printing */
+        "Printing-Input": {
+            /** Card Id */
+            card_id: number;
+            /** Set Code */
+            set_code: string;
+            /** Rarity */
+            rarity: string;
+            /** Variant Id */
+            variant_id: string;
+            /** Image Id */
+            image_id?: number | null;
+        };
         /**
          * Printing
          * @description One printing of the catalog (or, for a backup, of the file) that a row can stand for.
          */
-        Printing: {
+        "Printing-Output": {
             /** Card Id */
             card_id: number;
             /** Variant Id */
@@ -22381,6 +22729,20 @@ export interface components {
              */
             cards: string[];
         };
+        /** Review */
+        Review: {
+            /** Collections */
+            collections: string[];
+            /** Rows */
+            rows: components["schemas"]["ReviewRowOut"][];
+            /** Total */
+            total: number;
+            /**
+             * At Stake
+             * @description EUR: the dearest possible value of the shown rows times their copies
+             */
+            at_stake: number;
+        };
         /**
          * ReviewAnswer
          * @description Everything in ``open`` has to be said, by ``choice_id`` or in single parts.
@@ -22935,6 +23297,42 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** ReviewRowOut */
+        ReviewRowOut: {
+            /** Item */
+            item: string;
+            /** Card Id */
+            card_id: number;
+            /** Name */
+            name: string;
+            /** Set Code */
+            set_code: string;
+            /** Rarity */
+            rarity: string;
+            /** Variant Id */
+            variant_id: string;
+            /** Image Id */
+            image_id?: number | null;
+            /** Copies */
+            copies: number;
+            /**
+             * Certainty
+             * @enum {string}
+             */
+            certainty: "verified" | "manual" | "inferred" | "estimated" | "unknown";
+            /** Method */
+            method?: string | null;
+            /** Value */
+            value?: number | null;
+            /** High */
+            high?: number | null;
+            /** Candidates */
+            candidates: components["schemas"]["Candidate"][];
+            /** Conflicts */
+            conflicts: number[];
+            /** Collections */
+            collections: string[];
+        };
         /**
          * ReviewSuggested
          * @description What to show first. null: nothing is known, so it has to be asked. What is still in `open` is only confirmed by an
@@ -23306,7 +23704,7 @@ export interface components {
             /** Name */
             name: string;
             item: components["schemas"]["ItemRef"] | null;
-            printing: components["schemas"]["Printing"] | null;
+            printing: components["schemas"]["Printing-Output"] | null;
             /** Version Hint */
             version_hint: string | null;
             /** Alternatives */
@@ -39765,6 +40163,337 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Duel"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    pricing_settings_api_v1_settings_pricing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PricingSettings"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    change_pricing_api_v1_settings_pricing_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PricingChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PricingSettings"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    price_certainty_api_v1_prices_certainty_get: {
+        parameters: {
+            query: {
+                /** @description card:<card id>/<variant id> or sealed:<product id> */
+                item: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceCertainty"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    review_api_v1_prices_review_get: {
+        parameters: {
+            query?: {
+                kinds?: ("inferred" | "estimated" | "unknown")[];
+                collection?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    confirm_api_v1_prices_review_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decided"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    block_api_v1_prices_review_block_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Printing-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decided"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    take_back_api_v1_prices_review_take_back_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Printing-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decided"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    confirm_many_api_v1_prices_review_confirm_many_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmMany"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decided"];
                 };
             };
             /** @description The request was refused */

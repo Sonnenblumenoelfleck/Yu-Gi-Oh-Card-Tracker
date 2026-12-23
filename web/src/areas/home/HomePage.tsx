@@ -17,7 +17,7 @@ import { lastFan, rememberFan } from "../../data/recent";
 import { overviewQuery, rowPicture } from "../../data/rowPicture";
 import { Button, ButtonLink } from "../../ui/Button";
 import { CardTile } from "../../ui/CardTile";
-import { counted, valueNotes } from "../../ui/Figures";
+import { counted, isUnknown, valueNotes } from "../../ui/Figures";
 import { Icon } from "../../ui/Icon";
 import { Link } from "../../ui/Link";
 import { Bone, Loading, LoadingWall } from "../../ui/Loading";
@@ -116,7 +116,7 @@ function Fan({ library, top }: { library: Library | undefined; top: Result | und
 function Value({ totals: { value, copies }, days, open, pricesFailed, spent }: { totals: Pick<Totals, "value" | "copies">; days: ReturnType<typeof priceDays>; open: OpenCollection; pricesFailed: boolean; spent: Status["money"] | undefined }) {
   const where = open.from === "all" ? "all collections" : collectionName(open.file ?? "");
   const bought = Object.entries(spent?.this_month ?? {}).filter(([, amount]) => amount !== 0);
-  const none = pricesFailed || value.copiesWithoutPrice + value.copiesGeneral === copies;
+  const none = pricesFailed || isUnknown({ copies, value });
   return (
     <>
       <p className="home-what"><Icon name="value" />Cards in {where}</p>

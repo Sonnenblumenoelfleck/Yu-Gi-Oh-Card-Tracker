@@ -29,6 +29,8 @@ export interface TestPrinting {
   image?: number;
   cents?: number;
   state?: "normal" | "low" | "offer_only" | "card";
+  /** Fork: how sure the product is (pricing mode). */
+  certainty?: "verified" | "manual" | "inferred" | "estimated" | "unknown";
 }
 export interface TestStack {
   id: number;
@@ -166,6 +168,11 @@ export function testSources(
       low: all.map(() => null),
       high: all.map(() => null),
       date: all.map((printing) => (printing.cents === undefined ? null : 0)),
+      certainties: ["verified", "manual", "inferred", "estimated", "unknown"],
+      certainty: all.map((printing) => ["verified", "manual", "inferred", "estimated", "unknown"].indexOf(printing.certainty ?? "verified")),
+      mode: "balanced",
+      counted: ["verified", "manual", "inferred"],
+      fallback: null,
     },
     collection: {
       file: "Test.json",

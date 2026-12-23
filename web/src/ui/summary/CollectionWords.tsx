@@ -110,13 +110,13 @@ function Which({ library: { printings, rarities, sets }, printing }: { library: 
 }
 
 /** How many, and what they are worth together. */
-function Owned({ library: { printings, stacks }, stacks: own, prices }: { library: Library; stacks: readonly number[]; prices: boolean }) {
-  const sum = new ValueSum();
+function Owned({ library: { printings, stacks, valueRule }, stacks: own, prices }: { library: Library; stacks: readonly number[]; prices: boolean }) {
+  const sum = new ValueSum(valueRule.fallbackCents);
   let copies = 0;
   for (const stack of own) {
     const [printing, quantity] = [stacks.printing[stack]!, stacks.quantity[stack]!];
     copies += quantity;
-    sum.add(printings.cents[printing]!, printings.priceState[printing]!, quantity);
+    sum.add(printings.cents[printing]!, printings.priceState[printing]!, quantity, printings.counts[printing] === 1);
   }
   if (copies === 0) return <h3>You have no copy</h3>;
   return <h3>You own {copies}{prices && copies > 1 && sum.value.amount > 0 && <>, worth <PriceTotal total={sum.value} /></>}</h3>;

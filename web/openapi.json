@@ -21803,6 +21803,489 @@
         }
       }
     },
+    "/api/v1/settings/pricing": {
+      "get": {
+        "tags": [
+          "prices (fork)"
+        ],
+        "summary": "Pricing Settings",
+        "description": "Which values the sums of the app count, and the price of a copy without one. The values do not change.",
+        "operationId": "pricing_settings_api_v1_settings_pricing_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PricingSettings"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "prices (fork)"
+        ],
+        "summary": "Change Pricing",
+        "operationId": "change_pricing_api_v1_settings_pricing_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PricingChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PricingSettings"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/prices/certainty": {
+      "get": {
+        "tags": [
+          "prices (fork)"
+        ],
+        "summary": "Price Certainty",
+        "description": "How sure the price of a printing is, how its Cardmarket product was found, every figure of the price guide for each\npossible product, and TCGplayer's prices per edition.",
+        "operationId": "price_certainty_api_v1_prices_certainty_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "card:<card id>/<variant id> or sealed:<product id>",
+              "title": "Item"
+            },
+            "description": "card:<card id>/<variant id> or sealed:<product id>"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceCertainty"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/prices/review": {
+      "get": {
+        "tags": [
+          "prices (fork)"
+        ],
+        "summary": "Review",
+        "description": "Owned printings whose product is not verified, the most valuable first, with the possible products and what\nCardTrader claims where Cardmarket's list contradicts it.",
+        "operationId": "review_api_v1_prices_review_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kinds",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "inferred",
+                  "estimated",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              "default": [
+                "estimated",
+                "inferred",
+                "unknown"
+              ],
+              "title": "Kinds"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "default": "",
+              "title": "Collection"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Review"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/prices/review/confirm": {
+      "post": {
+        "tags": [
+          "prices (fork)"
+        ],
+        "summary": "Confirm",
+        "description": "This product is the printing: the shown one, another possible one, or the one CardTrader names.",
+        "operationId": "confirm_api_v1_prices_review_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Decided"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/prices/review/block": {
+      "post": {
+        "tags": [
+          "prices (fork)"
+        ],
+        "summary": "Block",
+        "description": "The found product is wrong: no value until a product is stated.",
+        "operationId": "block_api_v1_prices_review_block_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Printing-Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Decided"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/prices/review/take-back": {
+      "post": {
+        "tags": [
+          "prices (fork)"
+        ],
+        "summary": "Take Back",
+        "description": "Forget what was stated for the printing; the price book finds its product again.",
+        "operationId": "take_back_api_v1_prices_review_take_back_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Printing-Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Decided"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/prices/review/confirm-many": {
+      "post": {
+        "tags": [
+          "prices (fork)"
+        ],
+        "summary": "Confirm Many",
+        "description": "Confirm the one product each printing already has; printings with several possible products are skipped. One\nhistory batch.",
+        "operationId": "confirm_many_api_v1_prices_review_confirm_many_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmMany"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Decided"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/prices/points": {
       "post": {
         "tags": [
@@ -39212,6 +39695,31 @@
         ],
         "title": "CameraRequest"
       },
+      "Candidate": {
+        "properties": {
+          "product": {
+            "type": "integer",
+            "title": "Product"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value",
+            "description": "EUR"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product"
+        ],
+        "title": "Candidate"
+      },
       "CandidateEntryOut": {
         "properties": {
           "operation_id": {
@@ -42075,6 +42583,68 @@
             },
             "type": "array",
             "title": "Date"
+          },
+          "certainties": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "verified",
+                "manual",
+                "inferred",
+                "estimated",
+                "unknown"
+              ]
+            },
+            "type": "array",
+            "title": "Certainties",
+            "default": []
+          },
+          "certainty": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Certainty",
+            "description": "Index into certainties, in the order of the printings",
+            "default": []
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "balanced",
+              "estimated"
+            ],
+            "title": "Mode",
+            "default": "balanced"
+          },
+          "counted": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "verified",
+                "manual",
+                "inferred",
+                "estimated",
+                "unknown"
+              ]
+            },
+            "type": "array",
+            "title": "Counted",
+            "description": "Certainties that the sums count",
+            "default": []
+          },
+          "fallback": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback",
+            "description": "Cents counted for each copy without a price; null: none"
           }
         },
         "type": "object",
@@ -45328,6 +45898,84 @@
         ],
         "title": "Comparison"
       },
+      "ConfirmAsk": {
+        "properties": {
+          "card_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Card Id"
+          },
+          "set_code": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Set Code"
+          },
+          "rarity": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Rarity"
+          },
+          "variant_id": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Variant Id"
+          },
+          "image_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Id"
+          },
+          "product": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Product"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card_id",
+          "set_code",
+          "rarity",
+          "variant_id",
+          "product"
+        ],
+        "title": "ConfirmAsk"
+      },
+      "ConfirmMany": {
+        "properties": {
+          "printings": {
+            "items": {
+              "$ref": "#/components/schemas/Printing-Input"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Printings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "printings"
+        ],
+        "title": "ConfirmMany"
+      },
       "ConfirmedArtwork": {
         "properties": {
           "card_id": {
@@ -46259,6 +46907,25 @@
           "draft"
         ],
         "title": "DatesOut"
+      },
+      "Decided": {
+        "properties": {
+          "done": {
+            "type": "integer",
+            "title": "Done"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped",
+            "description": "Several products were possible: one has to be chosen by a person",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "done"
+        ],
+        "title": "Decided"
       },
       "Decision": {
         "properties": {
@@ -55155,6 +55822,78 @@
           "used_at"
         ],
         "title": "GoodCopyUsed"
+      },
+      "GuideFigures": {
+        "properties": {
+          "trend": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trend"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "avg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg"
+          },
+          "avg1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg1"
+          },
+          "avg7": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg7"
+          },
+          "avg30": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg30"
+          }
+        },
+        "type": "object",
+        "title": "GuideFigures"
       },
       "HandMetrics": {
         "properties": {
@@ -65668,7 +66407,7 @@
           "printing": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Printing"
+                "$ref": "#/components/schemas/Printing-Output"
               },
               {
                 "type": "null"
@@ -67650,6 +68389,159 @@
         ],
         "title": "PriceBatchIn"
       },
+      "PriceCertainty": {
+        "properties": {
+          "item": {
+            "type": "string",
+            "title": "Item"
+          },
+          "certainty": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "manual",
+              "inferred",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Certainty"
+          },
+          "counted": {
+            "type": "boolean",
+            "title": "Counted",
+            "description": "Whether the sums count it in the pricing mode"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method",
+            "description": "exact, cross reference, elimination, price order, recorded, unconfirmed"
+          },
+          "blocked": {
+            "type": "boolean",
+            "title": "Blocked",
+            "description": "The owner marked the found product as wrong"
+          },
+          "other_language": {
+            "type": "boolean",
+            "title": "Other Language",
+            "description": "The product is the printing with this number in other languages"
+          },
+          "stated_by": {
+            "type": "string",
+            "title": "Stated By",
+            "default": ""
+          },
+          "conflicts": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Conflicts",
+            "description": "Products CardTrader names for this printing that Cardmarket's list contradicts",
+            "default": []
+          },
+          "cardmarket": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/GuideFigures"
+            },
+            "type": "object",
+            "title": "Cardmarket",
+            "description": "Price guide of each possible product, EUR",
+            "default": {}
+          },
+          "cardmarket_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cardmarket Date"
+          },
+          "tcgplayer_product": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tcgplayer Product"
+          },
+          "tcgplayer": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Tcgplayer",
+            "description": "Edition -> TCGplayer prices, USD",
+            "default": {}
+          },
+          "tcgplayer_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tcgplayer Date"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate",
+            "description": "USD per EUR (ECB)"
+          },
+          "rate_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item",
+          "certainty",
+          "counted",
+          "blocked",
+          "other_language"
+        ],
+        "title": "PriceCertainty"
+      },
       "PriceChart": {
         "properties": {
           "series": {
@@ -68509,7 +69401,148 @@
         "type": "object",
         "title": "PricesInput"
       },
-      "Printing": {
+      "PricingChange": {
+        "properties": {
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "strict",
+                  "balanced",
+                  "estimated"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "fallback_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Enabled"
+          },
+          "fallback_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Price"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PricingChange"
+      },
+      "PricingSettings": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "balanced",
+              "estimated"
+            ],
+            "title": "Mode",
+            "description": "strict: verified and recorded by hand; balanced: also inferred; estimated: also estimated"
+          },
+          "fallback_enabled": {
+            "type": "boolean",
+            "title": "Fallback Enabled",
+            "description": "Count each copy without a price at fallback_price"
+          },
+          "fallback_price": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Fallback Price",
+            "description": "EUR"
+          },
+          "counted": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "verified",
+                "manual",
+                "inferred",
+                "estimated",
+                "unknown"
+              ]
+            },
+            "type": "array",
+            "title": "Counted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "fallback_enabled",
+          "fallback_price",
+          "counted"
+        ],
+        "title": "PricingSettings"
+      },
+      "Printing-Input": {
+        "properties": {
+          "card_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Card Id"
+          },
+          "set_code": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Set Code"
+          },
+          "rarity": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Rarity"
+          },
+          "variant_id": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Variant Id"
+          },
+          "image_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card_id",
+          "set_code",
+          "rarity",
+          "variant_id"
+        ],
+        "title": "Printing"
+      },
+      "Printing-Output": {
         "properties": {
           "card_id": {
             "type": "integer",
@@ -74120,6 +75153,41 @@
         ],
         "title": "Revealed"
       },
+      "Review": {
+        "properties": {
+          "collections": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Collections"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewRowOut"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "at_stake": {
+            "type": "number",
+            "title": "At Stake",
+            "description": "EUR: the dearest possible value of the shown rows times their copies"
+          }
+        },
+        "type": "object",
+        "required": [
+          "collections",
+          "rows",
+          "total",
+          "at_stake"
+        ],
+        "title": "Review"
+      },
       "ReviewAnswer": {
         "properties": {
           "choice_id": {
@@ -75646,6 +76714,129 @@
         ],
         "title": "ReviewQuestion"
       },
+      "ReviewRowOut": {
+        "properties": {
+          "item": {
+            "type": "string",
+            "title": "Item"
+          },
+          "card_id": {
+            "type": "integer",
+            "title": "Card Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "set_code": {
+            "type": "string",
+            "title": "Set Code"
+          },
+          "rarity": {
+            "type": "string",
+            "title": "Rarity"
+          },
+          "variant_id": {
+            "type": "string",
+            "title": "Variant Id"
+          },
+          "image_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Id"
+          },
+          "copies": {
+            "type": "integer",
+            "title": "Copies"
+          },
+          "certainty": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "manual",
+              "inferred",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Certainty"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "conflicts": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Conflicts"
+          },
+          "collections": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Collections"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item",
+          "card_id",
+          "name",
+          "set_code",
+          "rarity",
+          "variant_id",
+          "copies",
+          "certainty",
+          "candidates",
+          "conflicts",
+          "collections"
+        ],
+        "title": "ReviewRowOut"
+      },
       "ReviewSuggested": {
         "properties": {
           "choice_id": {
@@ -76740,7 +77931,7 @@
           "printing": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Printing"
+                "$ref": "#/components/schemas/Printing-Output"
               },
               {
                 "type": "null"

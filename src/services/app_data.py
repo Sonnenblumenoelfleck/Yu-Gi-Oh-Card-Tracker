@@ -21,7 +21,7 @@ from typing import Any, Dict, Generic, Iterable, List, Mapping, Optional, Tuple,
 from src.core import vocabulary
 from src.core.audit_snapshots import entry_rows
 from src.core.models import ApiCard, Collection
-from src.services import ygo_api
+from src.services import value_rule, ygo_api
 from src.services.async_utils import io_bound
 from src.services.catalog_sets import belongs_to, image_key
 from src.services.market_values import CardRef, references
@@ -168,7 +168,7 @@ def build_catalog(cards: List[ApiCard], set_list: List[Dict[str, Any]], products
 def build_prices(catalog: CatalogData, prices: ShownPrices) -> PriceData:
     """One price per printing, in the order of the catalog."""
     dates, table = Words[str](), prices.table(catalog.card_prices)
-    columns: Dict[str, List[Any]] = {name: [] for name in ("cents", "state", "low", "high", "date")}
+    columns: Dict[str, List[Any]] = {name: [] for name in ("cents", "state", "low", "high", "date", "certainty")}
     for ref in catalog.printing_refs:
         shown = table.of(ref)
         columns["cents"].append(shown.cents)
@@ -176,7 +176,11 @@ def build_prices(catalog: CatalogData, prices: ShownPrices) -> PriceData:
         columns["low"].append(shown.low)
         columns["high"].append(shown.high)
         columns["date"].append(dates.number_or_none(shown.date))
-    content = {"catalog": catalog.version, "currency": "EUR", "states": list(STATES), "dates": dates.list, **columns}
+        columns["certainty"].append(value_rule.CERTAINTIES.index(shown.certainty))
+    rule = value_rule.settings()  # fork: which of them the sums count, and the price of a copy without one
+    content = {"catalog": catalog.version, "currency": "EUR", "states": list(STATES), "dates": dates.list, **columns,
+               "certainties": list(value_rule.CERTAINTIES), "mode": rule["mode"], "counted": list(value_rule.counted(rule["mode"])),
+               "fallback": value_rule.fallback_cents()}
     version = _versioned(content)
     return PriceData(version, to_json({"version": version, **content}))
 
@@ -255,7 +259,7 @@ class AppData:
     async def prices(self) -> PriceData:
         catalog = await self.catalog()
         async with self._prices.lock:
-            stamp = (catalog.version, catalog.card_prices, *self._shown.stamp())
+            stamp = (catalog.version, catalog.card_prices, *self._shown.stamp(), value_rule.stamp())
             if self._prices.value is None or self._prices.stamp != stamp:
                 self._prices.value = await io_bound(build_prices, catalog, self._shown)
                 self._prices.stamp = stamp

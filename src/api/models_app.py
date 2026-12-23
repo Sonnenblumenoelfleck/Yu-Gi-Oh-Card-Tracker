@@ -109,6 +109,12 @@ class CatalogPrices(BaseModel):
     low: List[Optional[int]]
     high: List[Optional[int]]
     date: List[Optional[int]]
+    # Fork (value_rule): how sure each product is, and which of them the sums of the app count.
+    certainties: List[Literal["verified", "manual", "inferred", "estimated", "unknown"]] = []
+    certainty: List[int] = Field([], description="Index into certainties, in the order of the printings")
+    mode: Literal["strict", "balanced", "estimated"] = "balanced"
+    counted: List[Literal["verified", "manual", "inferred", "estimated", "unknown"]] = Field([], description="Certainties that the sums count")
+    fallback: Optional[int] = Field(None, description="Cents counted for each copy without a price; null: none")
 
 
 class Term(BaseModel):

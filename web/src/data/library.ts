@@ -90,7 +90,11 @@ export interface Library {
     cents: Int32Array;
     priceState: Schemas["CatalogPrices"]["states"];
     priceDate: (string | null)[];
+    /** Fork: 1 if the sums count this price in the pricing mode (Settings → Prices), 0 if they report it beside them. */
+    counts: Uint8Array;
   };
+  /** Fork: which prices the sums count (Settings → Prices), and the cents counted for a copy without a price. */
+  valueRule: ValueRule;
   stacks: {
     printing: Int32Array;
     quantity: Int32Array;
@@ -358,7 +362,9 @@ export function buildLibrary(sources: Sources): Library {
       cents: Int32Array.from(cardColumn, (_, printing) => prices?.cents[printing] ?? -1),
       priceState: Array.from(cardColumn, (_, printing) => prices?.states[prices.state[printing] ?? 0] ?? "none"),
       priceDate: Array.from(cardColumn, (_, printing) => prices?.dates[prices.date[printing] ?? -1] ?? null),
+      counts: countedColumn(cardColumn.length, prices),
     },
+    valueRule: { mode: prices?.mode ?? "balanced", fallbackCents: prices?.fallback ?? null },
     stacks: {
       printing: stackPrinting,
       quantity: Int32Array.from(entries?.quantity ?? []),
@@ -483,4 +489,22 @@ export function traitsOf({ stacks, vocabulary, languages, conditions, storages }
     storage: storages[stacks.storage[stack]!]?.name ?? null,
     position: stacks.position[stack]!,
   };
+}
+
+/** Fork (Settings → Prices): the pricing mode of the sums and the fallback for copies without a price. */
+export interface ValueRule {
+  mode: string;
+  fallbackCents: number | null;
+}
+
+/** 1 where the pricing mode counts the printing's price; a printing the price data does not know counts. */
+function countedColumn(length: number, prices: Schemas["CatalogPrices"] | undefined): Uint8Array {
+  const column = new Uint8Array(length).fill(1);
+  if (!prices?.certainty || !prices.certainties || !prices.counted) return column;
+  const counted = new Set<string>(prices.counted);
+  const counts = prices.certainties.map((name) => (counted.has(name) || name === "unknown" ? 1 : 0));
+  prices.certainty.forEach((certainty, printing) => {
+    if (printing < length) column[printing] = counts[certainty] ?? 1;
+  });
+  return column;
 }

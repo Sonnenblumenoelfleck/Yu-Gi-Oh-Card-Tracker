@@ -12,7 +12,7 @@ from typing import Any, Dict, Iterable, Mapping, Optional, Tuple
 
 from src.core import rarities
 from src.core.utils import normalize_set_code
-from src.services.market_values import CardRef, PriceBook, Value
+from src.services.market_values import MARKS, CardRef, PriceBook, Value, certainty_of
 from src.services.price_rule import cents
 
 STATES = ("none", "normal", "medium", "low", "offer_only", "converted", "card")
@@ -28,6 +28,8 @@ class Shown:
     high: Optional[int] = None
     date: Optional[str] = None
     source: str = ""
+    # Fork: how sure the product is (market_values.certainty); which of them a total counts is value_rule's.
+    certainty: str = "unknown"
 
     @property
     def of_card(self) -> bool:
@@ -121,7 +123,9 @@ class PriceTable:
         if amount is None:
             return self._general(card_id)
         state = "card" if info.get("card_level") else "offer_only" if info.get("source") == "cardmarket-offer" else "normal"
-        return Shown(amount, state, date=str(info.get("date") or "")[:10] or None, source=info.get("source") or "")
+        # A price recorded for exactly this printing (earlier imports): its product is not in doubt.
+        return Shown(amount, state, date=str(info.get("date") or "")[:10] or None, source=info.get("source") or "",
+                     certainty="unknown" if state == "card" else "verified")
 
     def _general(self, card_id: int) -> Shown:
         known = self._of_cards.get(card_id)
@@ -135,11 +139,17 @@ def _source(state: str) -> str:
 def _in_row(found: Mapping[str, Any], row: int) -> Shown:
     value, state = found["value"][row], found["state"][row]
     amount = found["offer"][row] if value is None else value
-    return NO_PRICE if amount is None else Shown(amount, state, found["low"][row], found["high"][row], found["date"][row], _source(state))
+    if amount is None:
+        return NO_PRICE
+    bits = (found.get("marks") or [0] * (row + 1))[row] or 0
+    marks = [mark for at, mark in enumerate(MARKS) if bits & (1 << at)]
+    sure = certainty_of(amount / 100, marks, bool((found.get("confirmed") or [False] * (row + 1))[row]))
+    return Shown(amount, state, found["low"][row], found["high"][row], found["date"][row], _source(state), sure)
 
 
 def of_value(value: Value) -> Shown:
     price, state = value.price, value.price.state
     amount = cents(price.lowest_offer if price.value is None else price.value)
     source = _source(state) if value.source == "cardmarket" else value.source
-    return NO_PRICE if amount is None else Shown(amount, state, cents(price.low), cents(price.high), value.price_date, source)
+    return NO_PRICE if amount is None else Shown(amount, state, cents(price.low), cents(price.high), value.price_date, source,
+                                                 certainty_of(amount / 100, value.marks, value.confirmed))

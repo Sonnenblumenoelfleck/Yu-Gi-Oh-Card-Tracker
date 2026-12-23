@@ -43,11 +43,11 @@ export function contentsOf(library: Library): Map<string | null, Contents> {
     const name = storageOf(library, stack);
     const one = found.get(name) ?? { ...NO_CONTENTS, stacks: [] };
     found.set(name, one);
-    const sum = sums.get(one) ?? new ValueSum();
+    const sum = sums.get(one) ?? new ValueSum(library.valueRule.fallbackCents);
     sums.set(one, sum);
     one.stacks.push(stack);
     one.copies += quantity;
-    sum.add(printings.cents[printing]!, printings.priceState[printing]!, quantity);
+    sum.add(printings.cents[printing]!, printings.priceState[printing]!, quantity, printings.counts[printing] === 1);
   });
   for (const [one, sum] of sums) one.value = sum.value;
   for (const { stacks: some } of found.values()) some.sort((a, b) => printings.cents[stacks.printing[b]!]! - printings.cents[stacks.printing[a]!]! || a - b);

@@ -318,14 +318,14 @@ function stackRows({ printings, stacks }: Library): Rows {
   };
 }
 
-function totalsOf({ printings }: Library, copiesOfPrinting: Int32Array, listed: Uint8Array): Pick<Totals, "copies" | "value"> {
+function totalsOf({ printings, valueRule }: Library, copiesOfPrinting: Int32Array, listed: Uint8Array): Pick<Totals, "copies" | "value"> {
   let copies = 0;
-  const sum = new ValueSum();
+  const sum = new ValueSum(valueRule.fallbackCents);
   listed.forEach((isListed, printing) => {
     if (!isListed) return;
     const own = copiesOfPrinting[printing]!;
     copies += own;
-    sum.add(printings.cents[printing]!, printings.priceState[printing]!, own);
+    sum.add(printings.cents[printing]!, printings.priceState[printing]!, own, printings.counts[printing] === 1);
   });
   return { copies, value: sum.value };
 }

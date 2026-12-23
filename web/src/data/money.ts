@@ -25,6 +25,11 @@ export interface TotalValue {
   /** What the copies would be worth for which only the price of the card is known, not of their printing. Not in `amount`. */
   general: number;
   copiesGeneral: number;
+  /** Fork, pricing mode (Settings → Prices): what copies whose product is less sure than the mode counts are worth. Not in `amount`. */
+  notCounted: number;
+  copiesNotCounted: number;
+  /** Fork, fallback price: what `copiesWithoutPrice` count at it. In `amount`, and in `uncertain`. */
+  fallback: number;
 }
 
 /** Adds up what copies are worth. The only place that decides which prices count. */
@@ -34,10 +39,23 @@ export class ValueSum {
   private general = 0;
   private copiesGeneral = 0;
   private copiesWithoutPrice = 0;
+  private notCounted = 0;
+  private copiesNotCounted = 0;
 
-  /** `cents` is below 0 without a price. */
-  add(cents: number, state: PriceState, copies: number): void {
+  private readonly fallbackCents: number | null;
+
+  /** `fallbackCents` (fork, Settings → Prices): counted for each copy without any price; null: not at all. */
+  constructor(fallbackCents: number | null = null) {
+    this.fallbackCents = fallbackCents;
+  }
+
+  /** `cents` is below 0 without a price. `counts` (fork): false if the pricing mode leaves this price out of sums. */
+  add(cents: number, state: PriceState, copies: number, counts = true): void {
     if (cents < 0) this.copiesWithoutPrice += copies;
+    else if (!counts && state !== "card") {
+      this.notCounted += cents * copies;
+      this.copiesNotCounted += copies;
+    }
     else if (state === "card") {
       // The price of the card belongs to its cheapest printing: shown, but never part of a sum.
       this.general += cents * copies;
@@ -49,8 +67,12 @@ export class ValueSum {
   }
 
   get value(): TotalValue {
-    const { cents, uncertain, general, copiesGeneral, copiesWithoutPrice } = this;
-    return { amount: cents / 100, currency: "EUR", uncertain: uncertain / 100, copiesWithoutPrice, general: general / 100, copiesGeneral };
+    const { cents, uncertain, general, copiesGeneral, copiesWithoutPrice, notCounted, copiesNotCounted } = this;
+    const fallback = this.fallbackCents === null ? 0 : this.fallbackCents * copiesWithoutPrice;
+    return {
+      amount: (cents + fallback) / 100, currency: "EUR", uncertain: (uncertain + fallback) / 100, copiesWithoutPrice, general: general / 100, copiesGeneral,
+      notCounted: notCounted / 100, copiesNotCounted, fallback: fallback / 100,
+    };
   }
 }
 

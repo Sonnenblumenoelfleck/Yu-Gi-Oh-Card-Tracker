@@ -97,7 +97,7 @@ export function Component() {
   const all = [...contents.values()];
   const totals = {
     copies: all.reduce((sum, one) => sum + one.copies, 0),
-    value: all.reduce((sum, { value }) => ({ ...sum, amount: sum.amount + value.amount, uncertain: sum.uncertain + value.uncertain, copiesWithoutPrice: sum.copiesWithoutPrice + value.copiesWithoutPrice, general: sum.general + value.general, copiesGeneral: sum.copiesGeneral + value.copiesGeneral }), NO_CONTENTS.value),
+    value: all.reduce((sum, { value }) => ({ ...sum, amount: sum.amount + value.amount, uncertain: sum.uncertain + value.uncertain, copiesWithoutPrice: sum.copiesWithoutPrice + value.copiesWithoutPrice, general: sum.general + value.general, copiesGeneral: sum.copiesGeneral + value.copiesGeneral, notCounted: sum.notCounted + value.notCounted, copiesNotCounted: sum.copiesNotCounted + value.copiesNotCounted, fallback: sum.fallback + value.fallback }), NO_CONTENTS.value),
   };
   return (
     <Page

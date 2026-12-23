@@ -14,16 +14,18 @@ const wordFor = (number: number, what: What): string => WORDS[what][number === 1
 export const counted = (number: number, what: What): string => `${number.toLocaleString("en-US")} ${wordFor(number, what)}`;
 
 /** Says what is not sure about a sum, or not in it. Empty if nothing is. */
-export function valueNotes({ currency, uncertain, copiesWithoutPrice, general, copiesGeneral }: TotalValue): string[] {
+export function valueNotes({ currency, uncertain, copiesWithoutPrice, general, copiesGeneral, notCounted = 0, copiesNotCounted = 0, fallback = 0 }: TotalValue): string[] {
   return [
     uncertain > 0 ? `${money(uncertain, currency)} of it uncertain` : "",
     copiesGeneral > 0 ? `Not in it: about ${money(general, currency)} for ${counted(copiesGeneral, "copy")} with only a price of the card, not of the printing` : "",
-    copiesWithoutPrice > 0 ? `${counted(copiesWithoutPrice, "copy")} without a price` : "",
+    copiesWithoutPrice > 0 ? `${counted(copiesWithoutPrice, "copy")} without a price${fallback > 0 ? `, counted at ${money(fallback, currency)} together (fallback price)` : ""}` : "",
+    copiesNotCounted > 0 ? `Not in it: ${money(notCounted, currency)} for ${counted(copiesNotCounted, "copy")} whose product is less sure than the pricing mode counts` : "",
   ].filter(Boolean);
 }
 
 /** Copies, but not one with a price that counts: then nothing is known, which is not 0. */
-export const isUnknown = ({ copies, value }: Sum): boolean => copies > 0 && value.copiesWithoutPrice + value.copiesGeneral === copies;
+export const isUnknown = ({ copies, value }: Sum): boolean =>
+  copies > 0 && value.fallback === 0 && value.copiesWithoutPrice + value.copiesGeneral + value.copiesNotCounted === copies;
 type Sum = Pick<Totals, "copies" | "value">;
 
 /** What copies are worth, and marked beside it what is not in the sum, because only the price of the card is known. */
