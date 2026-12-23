@@ -40,7 +40,7 @@ Status: **open** (not yet ported; in the browser not reachable), **API** (endpoi
 | Collection value with certainty, daily valuation snapshots | Collection, Dashboard | Home, Money | owner (upstream: totals, history) |
 | Cross-language card search | Collection, Bulk add, Sets, Scan | Cards search (`/app/search`) | open (check upstream) |
 | Duel engine settings (install, update, rollback, resources) | Settings | Settings | open |
-| Automated duels, solo, AI, hotseat, history and replays | `/playtest?mode=…` | Playtest | open |
+| Automated duels, solo, AI, hotseat, history and replays | `/playtest?mode=…` | Decks → Engine duel (`/playtest/engine`, `/playtest/engine/history`, `/api/v1/engine-duels`), on upstream's playtest board | done |
 | Multiplayer: rooms, invitations, guests, reconnection, rematch | `/playtest`, `/duel/join/{code}` | Playtest; a public join page | open |
 | Guest card images (room-token scoped), source offer `/duel/licenses` | `src/ui/duel_routes.py` | server routes (no login) | open |
 

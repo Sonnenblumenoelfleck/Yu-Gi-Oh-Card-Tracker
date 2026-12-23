@@ -109,3 +109,26 @@
   .playtest-panel { grid-template-columns: 84px minmax(0, 1fr); }
   .playtest-choosing { bottom: calc(var(--tabbar) + 8px); }
 }
+
+/* Engine duels (EnginePage.tsx, EngineHistoryPage.tsx) */
+.playtest-engine { display: grid; gap: var(--s3); min-width: 0; }
+.playtest-engine-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+.playtest-engine-chip { padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: var(--t-small); }
+.playtest-engine-chain { margin: 0; padding-left: 1.4em; flex-basis: 100%; }
+.playtest-engine-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+@media (min-width: 1100px) { .playtest-engine-main { grid-template-columns: minmax(0, 1fr) 360px; } }
+.playtest-engine-side { display: grid; gap: var(--s3); align-content: start; min-width: 0; }
+.playtest-engine-decision { display: grid; gap: var(--s2); }
+.playtest-engine-decision h2 { margin: 0; font-size: var(--t-body, 1rem); }
+.playtest-engine-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.playtest-engine-pick { display: grid; gap: var(--s2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.playtest-engine-log h2 { margin: 0 0 var(--s2); font-size: var(--t-body, 1rem); }
+.playtest-engine-log ol { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; max-height: 360px; overflow-y: auto; }
+.playtest-engine-log small { color: var(--mute); }
+.playtest-engine-mine { font-weight: 600; }
+.playtest-engine-small { margin: 0; color: var(--mute); font-size: var(--t-small); }
+.playtest-engine-setup { display: grid; gap: var(--s3); }
+.playtest-engine-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: var(--s3) var(--s4); align-items: start; }
+.playtest-engine-scroll { overflow-x: auto; max-width: 100%; }
+.playtest-engine-table { border-collapse: collapse; font-size: var(--t-small); }
+.playtest-engine-table :is(th, td) { padding: 6px var(--s3) 6px 0; text-align: left; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: top; }

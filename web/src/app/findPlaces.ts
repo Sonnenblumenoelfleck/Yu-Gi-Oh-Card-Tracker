@@ -16,6 +16,7 @@ export const ALSO: Record<string, string> = {
   "/decks": "deck builder pull list pull-lists test hand ydk ban list banlist archetype",
   "/playtest": "playtest board tabletop sandbox duel hand master rule",
   "/generator": "generator generate build automatic proposal suggest optimise",
+  "/playtest/engine": "engine duel automated rules solo ai hot seat replay history multiplayer",
   "/money": "profit loss ledger sales spend cost basis value",
   "/money/purchases": "purchases orders spend totals cost basis invoices shipping",
   "/money/sellers": "shops vendors dealers from whom delivery days transit",

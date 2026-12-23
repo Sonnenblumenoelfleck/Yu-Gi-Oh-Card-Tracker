@@ -120,6 +120,8 @@ def main() -> None:
         from demo import write_demo_data
 
         write_demo_data(Path(folder) / "data", int(os.environ.get("DEMO_CARDS", "300")))
+        if os.environ.get("E2E_DUEL_DIR"):  # the tests of engine duels: a duel engine installed elsewhere (docs/DuelEngine.md)
+            (Path(folder) / "data" / "duel").symlink_to(Path(os.environ["E2E_DUEL_DIR"]).resolve(), target_is_directory=True)
         _picture_from_yugipedia(Path(folder) / "data", 1290, "FictionalCard-DS10-EN-R-1E.png")
         if os.environ.get("DEMO_ART"):  # for the pictures in docs/
             from demo_art import draw_all
