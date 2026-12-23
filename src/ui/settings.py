@@ -14,6 +14,11 @@ from src.services.ygo_api import ygo_service
 from src.services import backup_service
 from src.services.legacy_history import convert_legacy_history
 from src.ui.catalog_update_card import catalog_update_card
+from src.ui.components.deck_advisor_settings import (
+    deck_advisor_section,
+    deck_generator_settings_section,
+    index_sync_section,
+)
 from src.ui.image_sync_card import image_sync_card
 from src.ui.theme import page_header
 
@@ -208,6 +213,9 @@ def settings_page() -> None:
             ).classes('w-full')
 
     catalog_update_card(raw_refresh=update_db)
+    deck_advisor_section()
+    index_sync_section()
+    deck_generator_settings_section()
     image_sync_card()
 
 

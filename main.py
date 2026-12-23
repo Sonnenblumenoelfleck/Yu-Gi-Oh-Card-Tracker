@@ -24,6 +24,7 @@ from src.ui.dashboard import dashboard_page
 from src.ui.collection import collection_page
 from src.ui.deck_builder import deck_builder_page
 from src.ui.playtest import playtest_page
+from src.ui.advisor_routes import register_advisor_tasks
 from src.ui.import_tools import import_tools_page
 from src.ui.browse_sets import browse_sets_page
 from src.ui.bulk_add import bulk_add_page
@@ -85,6 +86,8 @@ from src.services.ygo_api import ygo_service as _ygo_service
 app.on_startup(_ygo_service.start_overlay_migration)
 from src.services.updates import update_scheduler
 app.on_startup(update_scheduler.start)
+# Deck Advisor / Deck Generator: indexes are kept current in the background (docs/DeckAdvisor.md).
+register_advisor_tasks()
 # Save edits still waiting for their delayed save, then stop the updates; the history worker stops last.
 from src.services.app_shutdown import save_then_stop
 from src.services.collection_autosave import flush_all as _flush_collection_edits

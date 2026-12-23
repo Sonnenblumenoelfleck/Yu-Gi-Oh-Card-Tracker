@@ -25,6 +25,7 @@ from src.services.deck_analytics import (
 )
 from src.core.config import config_manager
 from src.ui.collection import build_storage_navigation_url
+from src.ui.components.deck_advisor_panel import DeckAdvisorPanel, advisor_enabled
 from src.ui.components.deck_library_view import DeckLibraryController, DeckLibraryView
 from src.ui.components.filter_pane import FilterPane
 from src.ui.components.single_card_view import SingleCardView
@@ -201,12 +202,12 @@ class DeckBuilderPage:
             'extra_loaded_pages': 0,
             'total_pages': 1,
 
-            'active_right_tab': 'zones',  # 'zones' | 'hand' | 'pull'
+            'active_right_tab': 'zones',  # 'zones' | 'hand' | 'pull' | 'advisor'
             'test_hand_state': None,      # Optional[TestHandState]
             'active_workspace': (
                 'editor'
                 if initial_deck
-                else (initial_view if initial_view in ('library', 'editor') else 'library')
+                else (initial_view if initial_view in ('library', 'editor', 'generator') else 'library')
             ),
 
             'loading': False
@@ -251,6 +252,8 @@ class DeckBuilderPage:
         self.zones_panel = None
         self.hand_panel = None
         self.pull_panel = None
+        self.advisor_container = None
+        self.advisor_panel = None
         self.empty_deck_banner = None
 
         self.deck_changelog_manager = ChangelogManager(os.path.join("data", "changelogs", "decks"), entity_type="deck")
@@ -1095,12 +1098,14 @@ class DeckBuilderPage:
             self.hand_panel.set_visibility(active == 'hand')
         if self.pull_panel is not None:
             self.pull_panel.set_visibility(active == 'pull')
+        if getattr(self, 'advisor_container', None) is not None:
+            self.advisor_container.set_visibility(active == 'advisor')
         if self.empty_deck_banner is not None:
             self.empty_deck_banner.set_visibility(self.state.get('current_deck') is None)
 
     def set_right_tab(self, tab_name: str):
-        """Switch persistent right-pane sub-view between 'zones', 'hand', and 'pull'."""
-        if tab_name not in ('zones', 'hand', 'pull'):
+        """Switch persistent right-pane sub-view between 'zones', 'hand', 'pull' and 'advisor'."""
+        if tab_name not in ('zones', 'hand', 'pull', 'advisor'):
             tab_name = 'zones'
         self.state['active_right_tab'] = tab_name
         if tab_name == 'hand' and self.state.get('test_hand_state') is None:
@@ -1109,6 +1114,9 @@ class DeckBuilderPage:
                 self.state['test_hand_state'] = draw_test_hand(deck.main, count=5)
         self._sync_right_tab_visibility()
         self._refresh_aux_panels()
+        if tab_name == 'advisor' and getattr(self, 'advisor_panel', None) is not None:
+            self.advisor_panel._opened = False      # re-check collections / indexes on every opening
+            self.advisor_panel.schedule(0.0)
 
     def new_test_hand(self, seed: Optional[int] = None) -> Optional[TestHandState]:
         """Draw a fresh 5-card opening test hand without mutating the deck."""
@@ -1155,6 +1163,11 @@ class DeckBuilderPage:
 
     def _refresh_aux_panels(self):
         """Safely refresh persistent sub-nav and active sub-panels if mounted."""
+        if getattr(self, 'advisor_panel', None) is not None:
+            try:
+                self.advisor_panel.schedule()   # debounced; recomputes only when the Advisor tab is visible
+            except Exception:
+                pass
         if hasattr(self, 'render_right_subnav') and hasattr(self.render_right_subnav, 'refresh'):
             try:
                 self.render_right_subnav.refresh()
@@ -2862,6 +2875,7 @@ class DeckBuilderPage:
                         ('zones', 'Deck Zones', 'view_module'),
                         ('hand', 'Test Hand', 'style'),
                         ('pull', 'Storage Pull-List', 'inventory_2'),
+                        *((('advisor', 'Deck Advisor', 'auto_awesome'),) if advisor_enabled() else ()),
                     ):
                         is_active = active == tab_id
                         props = 'dense no-caps color=secondary' if is_active else 'dense outline no-caps color=white'
@@ -3102,15 +3116,17 @@ class DeckBuilderPage:
             self.library_workspace_container.set_visibility(mode == 'library')
         if self.editor_workspace_container is not None:
             self.editor_workspace_container.set_visibility(mode == 'editor')
+        if getattr(self, 'generator_workspace_container', None) is not None:
+            self.generator_workspace_container.set_visibility(mode == 'generator')
 
     async def set_workspace(
         self,
         mode: str,
         library_scope: Optional[str] = None,
     ) -> None:
-        """Switch between 'library' and 'editor', flushing pending edits first."""
-        target = 'editor' if mode == 'editor' else 'library'
-        if self.state.get('active_workspace') == 'editor' and target == 'library':
+        """Switch between 'library', 'editor' and 'generator', flushing pending edits first."""
+        target = mode if mode in ('editor', 'generator') else 'library'
+        if self.state.get('active_workspace') == 'editor' and target != 'editor':
             await self.flush_pending_save()
 
         self.state['active_workspace'] = target
@@ -3123,6 +3139,9 @@ class DeckBuilderPage:
         if target == 'library':
             await self.library_view.refresh_data()
             self._safe_refresh_topbar()
+        elif target == 'generator':
+            from src.services.advisor.runtime import index_sync
+            await index_sync.on_open()               # collections / indexes current when the generator opens
         else:
             if self.editor_workspace_container is not None and hasattr(self, 'render_header') and hasattr(self.render_header, 'refresh'):
                 try:
@@ -3298,6 +3317,13 @@ class DeckBuilderPage:
                         icon='edit_note',
                         on_click=lambda: self.set_workspace('editor'),
                     ).props('flat dense no-caps').classes(ed_cls)
+                    if advisor_enabled():
+                        gen_cls = 'oy-seg-btn oy-seg-active' if mode == 'generator' else 'oy-seg-btn'
+                        ui.button(
+                            'Deck Generator',
+                            icon='auto_awesome',
+                            on_click=lambda: self.set_workspace('generator'),
+                        ).props('flat dense no-caps').classes(gen_cls + ' oy-gen-tab')
 
                 # Breadcrumb when in Editor mode
                 if mode == 'editor':
@@ -3475,7 +3501,23 @@ class DeckBuilderPage:
                      with self.pull_panel:
                          self.render_pull_list_panel()
 
+                     self.advisor_container = None
+                     self.advisor_panel = None
+                     if advisor_enabled():
+                         self.advisor_container = ui.column().classes('w-full gap-2 oy-deck-advisor')
+                         with self.advisor_container:
+                             self.advisor_panel = DeckAdvisorPanel(self)
+                             self.advisor_panel.build()
+
                      self._sync_right_tab_visibility()
+
+        self.generator_workspace_container = None
+        if advisor_enabled():
+            from src.ui.components.deck_generator_panel import DeckGeneratorPanel
+            self.generator_workspace_container = ui.column().classes('w-full gap-2 min-w-0')
+            with self.generator_workspace_container:
+                self.generator_panel = DeckGeneratorPanel(self)
+                self.generator_panel.build()
 
         self._sync_workspace_visibility()
         self.refresh_search_results()

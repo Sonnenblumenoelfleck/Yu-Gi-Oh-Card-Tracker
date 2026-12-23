@@ -46,6 +46,15 @@ class ConfigManager:
             "collection_show_price_preview": False
         }
 
+    def get_value(self, key: str, default: Any = None) -> Any:
+        return self.config.get(key, default)
+
+    def set_values(self, values: Dict[str, Any]) -> None:
+        """Atomically update several plain settings (Deck Advisor, index synchronisation, Deck Generator)."""
+        with self._lock:
+            self.config.update(values)
+            self.save_config()
+
     def save_config(self):
         """Persist config atomically and restrict it to the current OS user."""
         with self._lock:
