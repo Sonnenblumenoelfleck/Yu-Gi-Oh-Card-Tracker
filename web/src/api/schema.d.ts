@@ -84,6 +84,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/advisor/archetypes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Advisor Archetypes
+         * @description Archetypes with at least five cards, for starting suggestions when a deck is still empty.
+         */
+        get: operations["advisor_archetypes_api_v1_advisor_archetypes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/advisor/index": {
         parameters: {
             query?: never;
@@ -6887,6 +6907,17 @@ export interface components {
              * @enum {string}
              */
             placement: "all" | "main" | "extra" | "side";
+            /**
+             * Rarity
+             * @description Only cards with a printing of this rarity
+             * @default
+             */
+            rarity: string;
+            /**
+             * Editions
+             * @description Set names: only cards printed in one of them
+             */
+            editions?: string[];
             /** Limit */
             limit?: number | null;
             /** Seed Archetype */
@@ -6920,6 +6951,12 @@ export interface components {
             type: string;
             /** Image Id */
             image_id: number;
+            /**
+             * Text
+             * @description The card text in the language of the catalog
+             * @default
+             */
+            text: string;
         };
         /** AdvisorChoices */
         AdvisorChoices: {
@@ -7002,6 +7039,17 @@ export interface components {
              * @enum {string}
              */
             placement: "all" | "main" | "extra" | "side";
+            /**
+             * Rarity
+             * @description Only cards with a printing of this rarity
+             * @default
+             */
+            rarity: string;
+            /**
+             * Editions
+             * @description Set names: only cards printed in one of them
+             */
+            editions?: string[];
             /** Limit */
             limit?: number | null;
             /** Seed Archetype */
@@ -7606,6 +7654,11 @@ export interface components {
             share: number;
             /** Cards */
             cards: number;
+        };
+        /** Archetypes */
+        Archetypes: {
+            /** Archetypes */
+            archetypes: string[];
         };
         /** ArrivedInput */
         ArrivedInput: {
@@ -22179,6 +22232,13 @@ export interface components {
             deck: string;
             /** Cards */
             cards: number[];
+            /**
+             * Named
+             * @description The cards set aside, by id
+             */
+            named?: {
+                [key: string]: components["schemas"]["AdvisorCard"];
+            };
         };
         /** SetAsideChange */
         SetAsideChange: {
@@ -24491,6 +24551,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdvisorChoices"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    advisor_archetypes_api_v1_advisor_archetypes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Archetypes"];
                 };
             };
             /** @description The request was refused */

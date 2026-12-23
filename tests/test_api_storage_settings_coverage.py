@@ -404,6 +404,7 @@ ROUTES = [  # (method, path, minimum scope)
     ("GET", "/api/v1/settings/memory", "read"),
     ("GET", "/api/v1/advisor/status", "read"),
     ("GET", "/api/v1/advisor/choices", "read"),
+    ("GET", "/api/v1/advisor/archetypes", "read"),
     ("POST", "/api/v1/advisor/index", "admin"),
     ("POST", "/api/v1/advisor/recommend", "write"),
     ("POST", "/api/v1/advisor/analysis", "write"),

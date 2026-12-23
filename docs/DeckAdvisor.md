@@ -92,6 +92,7 @@ reloading the page.
 | --- | --- | --- |
 | `GET /api/v1/advisor/status` | read | Whether the card relationship index is there, being built or out of date |
 | `GET /api/v1/advisor/choices` | read | Modes, criteria, categories, ownership filters, the owner's defaults |
+| `GET /api/v1/advisor/archetypes` | read | Archetypes with at least five cards, to start an empty deck from |
 | `POST /api/v1/advisor/recommend` | write | Cards that fit the deck given in the body, with reasons, warnings, owned copies and prices |
 | `POST /api/v1/advisor/analysis` | write | The deck as a whole: sizes, roles, opening hand chances, problems, swaps |
 | `POST /api/v1/advisor/compare` | write | Before and after a change, measured the same way |

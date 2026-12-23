@@ -7,7 +7,7 @@ import { openDeck, savedDeck, shot } from "./decks";
 // The test server has no card relationship index (it needs the real catalog), so the advisor's answers are given here,
 // in the shape the server gives them. Adding a card and setting one aside go to the real server.
 const NAMES = { 1030: "Frozen Wizard 30", 1002: "Amber Dragon 2", 1003: "Silent Dragon 3" };
-const cards = Object.fromEntries(Object.entries(NAMES).map(([id, name]) => [id, { id: Number(id), name, type: "Spell Card", image_id: Number(id) }]));
+const cards = Object.fromEntries(Object.entries(NAMES).map(([id, name]) => [id, { id: Number(id), name, type: "Spell Card", image_id: Number(id), text: `Fictional text of ${name}.` }]));
 const CONTEXT = { history: null, history_errors: [], owned_known: false, excluded: [] as number[], genesys: false };
 const RECOMMENDATION = {
   card_id: 1030, score: 71.4, criteria: { direct: 0.8 }, category: "engine", placement: "main", quality: "direct", in_deck: 0,
@@ -27,8 +27,14 @@ async function answers(page: Page, excluded: number[] = []) {
     roles: { starter: { label: "Starters", copies: 4, cards: [1002, 1003] } },
     probabilities: { starter_5: 52.4, two_starters_5: 11.2, interruption_5: 30.1, starters: 4, interruptions: 2, note: "" },
     problems: [{ kind: "no_targets", card: 1003, text: [{ card: 1003 }, " has no cards in your deck its search can pick."] }],
-    strategies: null, contributions: { 1002: 12.5 }, swaps: [], context: CONTEXT, cards,
+    strategies: null, contributions: { 1002: 12.5 }, context: CONTEXT, cards,
+    swaps: [{ remove: 1003, remove_score: 4.0, add: 1030, add_score: 71.4, copies: 1, text: [{ card: 1003 }, " shows little synergy with the rest of the deck (4/100). ", { card: 1030 }, " scores 71/100 for this deck."] }],
   } }));
+  await page.route("**/api/v1/advisor/compare", (route) => route.fulfill({ json: {
+    before: { main: 40, extra: 0, starters: 4, interruptions: 2, starter_5: 52.4, interruption_5: 30.1, synergy: 3.6 },
+    after: { main: 40, extra: 0, starters: 4, interruptions: 2, starter_5: 52.4, interruption_5: 30.1, synergy: 5.4 }, cards,
+  } }));
+  await page.route("**/api/v1/advisor/archetypes", (route) => route.fulfill({ json: { archetypes: ["Lantern", "Volcanic"] } }));
 }
 
 test("the advisor names cards that fit, with its reasons, and adds one to the deck", async ({ page }) => {
@@ -42,6 +48,7 @@ test("the advisor names cards that fit, with its reasons, and adds one to the de
   await expect(page.getByRole("list", { name: "Why" })).toContainText("Amber Dragon 2 in your deck searches this card.");
   await expect(page.getByRole("link", { name: "Amber Dragon 2" })).toBeVisible();
   await expect(page.getByRole("list", { name: "But" })).toContainText("Needs a Ritual Spell");
+  await expect(page.getByLabel("Card text")).toHaveText("Fictional text of Frozen Wizard 30.");
   await expectNoSidewaysScroll(page);
   await expectAccessible(page);
   await shot(page, "advisor-cards");
@@ -67,10 +74,12 @@ test("a card set aside for the deck is kept on the server and shown again on req
   await page.getByRole("tab", { name: "Advisor" }).click();
   await page.getByRole("list", { name: "Cards that fit" }).getByRole("button", { name: "Not for this deck" }).click();
   await expect(page.getByText("No card fits these choices")).toBeVisible();
-  await expect(page.getByText("1 card is set aside for this deck.")).toBeVisible();
+  await expect(page.getByText("1 card is set aside for this deck")).toBeVisible();
   const kept = await page.request.get(`/api/v1/advisor/set-aside?deck=${encodeURIComponent(`${folder}/Set aside`)}`);
   expect(((await kept.json()) as { cards: number[] }).cards).toEqual([1030]);
-  await page.getByRole("button", { name: "Show them again" }).click();
+  await page.getByText("1 card is set aside for this deck").click();
+  await expect(page.getByRole("list", { name: "Set aside for this deck" }).getByText("Frozen Wizard 30")).toBeVisible();
+  await page.getByRole("list", { name: "Set aside for this deck" }).getByRole("button", { name: "Suggest again" }).click();
   await expect(page.getByRole("list", { name: "Cards that fit" }).getByText("Frozen Wizard 30")).toBeVisible();
 });
 
@@ -87,4 +96,47 @@ test("the deck as a whole: chances of the opening hand, roles and problems", asy
   await expect(whole.getByText(/not a measured game/)).toBeVisible();
   await expectAccessible(page);
   await shot(page, "advisor-whole");
+});
+
+test("a swap is compared, and Replace changes the deck in one step", async ({ page }) => {
+  await answers(page);
+  const folder = await openDeck(page, "Swapped");
+  await page.getByRole("tab", { name: "Advisor" }).click();
+  await page.getByRole("button", { name: "The deck as a whole" }).click();
+  const whole = page.getByRole("region", { name: "The deck as a whole" });
+  await whole.getByRole("button", { name: "Compare" }).click();
+  const table = whole.getByRole("table", { name: "Before and after" });
+  await expect(table.getByRole("row", { name: /Synergy/ })).toContainText("3.6");
+  await expect(table.getByRole("row", { name: /Synergy/ })).toContainText("5.4");
+  await expectAccessible(page);
+  await whole.getByRole("button", { name: "Replace 1×" }).click();
+  await expect.poll(async () => {
+    const { main } = await savedDeck(page, folder, "Swapped");
+    return [main.filter((id) => id === 1003).length, main.filter((id) => id === 1030).length, main.length];
+  }).toEqual([1, 1, 40]);
+});
+
+test("an empty deck starts from an archetype; the weights of the criteria can be changed and set back", async ({ page }) => {
+  let asked: { seed_archetype?: string | null; weights?: Record<string, number> } = {};
+  await answers(page);
+  await page.route("**/api/v1/advisor/recommend", (route) => {
+    asked = route.request().postDataJSON() as typeof asked;
+    return route.fulfill({ json: { ok: true, recommendations: [RECOMMENDATION], candidates: 25, scored: 20, hidden: {}, weights: {}, profile: {}, context: CONTEXT, cards, elapsed_ms: 3, cached: false } });
+  });
+  await openDeck(page, "Empty", []);
+  await page.getByRole("tab", { name: "Advisor" }).click();
+  const start = page.getByRole("region", { name: "Start from an archetype" });
+  await start.getByLabel("Archetype").selectOption("Volcanic");
+  await expect(page.getByRole("list", { name: "Cards that fit" }).getByText("Frozen Wizard 30")).toBeVisible();
+  expect(asked.seed_archetype).toBe("Volcanic");
+
+  await page.getByText("Weight of each criterion").click();
+  const direct = page.getByRole("slider", { name: "Direct effect synergy" });
+  await direct.fill("2");
+  await expect.poll(() => asked.weights?.direct).toBe(2);
+  await expect(page.getByText("Weight of each criterion (changed)")).toBeVisible();
+  await page.getByRole("button", { name: "All back to 1×" }).click();
+  await expect(direct).toHaveValue("1");
+  await expectNoSidewaysScroll(page);
+  await expectAccessible(page);
 });

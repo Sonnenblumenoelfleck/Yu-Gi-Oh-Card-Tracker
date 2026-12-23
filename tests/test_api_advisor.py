@@ -49,12 +49,14 @@ def asked(monkeypatch):
 
 def test_a_recommendation_comes_back_with_its_reasons_and_the_cards_it_names(client, asked):
     body = client.post("/api/v1/advisor/recommend", json={"main": [483, 64865], "collection": "*", "ownership": "owned",
-                                                           "banlist": "TCG", "max_price": 1.5, "limit": 5}).json()
+                                                           "banlist": "TCG", "max_price": 1.5, "limit": 5, "rarity": "Super Rare",
+                                                           "editions": ["Legend of Blue Eyes White Dragon"], "prefer_cheap": True}).json()
     assert body["ok"] and body["recommendations"][0]["evidence"][0]["text"] == [{"card": 64865}, " in your deck names this card."]
     assert body["cards"]["64865"]["name"] == "Cynet Ritual" and body["hidden"] == {"price": 216}
     assert "computed_ms" not in body  # only what the model says
     ask = asked[0]
     assert (ask.main, ask.collection, ask.ownership, ask.banlist, ask.max_price, ask.limit) == ([483, 64865], "*", "owned", "TCG", 1.5, 5)
+    assert (ask.rarity, ask.editions, ask.prefer_cheap) == ("Super Rare", ["Legend of Blue Eyes White Dragon"], True)
 
 
 def test_the_analysis_keeps_roles_probabilities_problems_and_swaps(client, asked):
@@ -74,7 +76,7 @@ def test_cards_set_aside_for_a_deck_are_kept_and_taken_back(client, monkeypatch,
     from src.services.advisor.service import advisor_service
 
     monkeypatch.setattr(advisor_service, "dir", str(tmp_path))
-    assert client.get("/api/v1/advisor/set-aside", params={"deck": "main/Fire"}).json() == {"deck": "main/Fire", "cards": []}
+    assert client.get("/api/v1/advisor/set-aside", params={"deck": "main/Fire"}).json() == {"deck": "main/Fire", "cards": [], "named": {}}
     assert client.put("/api/v1/advisor/set-aside", json={"deck": "main/Fire", "cards": [3, 1, 3]}).json()["cards"] == [1, 3]
     assert client.get("/api/v1/advisor/set-aside", params={"deck": "main/Fire"}).json()["cards"] == [1, 3]
     assert client.put("/api/v1/advisor/set-aside", json={"deck": "main/Fire", "cards": []}).json()["cards"] == []
@@ -86,6 +88,30 @@ def test_the_choices_name_every_mode_criterion_and_filter_with_the_defaults(clie
     assert {"direct", "archetype", "search"} <= {c["key"] for c in body["criteria"]}
     assert [o["key"] for o in body["ownership"]] == ["all", "owned", "not_owned", "sufficient"]
     assert body["defaults"]["mode"] == "balanced" and body["defaults"]["limit"] == 30
+
+
+def test_an_empty_deck_can_start_from_an_archetype_with_enough_cards(client, monkeypatch):
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from src.services.advisor.service import advisor_service
+
+    index = SimpleNamespace(arch_names=["Volcanic", "Lone", "Salamangreat"],
+                            arch_members=[np.arange(12), np.arange(2), np.arange(5)])
+
+    async def loaded():
+        return index
+
+    monkeypatch.setattr(advisor_service, "index", loaded)
+    assert client.get("/api/v1/advisor/archetypes").json() == {"archetypes": ["Salamangreat", "Volcanic"]}
+
+
+def test_the_filters_of_the_service_get_rarity_and_editions(monkeypatch):
+    monkeypatch.setattr(advisor, "_rule", lambda spec: (None, None))
+    monkeypatch.setattr(advisor, "_owned", lambda ask, spec, rule: {})
+    _options, filters, _context = advisor._setup(advisor.Ask(main=[1], rarity=" Ultra Rare ", editions=["Set A", " ", "Set B"]))
+    assert (filters.rarity, filters.editions) == ("Ultra Rare", ["Set A", "Set B"])
 
 
 def test_the_status_says_whether_the_index_is_there(client):

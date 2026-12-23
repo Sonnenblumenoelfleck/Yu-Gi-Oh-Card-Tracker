@@ -24,6 +24,7 @@ class AdvisorCard(BaseModel):
     name: str
     type: str = ""
     image_id: int
+    text: str = Field("", description="The card text in the language of the catalog")
 
 
 class AdvisorAsk(BaseModel):
@@ -48,6 +49,8 @@ class AdvisorAsk(BaseModel):
     prefer_cheap: bool = False
     category: str = Field("", max_length=40)
     placement: Literal["all", "main", "extra", "side"] = "all"
+    rarity: str = Field("", max_length=80, description="Only cards with a printing of this rarity")
+    editions: List[str] = Field(default_factory=list, max_length=50, description="Set names: only cards printed in one of them")
     limit: Optional[int] = Field(None, ge=1, le=200)
     seed_archetype: Optional[str] = Field(None, max_length=100)
     history: Optional[Dict[str, Any]] = Field(None, description="A historical card pool (docs/DeckGenerator.md); null: the one in the settings")
@@ -221,6 +224,11 @@ class AdvisorStatus(BaseModel):
 class SetAside(BaseModel):
     deck: str
     cards: List[int]
+    named: Dict[str, AdvisorCard] = Field(default_factory=dict, description="The cards set aside, by id")
+
+
+class Archetypes(BaseModel):
+    archetypes: List[str]
 
 
 class SetAsideChange(BaseModel):

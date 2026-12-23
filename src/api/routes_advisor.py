@@ -9,7 +9,7 @@ from typing import Any, Dict
 from fastapi import Query
 
 from src.api.common import ADMIN, _io_bound, make_router
-from src.api.models_advisor import (AdvisorAsk, AdvisorChoices, AdvisorCompareAsk, AdvisorStatus, Analysis, Comparison,
+from src.api.models_advisor import (AdvisorAsk, AdvisorChoices, AdvisorCompareAsk, AdvisorStatus, Analysis, Archetypes, Comparison,
                                     Recommendations, SetAside, SetAsideChange)
 from src.services.advisor import requests as advisor
 
@@ -30,6 +30,12 @@ async def advisor_status() -> Dict[str, Any]:
 async def advisor_choices() -> Dict[str, Any]:
     """Modes, criteria, categories and ownership filters, with the owner's defaults."""
     return await _io_bound(advisor.choices)
+
+
+@router.get("/advisor/archetypes", response_model=Archetypes)
+async def advisor_archetypes() -> Dict[str, Any]:
+    """Archetypes with at least five cards, for starting suggestions when a deck is still empty."""
+    return {"archetypes": await advisor.archetypes()}
 
 
 @router.post("/advisor/index", response_model=AdvisorStatus, dependencies=ADMIN)
@@ -64,10 +70,10 @@ async def compare(body: AdvisorCompareAsk) -> Dict[str, Any]:
 @router.get("/advisor/set-aside", response_model=SetAside)
 async def set_aside(deck: str = Query(..., min_length=1, max_length=300, description="`group/name`")) -> Dict[str, Any]:
     """Cards the owner does not want suggested for this deck."""
-    return {"deck": deck, "cards": await _io_bound(advisor.set_aside, deck)}
+    return await _io_bound(advisor.set_aside, deck)
 
 
 @router.put("/advisor/set-aside", response_model=SetAside)
 async def change_set_aside(body: SetAsideChange) -> Dict[str, Any]:
     """Replace the cards set aside for this deck; an empty list takes them all back."""
-    return {"deck": body.deck, "cards": await _io_bound(advisor.set_aside_change, body.deck, body.cards)}
+    return await _io_bound(advisor.set_aside_change, body.deck, body.cards)

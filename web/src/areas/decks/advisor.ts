@@ -13,6 +13,8 @@ export type Analysis = Schemas["Analysis"];
 export type AdvisorCards = NonNullable<Recommendations["cards"]>;
 export type RichText = Schemas["Evidence"]["text"];
 export type Choices = Schemas["AdvisorChoices"];
+export type Comparison = Schemas["Comparison"];
+export type SetAside = Schemas["SetAside"];
 
 /** The key the advisor keeps set-aside cards under; the same as the older pages used (`main/Fire`). */
 export const setAsideKey = ({ folder, filename }: Place): string => `${folder}/${filename.replace(/\.ydk$/i, "")}`;
@@ -32,6 +34,11 @@ export interface Question {
   category: string;
   placement: NonNullable<Ask["placement"]>;
   limit: number;
+  weights: Record<string, number>;
+  preferCheap: boolean;
+  rarity: string;
+  editions: string[];
+  seedArchetype: string | undefined;
 }
 
 export function askOf(question: Question): Ask {
@@ -42,7 +49,9 @@ export function askOf(question: Question): Ask {
     storage: from.storage ?? null, banlist: banlist ?? null, mode: question.mode,
     ownership: from.collection === undefined ? "all" : question.ownership,
     max_price: question.maxPrice ?? null, budget: question.budget ?? null, include_unknown_price: question.includeUnknown,
-    prefer_owned: question.preferOwned, prefer_cheap: false, category: question.category, placement: question.placement, limit: question.limit,
+    prefer_owned: question.preferOwned, prefer_cheap: question.preferCheap, category: question.category, placement: question.placement,
+    limit: question.limit, weights: question.weights, rarity: question.rarity, editions: question.editions,
+    seed_archetype: question.seedArchetype ?? null,
   };
 }
 
@@ -55,6 +64,36 @@ export const statusQuery = queryOptions({
   queryKey: ["decks", "advisor", "status"],
   queryFn: ({ signal }) => take(api.GET("/api/v1/advisor/status", { signal })),
 });
+export const archetypesQuery = queryOptions({
+  queryKey: ["decks", "advisor", "archetypes"],
+  queryFn: async ({ signal }) => (await take(api.GET("/api/v1/advisor/archetypes", { signal }))).archetypes,
+  staleTime: 10 * 60_000,
+});
+export const setAsideQuery = (deck: string) =>
+  queryOptions({
+    queryKey: ["decks", "advisor", "set-aside", deck],
+    queryFn: ({ signal }) => take(api.GET("/api/v1/advisor/set-aside", { params: { query: { deck } }, signal })),
+  });
+export const compareDecks = (ask: Ask, after: { main: number[] }) => take(api.POST("/api/v1/advisor/compare", { body: { ...ask, after } }));
+
+/** The main deck after a swap: `copies` of `remove` out, as many of `add` in. */
+export function swapped(main: readonly number[], remove: number, add: number, copies: number): number[] {
+  const out = [...main];
+  let taken = 0;
+  for (let at = out.length - 1; at >= 0 && taken < copies; at--) {
+    if (out[at] === remove) {
+      out.splice(at, 1);
+      taken++;
+    }
+  }
+  return [...out, ...Array.from({ length: taken }, () => add)];
+}
+
+const MEASURES: [string, string][] = [["starter_5", "Starter in 5 cards (%)"], ["interruption_5", "Interruption in 5 cards (%)"], ["synergy", "Synergy"], ["starters", "Starters"], ["interruptions", "Interruptions"]];
+/** Before and after, measure by measure. */
+export const measuresOf = ({ before, after }: Comparison): { label: string; before: number; after: number }[] =>
+  MEASURES.filter(([key]) => key in before && key in after).map(([key, label]) => ({ label, before: before[key]!, after: after[key]! }));
+
 export const recommendationsQuery = (ask: Ask) =>
   queryOptions({
     queryKey: ["decks", "advisor", "recommend", ask],

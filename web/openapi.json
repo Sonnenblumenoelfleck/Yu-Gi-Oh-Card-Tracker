@@ -207,6 +207,53 @@
         ]
       }
     },
+    "/api/v1/advisor/archetypes": {
+      "get": {
+        "tags": [
+          "advisor"
+        ],
+        "summary": "Advisor Archetypes",
+        "description": "Archetypes with at least five cards, for starting suggestions when a deck is still empty.",
+        "operationId": "advisor_archetypes_api_v1_advisor_archetypes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Archetypes"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/advisor/index": {
       "post": {
         "tags": [
@@ -32519,6 +32566,22 @@
             "title": "Placement",
             "default": "all"
           },
+          "rarity": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Rarity",
+            "description": "Only cards with a printing of this rarity",
+            "default": ""
+          },
+          "editions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Editions",
+            "description": "Set names: only cards printed in one of them"
+          },
           "limit": {
             "anyOf": [
               {
@@ -32590,6 +32653,12 @@
           "image_id": {
             "type": "integer",
             "title": "Image Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "The card text in the language of the catalog",
+            "default": ""
           }
         },
         "type": "object",
@@ -32820,6 +32889,22 @@
             ],
             "title": "Placement",
             "default": "all"
+          },
+          "rarity": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Rarity",
+            "description": "Only cards with a printing of this rarity",
+            "default": ""
+          },
+          "editions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Editions",
+            "description": "Set names: only cards printed in one of them"
           },
           "limit": {
             "anyOf": [
@@ -34492,6 +34577,22 @@
           "cards"
         ],
         "title": "Archetype"
+      },
+      "Archetypes": {
+        "properties": {
+          "archetypes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Archetypes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "archetypes"
+        ],
+        "title": "Archetypes"
       },
       "ArrivedInput": {
         "properties": {
@@ -73400,6 +73501,14 @@
             },
             "type": "array",
             "title": "Cards"
+          },
+          "named": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AdvisorCard"
+            },
+            "type": "object",
+            "title": "Named",
+            "description": "The cards set aside, by id"
           }
         },
         "type": "object",

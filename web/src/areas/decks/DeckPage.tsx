@@ -157,6 +157,14 @@ function Editor({ place, deck, library }: { place: Place; deck: Deck; library: L
     else if (done) session.tell(step, done(copies > 1 ? `${copies} ${nameOf(passcode)}` : nameOf(passcode)));
   };
   const addCard = (passcode: number, section: Section, at?: number) => apply(add(cards, passcode, section, look, limits.allowed(passcode), at), passcode, `add ${passcode}`, (copies) => `${copies} added`);
+  /** A swap of the advisor: `copies` of `remove` out of its area, as many of `put` in, as one step. */
+  const replaceCard = (remove: number, put: number, copies: number) => {
+    const section: Section = cards.main.includes(remove) ? "main" : cards.extra.includes(remove) ? "extra" : "side";
+    const out = setCopies(cards, remove, section, Math.max(0, copiesIn(cards[section], remove) - copies), look);
+    let changed: Changed | undefined = out;
+    for (let one = 0; one < copies && changed; one++) changed = add(changed.deck, put, section, look, limits.allowed(put)) ?? changed;
+    apply(changed, put, `replace ${remove} ${put}`, (moved) => `${nameOf(remove)} out, ${moved} ${nameOf(put)} in`);
+  };
   const countOf = ({ section, passcode }: OpenCard) => copiesIn(cards[section], passcode);
   const setCount = (at: OpenCard, to: number) =>
     apply(setCopies(cards, at.passcode, at.section, to, look, limits.allowed(at.passcode)), at.passcode, `count ${at.section} ${at.passcode}`, to < countOf(at) ? (copies) => `${copies} taken out` : undefined);
@@ -318,7 +326,7 @@ function Editor({ place, deck, library }: { place: Place; deck: Deck; library: L
                 { value: "hand", label: "Test hand", content: <CardHint {...hinting}><TestHandTab main={cards.main} hand={hand?.main === cards.main ? hand.hand : undefined} onHand={(next) => setHand({ main: cards.main, hand: next })} look={look} summary={summary} /></CardHint> },
                 { value: "pull", label: "Pull list", content: <PullListTab deck={place} collection={from.collection === ALL_COLLECTIONS ? undefined : from.collection} saving={!settled} /> },
                 { value: "stats", label: "Stats", content: <StatsTab summary={summary} /> },
-                { value: "advisor", label: "Advisor", content: <AdvisorTab cards={cards} place={place} from={from} banlist={wanted || undefined} locked={locked} onAdd={(passcode, section) => addCard(passcode, section)} /> },
+                { value: "advisor", label: "Advisor", content: <AdvisorTab cards={cards} place={place} from={from} banlist={wanted || undefined} locked={locked} onAdd={(passcode, section) => addCard(passcode, section)} onReplace={replaceCard} /> },
                 {
                   value: "suggestions", label: about?.open_suggestions ? `Suggestions ${about.open_suggestions}` : "Suggestions",
                   content: <SuggestionsTab place={place} revision={deck.revision} settled={settled} owned={collection ? ownedIn(library, storage) : undefined} session={session} />,

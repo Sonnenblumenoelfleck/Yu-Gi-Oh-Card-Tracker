@@ -42,6 +42,8 @@ class Ask:
     prefer_cheap: bool = False
     category: str = ""
     placement: str = "all"
+    rarity: str = ""  # only cards with a printing of this rarity (in the editions, if given)
+    editions: List[str] = field(default_factory=list)  # set names: only cards printed in one of them
     limit: Optional[int] = None
     seed_archetype: Optional[str] = None
     history: Optional[Dict[str, Any]] = None  # a HistoryFilter as a dict; None: the one in the settings
@@ -164,6 +166,7 @@ def _setup(ask: Ask) -> Tuple[Options, Filters, Dict[str, Any]]:
                       budget=ask.budget if ask.budget is not None else defaults["budget"],
                       category=ask.category if ask.category in CATEGORY_LABELS else "",
                       placement=ask.placement if ask.placement in ("all", "main", "extra", "side") else "all",
+                      rarity=ask.rarity.strip(), editions=[name.strip() for name in ask.editions if name.strip()],
                       include_unknown_price=ask.include_unknown_price, prefer_owned=ask.prefer_owned,
                       prefer_cheap=ask.prefer_cheap, limit=max(1, min(200, int(ask.limit or defaults["limit"]))))
     context = {"history": rule.description if rule is not None else None, "history_errors": list(rule.errors) if rule is not None else [],
@@ -198,7 +201,7 @@ def directory(ids: Iterable[int]) -> Dict[str, Dict[str, Any]]:
         images = getattr(card, "card_images", None) or []
         picture = next((i.id for i in images if i.id == cid), images[0].id if images else cid)
         out[str(cid)] = {"id": int(card.id), "name": card.name, "type": getattr(card, "type", "") or "",
-                         "image_id": int(picture)}
+                         "image_id": int(picture), "text": getattr(card, "desc", "") or ""}
     return out
 
 
@@ -251,10 +254,19 @@ async def compare(ask: Ask, after: Mapping[str, List[int]]) -> Dict[str, Any]:
     return {**found, "cards": await asyncio.to_thread(directory, named)}
 
 
-def set_aside(deck: str) -> List[int]:
-    return sorted(advisor_service.exclusions(deck))
+def set_aside(deck: str) -> Dict[str, Any]:
+    ids = sorted(advisor_service.exclusions(deck))
+    return {"deck": deck, "cards": ids, "named": directory(ids)}
 
 
-def set_aside_change(deck: str, ids: Iterable[int]) -> List[int]:
+def set_aside_change(deck: str, ids: Iterable[int]) -> Dict[str, Any]:
     advisor_service.set_exclusions(deck, ids)
     return set_aside(deck)
+
+
+async def archetypes(least: int = 5) -> List[str]:
+    """Archetypes with at least ``least`` cards: what an empty deck can start from."""
+    index = await advisor_service.index()
+    if index is None:
+        return []
+    return sorted(index.arch_names[a] for a in range(len(index.arch_names)) if index.arch_members[a].size >= least)
