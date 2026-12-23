@@ -55,6 +55,9 @@ class Source:
     hosts: tuple
     pause: float  # seconds between two requests
     note: str = ""
+    # Off unless the owner switched it on explicitly (permission of the source not clarified yet). An earlier
+    # installation that simply never chose is not taken as consent.
+    opt_in: bool = False
 
 
 SOURCES: Dict[str, Source] = {s.key: s for s in (
@@ -65,7 +68,8 @@ SOURCES: Dict[str, Source] = {s.key: s for s in (
            "Published files with prices in EUR, for private use in this app only"),
     Source("tcgcsv", "TCGCSV", ("tcgcsv.com",), 0.2, "TCGplayer prices in USD"),
     Source("tcgtracking", "TCGTracking", ("openapi.tcgtracking.com",), 1.0,
-           "Which Cardmarket product is which TCGplayer product, as CardTrader links them; open API, no key"),
+           "Which Cardmarket product is which TCGplayer product, as CardTrader links them; open API, no key. "
+           "Off unless switched on: the operator publishes no terms of use yet", opt_in=True),
     Source("ecb", "European Central Bank", ("www.ecb.europa.eu",), 2.0, "Exchange rate EUR to USD"),
     Source("konami", "Konami", ("www.yugioh-card.com",), 6.0,
            "TCG ban list and Genesys points only: weekly, daily around an announced date"),
@@ -125,7 +129,8 @@ class UpdateSettings:
             "enabled": stored.get("enabled") is not False,
             "catalog": stored.get("catalog") is not False,
             "contact": contact.strip() if isinstance(contact, str) and contact.strip() else DEFAULT_CONTACT,
-            "sources": {key: chosen.get(key) is not False for key in SOURCES},
+            "sources": {key: (chosen.get(key) is True) if source.opt_in else (chosen.get(key) is not False)
+                        for key, source in SOURCES.items()},
             "thin_prices_after_days": days if type(days) is int and days >= KEEP_DAILY_PRICES else 0,
         }
 

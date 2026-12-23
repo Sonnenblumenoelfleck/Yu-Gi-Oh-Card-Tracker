@@ -33,7 +33,8 @@ def make(tmp_path):
     async def sleep(_):
         return None
 
-    client = SourceClient(SourceStore(str(tmp_path)), settings(), site, sleep, lambda: clock.now)
+    client = SourceClient(SourceStore(str(tmp_path)), settings({"updates": {"sources": {"tcgtracking": True}}}), site, sleep,
+                          lambda: clock.now)
     return SimpleNamespace(job=xr.CrossReferences(client), store=client.store, pages=pages, listing=listing,
                            calls=calls, fail=fail, clock=clock)
 
@@ -85,6 +86,13 @@ def test_a_list_that_shrinks_replaces_nothing(make):
     with pytest.raises(SourceError, match="only 3 products"):
         asyncio.run(make.job.refresh())
     assert xr.summary(make.store.read(xr.DOCUMENT)) == (6, 6)
+
+
+def test_off_by_default_means_no_request(make):
+    make.job.client.settings = settings()  # never chosen: opt-in source stays off
+    with pytest.raises(SourceError, match="switched off"):
+        asyncio.run(make.job.refresh())
+    assert make.calls == []
 
 
 def test_switched_off_means_no_request(make, monkeypatch):
