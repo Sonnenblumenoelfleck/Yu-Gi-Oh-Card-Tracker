@@ -339,3 +339,12 @@ test("everything for offline use: the size first, then progress, stop and go on"
   await expect(part).toContainText("3,120 of 28,714");
   expect(started).toBe(2);
 });
+
+test("TCGTracking stays off until it is switched on, and says why (fork: its terms of use are not clarified)", async ({ page }) => {
+  await openSignedIn(page, "/updates");
+  const row = page.getByRole("list", { name: "Sources" }).getByRole("listitem").filter({ hasText: "TCGTracking" });
+  await expect(row).toContainText("Off.");
+  await expect(row).toContainText("publishes no terms of use yet");
+  await page.getByText("Switches", { exact: true }).click();
+  await expect(page.getByRole("switch", { name: "TCGTracking" })).not.toBeChecked();
+});

@@ -25,7 +25,7 @@ Status: **open** (not yet ported; in the browser not reachable), **API** (endpoi
 | Function | Former page | Target in the React app | Status |
 | --- | --- | --- | --- |
 | Low Memory mode (Auto, On, Off), detected limits, running jobs | Settings → Performance and memory | Settings → Performance (`/api/v1/settings/memory`) | done |
-| TCGTracking switch with its explanation | Settings → Data sources | Updates (sources) | open |
+| TCGTracking switch with its explanation | Settings → Data sources | Updates → Sources (a source that is off shows its note) and Switches | done |
 | Pricing mode (strict, balanced, estimated), fallback price for unpriced cards | Settings → Data sources; collection, dashboard | Settings; totals | open / owner |
 | Deck Advisor: recommendations with reasons and warnings, owned copies and prices, add, set aside, deck analysis (roles, opening hand chances, problems, swaps), mode, ownership, price, kind, placement, count | Deck Builder → Advisor tab | Decks → a deck → Advisor (`/api/v1/advisor`) | done |
 | Deck Advisor: criterion weights, budget, edition and rarity filters, prefer cheaper, set-aside cards one by one, evidence with criterion and card text, compare and replace a swap, starting suggestions for an empty deck | Deck Builder → Advisor tab | Decks → Advisor | done |

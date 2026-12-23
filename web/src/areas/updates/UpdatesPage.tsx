@@ -205,7 +205,7 @@ function SourceRow({ source }: { source: UpdateStatus["sources"][number] }) {
     <Row
       before={<span className={`updates-lamp updates-lamp--${!on ? "off" : last_error ? "warn" : last_success ? "good" : "off"}`} aria-hidden="true" />}
       title={title}
-      detail={!on ? "Off" : last_error ? sentence(last_error) : smaller && smaller.length > 0 ? `${smaller[0]!.name} is smaller than usual, so the old one stays for now` : note}
+      detail={!on ? (note ? `Off. ${note}` : "Off") : last_error ? sentence(last_error) : smaller && smaller.length > 0 ? `${smaller[0]!.name} is smaller than usual, so the old one stays for now` : note}
       figure={last_success ? (old === 0 ? "today" : whenShort(last_success)) : "not yet"}
     />
   );
