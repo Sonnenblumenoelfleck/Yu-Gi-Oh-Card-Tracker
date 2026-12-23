@@ -194,3 +194,52 @@ def test_cancel_during_engine_post_processing_stays_cancelled(svc):
         # ... and its final status stays "cancelled"
         assert job.status == "cancelled"
     asyncio.run(go())
+
+
+SLOW_WORKER = r"""
+import json, signal, sys, time
+if sys.argv[1] == "stubborn":
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)  # a worker that does not react to the polite request
+sys.stdin.read()
+for i in range(600):  # about 60 s of engine-free work, reporting progress like the real worker
+    print(json.dumps({"progress": "optimise", "fraction": i / 600, "message": "working"}), flush=True)
+    time.sleep(0.1)
+print(json.dumps({"result": {"decks": []}}), flush=True)
+"""
+
+
+@pytest.mark.parametrize("kind", ["polite", "stubborn"])
+def test_a_long_running_generation_can_be_cancelled_while_it_works(svc, monkeypatch, kind):
+    """Without the duel engine a real generation often ends in under a second, before a person can press Cancel.
+    Here the worker runs for about a minute (engine-free) and must stop within seconds when cancelled; a worker
+    that ignores the polite request is killed after the grace period."""
+    import sys
+
+    from src.services.generator import service as gen_module
+
+    gen, sync, pm, data = svc
+    _collection(pm, 3)
+    real_exec = asyncio.create_subprocess_exec
+
+    async def slow_worker(*args, **kwargs):
+        return await real_exec(sys.executable, "-c", SLOW_WORKER, kind, stdin=kwargs["stdin"], stdout=kwargs["stdout"],
+                               stderr=kwargs["stderr"], limit=kwargs.get("limit", 2 ** 16))
+
+    monkeypatch.setattr(gen_module.asyncio, "create_subprocess_exec", slow_worker)
+
+    async def go():
+        job = gen.start("generate", {"count": 20, "effort": "expert", "time_budget": 120, "engine_validation": False})
+        end = time.time() + 30
+        while (job.proc is None or job.fraction <= 0) and time.time() < end:
+            await asyncio.sleep(0.05)
+        assert job.status == "running" and job.proc is not None and job.fraction > 0  # it is really working
+        proc = job.proc
+        started = time.time()
+        assert await gen.cancel(job.id)
+        await _wait(job, 20)
+        assert job.status == "cancelled"
+        assert proc.returncode is not None  # the worker process is gone
+        assert time.time() - started < (8 if kind == "stubborn" else 4)
+        assert not await gen.cancel(job.id)  # a second cancel changes nothing
+
+    asyncio.run(go())

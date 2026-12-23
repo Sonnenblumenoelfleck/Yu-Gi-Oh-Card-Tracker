@@ -285,11 +285,16 @@ class GeneratorService:
             return False
         job.status = "cancelled"
         if job.proc is not None and job.proc.returncode is None:
+            proc = job.proc
             try:
-                job.proc.terminate()                      # cooperative first
-                await asyncio.wait_for(job.proc.wait(), 3)
+                proc.terminate()                          # cooperative first
+                await asyncio.wait_for(proc.wait(), 3)
             except (asyncio.TimeoutError, ProcessLookupError):
-                job.proc.kill()
+                try:
+                    proc.kill()
+                except ProcessLookupError:
+                    pass
+                await asyncio.wait_for(proc.wait(), 5)    # return only once the worker is really gone
         elif job.task is not None and not job.task.done():
             # engine analysis / improvement phase: cancel the task; the duel workers it started
             # are closed in their finally blocks
