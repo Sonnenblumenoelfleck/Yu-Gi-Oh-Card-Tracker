@@ -164,3 +164,17 @@ def test_without_the_owners_consent_cross_references_are_not_used_and_the_file_s
     before = world.book.signature("catalog")
     world.book.use_cross_references = lambda: True
     assert world.book.signature("catalog") != before  # switching the source on rebuilds the links and values
+
+
+def test_readiness_is_not_read_from_disk_for_every_card(world, monkeypatch):  # noqa: F811
+    run(world)
+    calls = []
+    original = world.book.series.days
+    monkeypatch.setattr(world.book.series, "days", lambda source: calls.append(source) or original(source))
+    assert all(world.book.ready() for _ in range(500))
+    assert len(calls) <= 1  # the folder did not change
+    import os
+    os.utime(world.book.links_path, None)  # new links: asked again once
+    os.utime(world.book.links_path, ns=(1, 1))
+    assert world.book.ready() and len(calls) <= 2
+
