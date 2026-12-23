@@ -9,8 +9,14 @@ from src.services import deck_prices
 from src.services.generator import engine_lines
 
 
-@pytest.mark.skipif(importlib.util.find_spec("src.services.duel.engine_client") is not None,
-                    reason="the duel package is installed")
+def _duel_installed() -> bool:
+    try:
+        return importlib.util.find_spec("src.services.duel.engine_client") is not None
+    except ModuleNotFoundError:  # not even the package is there
+        return False
+
+
+@pytest.mark.skipif(_duel_installed(), reason="the duel package is installed")
 def test_engine_features_say_the_engine_is_missing():
     from src.services.advisor.service import advisor_service
 
