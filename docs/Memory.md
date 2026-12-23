@@ -24,7 +24,7 @@ in the collection, browsing and duels never waits for it.
 
 ## Low Memory mode
 
-**Settings → Performance and memory** shows the memory limit and the CPUs the app found, the jobs that run right
+**Settings → Performance** shows the memory limit and the CPUs the app found, the jobs that run right
 now and the memory of the server process. You can choose between these settings:
 
 | Setting | Behaviour |
@@ -44,7 +44,8 @@ In Low Memory mode:
 - After an update the English reference catalog is let go again when your interface language is not English
   (`unload_reference_after_update`, on by default).
 
-The setting is `low_memory_mode` in `config.json` (`auto`, `on`, `off`).
+The setting is `low_memory_mode` in `config.json` (`auto`, `on`, `off`). Programs and assistants read and change it with
+`GET`/`PATCH /api/v1/settings/memory` (changing needs the scope `admin`).
 
 ## Settings for the environment
 

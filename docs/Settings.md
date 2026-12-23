@@ -33,12 +33,12 @@ The table shows each key's prefix, scope, creation, last-used and expiry times. 
 Lists load on while you scroll, so there is no page size to set any more. `deck_builder_page_size` and
 `bulk_add_page_size` stay in the API for programs that use them.
 
-## Performance and memory
+## Performance
 
 - **Low Memory mode** (Auto, On, Off): in Low Memory mode at most one expensive background job runs at a time, and
   such a job waits up to two minutes while the container is short of memory. **Auto** switches it on with 6 GB or
-  less, as read from the container. The line above the switch shows the limit found, the jobs running now and the
-  memory of the server process. Details: [Memory.md](Memory.md).
+  less, as read from the container. Below the choice stand the limit found, how many expensive jobs may run at once,
+  the jobs running now and the memory of the server process. Details: [Memory.md](Memory.md).
 
 ## Card images
 

@@ -1,0 +1,50 @@
+# Fork pages on the React app
+
+Upstream replaced the NiceGUI pages with a React app (`web/`) that talks to the server only through `/api/v1`. The
+owner decided on 23 December 2026 to rebuild every page of this fork the same way before the merge branch
+(`merge/upstream-2026-12-23`) goes to `main`. This page lists every function of the former NiceGUI pages, where it
+goes and how far it is. Nothing is dropped without the owner's word; where upstream now has its own version, the
+row says so and waits for the owner's decision.
+
+Status: **open** (not yet ported; in the browser not reachable), **API** (endpoints and tests, no page yet),
+**done** (API, page, tests), **owner** (upstream has its own version; the owner decides).
+
+## Works without a page of its own
+
+| Function | Where it runs | Status |
+| --- | --- | --- |
+| Multi-source card data (YAML Yugi localized printings, update scheduler, worker) | `src/web/fork_services.py`, `data_update_manager` | runs |
+| Printing links with cross references (TCGTracking/CardTrader), evidence and certainty | price book (`market_values`) behind upstream's card page and lists | runs |
+| TCGTracking on or off | upstream's update settings (`PATCH /api/v1/updates`, source `tcgtracking`, opt-in) | runs; page: see below |
+| Update jobs in child processes, slot for expensive work | `job_child`, `memory_budget` | runs |
+| Deck Advisor and Deck Generator indexes follow collection changes | `fork_services` (index sync) | runs |
+| Duel engine resource updates | `fork_services` | runs |
+
+## To rebuild
+
+| Function | Former page | Target in the React app | Status |
+| --- | --- | --- | --- |
+| Low Memory mode (Auto, On, Off), detected limits, running jobs | Settings → Performance and memory | Settings → Performance (`/api/v1/settings/memory`) | done |
+| TCGTracking switch with its explanation | Settings → Data sources | Updates (sources) | open |
+| Pricing mode (strict, balanced, estimated), fallback price for unpriced cards | Settings → Data sources; collection, dashboard | Settings; totals | open / owner |
+| Deck Advisor: recommendations, ownership and budget filters, deck analysis, opening hands, explanations | Deck Builder → Advisor tab | Decks | open |
+| Deck Advisor and Generator settings, editions and historical card pools | Settings; filter in the panels | Settings; Decks | open |
+| Deck Generator: generation, mechanics rules, proposals, inventory, cancel, save and open | Deck Builder → Generator | Decks | open |
+| Printing price panel on the card | Card view | Card page | owner (upstream: `Cardmarket.tsx`, `CardmarketVersions.tsx`) |
+| Price review (unverified owned printings, conflicts, confirm several at once) | `/prices/review` | Review or Prices | open / owner |
+| Manual Cardmarket product assignment | Catalog editor | Card page (`PUT /prices/links`, upstream's) | owner |
+| Collection value with certainty, daily valuation snapshots | Collection, Dashboard | Home, Money | owner (upstream: totals, history) |
+| Cross-language card search | Collection, Bulk add, Sets, Scan | Cards search (`/app/search`) | open (check upstream) |
+| Duel engine settings (install, update, rollback, resources) | Settings | Settings | open |
+| Automated duels, solo, AI, hotseat, history and replays | `/playtest?mode=…` | Playtest | open |
+| Multiplayer: rooms, invitations, guests, reconnection, rematch | `/playtest`, `/duel/join/{code}` | Playtest; a public join page | open |
+| Guest card images (room-token scoped), source offer `/duel/licenses` | `src/ui/duel_routes.py` | server routes (no login) | open |
+
+## Tests removed with the NiceGUI pages
+
+They tested code of the removed pages. Each returns as an API or browser test with its function:
+
+- `tests/test_dashboard_charts.py` (dashboard charts) → with the collection value row above
+- `tests/test_theme_layout.py` (navigation and theme of the old pages) → upstream's `web/e2e`
+- `tests/test_variant_pricing_fallback.py` (price shown in the old collection list) → with the pricing mode row
+- `tests/test_unpriced_fallback.py::test_dashboard_generation_changes_with_fallback_settings` → with the pricing mode row

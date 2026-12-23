@@ -14009,6 +14009,108 @@
         }
       }
     },
+    "/api/v1/settings/memory": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Get Memory Status",
+        "description": "Low Memory mode, the limits found and the expensive jobs running now.",
+        "operationId": "get_memory_status_api_v1_settings_memory_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryStatus"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Set Memory Mode",
+        "description": "Choose Low Memory mode: ``auto`` (on with 6 GB or less), ``on`` or ``off``. Takes effect for the next job.",
+        "operationId": "set_memory_mode_api_v1_settings_memory_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemoryModeUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryStatus"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/money/entries": {
       "get": {
         "tags": [
@@ -32237,6 +32339,58 @@
             ],
             "title": "Archetype"
           },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
+          "konami_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Konami Id"
+          },
+          "alt_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Alt Ids",
+            "default": []
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "cardmarket_ref_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cardmarket Ref Url"
+          },
           "card_images": {
             "items": {
               "$ref": "#/components/schemas/ApiCardImage"
@@ -32435,6 +32589,39 @@
               }
             ],
             "title": "Cardmarket Url"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "print_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Print Language"
+          },
+          "cardmarket_product_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cardmarket Product Id"
           },
           "one_source": {
             "anyOf": [
@@ -41048,7 +41235,9 @@
                 "price_by_agent",
                 "converted",
                 "from_contents",
-                "far_from_reference"
+                "far_from_reference",
+                "by_elimination",
+                "cross_reference"
               ]
             },
             "type": "array",
@@ -44961,6 +45150,58 @@
               }
             ],
             "title": "Archetype"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
+          "konami_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Konami Id"
+          },
+          "alt_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Alt Ids",
+            "default": []
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "cardmarket_ref_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cardmarket Ref Url"
           },
           "card_images": {
             "items": {
@@ -49523,7 +49764,9 @@
                 "type": "string",
                 "enum": [
                   "exact",
+                  "cross reference",
                   "price order",
+                  "elimination",
                   "recorded",
                   "unconfirmed"
                 ]
@@ -49548,7 +49791,9 @@
                 "price_by_agent",
                 "converted",
                 "from_contents",
-                "far_from_reference"
+                "far_from_reference",
+                "by_elimination",
+                "cross_reference"
               ]
             },
             "type": "array",
@@ -53067,6 +53312,89 @@
           "features"
         ],
         "title": "Manifest"
+      },
+      "MemoryModeUpdate": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "on",
+              "off"
+            ],
+            "title": "Mode"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "title": "MemoryModeUpdate"
+      },
+      "MemoryStatus": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "on",
+              "off"
+            ],
+            "title": "Mode",
+            "description": "The owner's choice; auto: on with 6 GB or less"
+          },
+          "low_memory": {
+            "type": "boolean",
+            "title": "Low Memory",
+            "description": "Whether Low Memory mode is in effect now"
+          },
+          "memory_limit_mb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Limit Mb",
+            "description": "The container's (cgroup) or machine's memory, if known"
+          },
+          "cpus": {
+            "type": "number",
+            "title": "Cpus"
+          },
+          "heavy_limit": {
+            "type": "integer",
+            "title": "Heavy Limit",
+            "description": "Expensive jobs that may run at the same time"
+          },
+          "running": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Running",
+            "description": "Expensive jobs running now"
+          },
+          "server_mb": {
+            "type": "integer",
+            "title": "Server Mb",
+            "description": "Memory of the server process (resident set)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "low_memory",
+          "cpus",
+          "heavy_limit",
+          "running",
+          "server_mb"
+        ],
+        "title": "MemoryStatus",
+        "description": "What the app found about its container and how it runs expensive work (``docs/Memory.md``)."
       },
       "MergeRequest": {
         "properties": {
@@ -59341,7 +59669,9 @@
                 "price_by_agent",
                 "converted",
                 "from_contents",
-                "far_from_reference"
+                "far_from_reference",
+                "by_elimination",
+                "cross_reference"
               ]
             },
             "type": "array",
@@ -59916,7 +60246,9 @@
                   "type": "string",
                   "enum": [
                     "exact",
+                    "cross reference",
                     "price order",
+                    "elimination",
                     "recorded",
                     "unconfirmed"
                   ]
@@ -67499,6 +67831,58 @@
             ],
             "title": "Archetype"
           },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
+          "konami_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Konami Id"
+          },
+          "alt_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Alt Ids",
+            "default": []
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "cardmarket_ref_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cardmarket Ref Url"
+          },
           "card_images": {
             "items": {
               "$ref": "#/components/schemas/ApiCardImage"
@@ -67614,6 +67998,39 @@
               }
             ],
             "title": "Cardmarket Url"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "print_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Print Language"
+          },
+          "cardmarket_product_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cardmarket Product Id"
           },
           "one_source": {
             "anyOf": [
@@ -70530,7 +70947,9 @@
                   "type": "string",
                   "enum": [
                     "exact",
+                    "cross reference",
                     "price order",
+                    "elimination",
                     "recorded",
                     "unconfirmed"
                   ]

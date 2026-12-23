@@ -2833,6 +2833,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/memory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Memory Status
+         * @description Low Memory mode, the limits found and the expensive jobs running now.
+         */
+        get: operations["get_memory_status_api_v1_settings_memory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set Memory Mode
+         * @description Choose Low Memory mode: ``auto`` (on with 6 GB or less), ``on`` or ``off``. Takes effect for the next job.
+         */
+        patch: operations["set_memory_mode_api_v1_settings_memory_patch"];
+        trace?: never;
+    };
     "/api/v1/money/entries": {
         parameters: {
             query?: never;
@@ -6797,6 +6821,19 @@ export interface components {
             attribute?: string | null;
             /** Archetype */
             archetype?: string | null;
+            /** Name En */
+            name_en?: string | null;
+            /** Konami Id */
+            konami_id?: number | null;
+            /**
+             * Alt Ids
+             * @default []
+             */
+            alt_ids: number[];
+            /** Source */
+            source?: string | null;
+            /** Cardmarket Ref Url */
+            cardmarket_ref_url?: string | null;
             /**
              * Card Images
              * @default []
@@ -6855,6 +6892,12 @@ export interface components {
             card_image_id?: number | null;
             /** Cardmarket Url */
             cardmarket_url?: string | null;
+            /** Source */
+            source?: string | null;
+            /** Print Language */
+            print_language?: string | null;
+            /** Cardmarket Product Id */
+            cardmarket_product_id?: number | null;
             /** One Source */
             one_source?: string | null;
         };
@@ -10075,7 +10118,7 @@ export interface components {
              * Mark Names
              * @description Why this is less than the European price of exactly this printing; empty: it is that price
              */
-            mark_names: ("unconfirmed" | "proven_by_price" | "other_language" | "link_by_hand" | "link_by_agent" | "price_by_hand" | "price_by_agent" | "converted" | "from_contents" | "far_from_reference")[];
+            mark_names: ("unconfirmed" | "proven_by_price" | "other_language" | "link_by_hand" | "link_by_agent" | "price_by_hand" | "price_by_agent" | "converted" | "from_contents" | "far_from_reference" | "by_elimination" | "cross_reference")[];
             printings: components["schemas"]["PrintingPrices"];
             sealed: components["schemas"]["SealedPrices"];
         };
@@ -11547,6 +11590,19 @@ export interface components {
             attribute?: string | null;
             /** Archetype */
             archetype?: string | null;
+            /** Name En */
+            name_en?: string | null;
+            /** Konami Id */
+            konami_id?: number | null;
+            /**
+             * Alt Ids
+             * @default []
+             */
+            alt_ids: number[];
+            /** Source */
+            source?: string | null;
+            /** Cardmarket Ref Url */
+            cardmarket_ref_url?: string | null;
             /**
              * Card Images
              * @default []
@@ -13413,12 +13469,12 @@ export interface components {
              * Link Method
              * @description null: no European product is known
              */
-            link_method: ("exact" | "price order" | "recorded" | "unconfirmed") | null;
+            link_method: ("exact" | "cross reference" | "price order" | "elimination" | "recorded" | "unconfirmed") | null;
             /**
              * Marks
              * @description Why this is less than the European price of exactly this printing; empty: it is that price
              */
-            marks: ("unconfirmed" | "proven_by_price" | "other_language" | "link_by_hand" | "link_by_agent" | "price_by_hand" | "price_by_agent" | "converted" | "from_contents" | "far_from_reference")[];
+            marks: ("unconfirmed" | "proven_by_price" | "other_language" | "link_by_hand" | "link_by_agent" | "price_by_hand" | "price_by_agent" | "converted" | "from_contents" | "far_from_reference" | "by_elimination" | "cross_reference")[];
             /** Rule */
             rule: string;
             /**
@@ -14783,6 +14839,53 @@ export interface components {
              */
             vocabulary: string;
             features: components["schemas"]["Features"];
+        };
+        /** MemoryModeUpdate */
+        MemoryModeUpdate: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "auto" | "on" | "off";
+        };
+        /**
+         * MemoryStatus
+         * @description What the app found about its container and how it runs expensive work (``docs/Memory.md``).
+         */
+        MemoryStatus: {
+            /**
+             * Mode
+             * @description The owner's choice; auto: on with 6 GB or less
+             * @enum {string}
+             */
+            mode: "auto" | "on" | "off";
+            /**
+             * Low Memory
+             * @description Whether Low Memory mode is in effect now
+             */
+            low_memory: boolean;
+            /**
+             * Memory Limit Mb
+             * @description The container's (cgroup) or machine's memory, if known
+             */
+            memory_limit_mb?: number | null;
+            /** Cpus */
+            cpus: number;
+            /**
+             * Heavy Limit
+             * @description Expensive jobs that may run at the same time
+             */
+            heavy_limit: number;
+            /**
+             * Running
+             * @description Expensive jobs running now
+             */
+            running: string[];
+            /**
+             * Server Mb
+             * @description Memory of the server process (resident set)
+             */
+            server_mb: number;
         };
         /** MergeRequest */
         MergeRequest: {
@@ -17041,7 +17144,7 @@ export interface components {
              * Marks
              * @description What is not certain about the product behind this line
              */
-            marks: ("unconfirmed" | "proven_by_price" | "other_language" | "link_by_hand" | "link_by_agent" | "price_by_hand" | "price_by_agent" | "converted" | "from_contents" | "far_from_reference")[];
+            marks: ("unconfirmed" | "proven_by_price" | "other_language" | "link_by_hand" | "link_by_agent" | "price_by_hand" | "price_by_agent" | "converted" | "from_contents" | "far_from_reference" | "by_elimination" | "cross_reference")[];
             /** Points */
             points: components["schemas"]["src__api__routes_values__PricePoint"][];
         };
@@ -17249,7 +17352,7 @@ export interface components {
              * Link
              * @description null: no European product is known
              */
-            link: (("exact" | "price order" | "recorded" | "unconfirmed") | null)[];
+            link: (("exact" | "cross reference" | "price order" | "elimination" | "recorded" | "unconfirmed") | null)[];
             /**
              * Marks
              * @description Bits: 1 is the first of mark_names, 2 the second, 4 the third ...
@@ -19913,6 +20016,19 @@ export interface components {
             attribute?: string | null;
             /** Archetype */
             archetype?: string | null;
+            /** Name En */
+            name_en?: string | null;
+            /** Konami Id */
+            konami_id?: number | null;
+            /**
+             * Alt Ids
+             * @default []
+             */
+            alt_ids: number[];
+            /** Source */
+            source?: string | null;
+            /** Cardmarket Ref Url */
+            cardmarket_ref_url?: string | null;
             /**
              * Card Images
              * @default []
@@ -19952,6 +20068,12 @@ export interface components {
             card_image_id?: number | null;
             /** Cardmarket Url */
             cardmarket_url?: string | null;
+            /** Source */
+            source?: string | null;
+            /** Print Language */
+            print_language?: string | null;
+            /** Cardmarket Product Id */
+            cardmarket_product_id?: number | null;
             /** One Source */
             one_source?: string | null;
             /** Undo Id */
@@ -21059,7 +21181,7 @@ export interface components {
              * Link
              * @description null: no European product is known
              */
-            link: (("exact" | "price order" | "recorded" | "unconfirmed") | null)[];
+            link: (("exact" | "cross reference" | "price order" | "elimination" | "recorded" | "unconfirmed") | null)[];
             /**
              * Marks
              * @description Bits: 1 is the first of mark_names, 2 the second, 4 the third ...
@@ -31231,6 +31353,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LiveNews"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_memory_status_api_v1_settings_memory_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemoryStatus"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_memory_mode_api_v1_settings_memory_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemoryModeUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemoryStatus"];
                 };
             };
             /** @description The request was refused */

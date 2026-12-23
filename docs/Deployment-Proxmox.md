@@ -792,7 +792,7 @@ What changes:
   update that is refused is retried, so memory kept growing towards the container's limit.
 - **File jobs in child processes.** Prices, products, links, values and thinning run in a process of their own that
   exits afterwards.
-- **One expensive job at a time** in a container with 6 GB or less (Settings → Performance and memory; `auto`).
+- **One expensive job at a time** in a container with 6 GB or less (Settings → Performance; `auto`).
 - The older Cardmarket mapping is no longer loaded at the start when the price book can give values.
 
 No migration runs. No new packages are needed. Nothing in `data/` changes format.

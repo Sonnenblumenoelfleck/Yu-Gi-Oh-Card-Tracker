@@ -401,6 +401,8 @@ ROUTES = [  # (method, path, minimum scope)
     ("GET", "/api/v1/settings", "admin"),
     ("PATCH", "/api/v1/settings/app", "admin"),
     ("PATCH", "/api/v1/settings/scanner", "admin"),
+    ("GET", "/api/v1/settings/memory", "read"),
+    ("PATCH", "/api/v1/settings/memory", "admin"),
     ("GET", "/api/v1/prices/history?card_id=1", "read"),
     ("GET", "/api/v1/prices/latest?card_id=1", "read"),
     ("POST", "/api/v1/undo", "write"),
