@@ -16,6 +16,7 @@ from src.services.sealed import prices as sealed_prices
 from src.services.sealed.prices import CollectedPrices
 from src.services.sealed.products import ProductInput, ProductService
 from src.services.sealed.yugioh import CardInput
+from src.services import price_rule
 from tests.test_market_values import CARDS, DAY, OPEN, PLAIN, catalog, collection, prices as market, run, world  # noqa: F401
 from tests.test_price_series import cardmarket
 from tests.test_shown_price import record, shown  # noqa: F401
@@ -55,7 +56,7 @@ def test_today_is_what_every_list_shows(world, shown, quotes):  # noqa: F811
         now, found = shown.table({}).of(ref), quotes.quote(item(ref), DAY)
         assert (found.amount, found.low, found.high, found.price_date) == (now.cents, now.low, now.high, now.date)
     assert quotes.quote(item(PLAIN), DAY).confidence == "high" and quotes.quote(item(OPEN), DAY).confidence == "low"
-    assert quotes.quote(item(PLAIN), DAY).rule == "combined-3"
+    assert quotes.quote(item(PLAIN), DAY).rule == price_rule.RULE
 
 
 def test_a_past_day_has_the_prices_of_that_day_and_before_the_collection_the_old_ones(world, quotes):  # noqa: F811
@@ -79,7 +80,7 @@ def test_the_result_agrees_with_the_collection(world, shown, quotes, today, tmp_
     assert counted[3].of_card
     results = results_service.ResultsService(LedgerService(str(tmp_path / "ledger.jsonl")), world.files).results()
     assert results.totals.money["held_value"] == sum(one.cents * copies for one, (*_, copies) in zip(counted, held) if not one.of_card)
-    assert results.totals.unknown["value_held"] == 4 and results.price_rule == "combined-3"
+    assert results.totals.unknown["value_held"] == 4 and results.price_rule == price_rule.RULE
     days = [one.date for one in counted if not one.of_card]
     assert (results.prices_from, results.prices_to) == (min(days), max(days))
 
@@ -149,7 +150,7 @@ def test_a_closed_product_has_the_collected_price_of_its_number(world, quotes, t
     booster = add("One booster", "booster_pack", cardmarket="9003")
     known = {one.id: one for one in (box, other, booster)}
     world.book.sealed_number = lambda key: int(known[key].external_ids.get("cardmarket", -1)) if key in known else int(key.removeprefix("cm-"))
-    assert quotes.quote(box.item(), DAY).amount == 6000 and quotes.quote(box.item(), DAY).rule == "combined-3"
+    assert quotes.quote(box.item(), DAY).amount == 6000 and quotes.quote(box.item(), DAY).rule == price_rule.RULE
     assert quotes.quote(other.item(), DAY).amount is None
     assert quotes.quote(booster.item(), DAY).amount is None  # only an offer, and then it is a share of its box
     result = world.history.add_points([{"subject": {"kind": "product", "name": other.name}, "source": "manual", "currency": "EUR", "price_type": "market",

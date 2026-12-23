@@ -632,7 +632,7 @@ class YugiohService:
             if not local:
                 return 0
             supplemented = await self._run_off_loop(self._post_merge_hook, language, local)
-            lang_doc = (await self._run_off_loop(self._strict_overlay))["languages"].get(language)
+            lang_doc = (await self._run_off_loop(self._overlay_to_read))["languages"].get(language)  # as the refresh reads it
             await self._store_refreshed(language, [supplemented], lang_doc)
             return len(self._cards_cache[language])
 
@@ -640,7 +640,7 @@ class YugiohService:
         rows = self._local_rows(language)
         if not rows:
             return
-        overlay_cards = (self._strict_overlay()["languages"].get(language) or {}).get("cards") or {}
+        overlay_cards = (self._overlay_to_read()["languages"].get(language) or {}).get("cards") or {}  # as the refresh reads it
         custom_ids = {str(k) for k, v in overlay_cards.items() if isinstance(v, dict) and v.get("card")}
         expected = sum(1 for c in rows if isinstance(c, dict) and c.get("source") in (None, "ygoprodeck")
                        and str(c.get("id")) not in custom_ids)
