@@ -39,6 +39,13 @@ The table shows each key's prefix, scope, creation, last-used and expiry times. 
   [Catalog.md](Catalog.md#reviewed-update-yugipedia-and-ygoprodeck).
 - **Generate Sample Collection**: Creates a dummy collection with random cards for testing purposes.
 
+## Performance and memory
+
+- **Low Memory mode** (Auto, On, Off): in Low Memory mode at most one expensive background job runs at a time, and
+  such a job waits up to two minutes while the container is short of memory. **Auto** switches it on with 6 GB or
+  less, as read from the container. The line above the switch shows the limit found, the jobs running now and the
+  memory of the server process. Details: [Memory.md](Memory.md).
+
 ## Card images
 
 The **Card images** card replaces the old "Download low-res / high-res card images" buttons (#621).

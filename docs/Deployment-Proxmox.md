@@ -780,3 +780,51 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$PORT/   # 303 or 200
 
 Rollback: `systemctl stop $SVC; as_app git -C $APP checkout -B main 67286fd; systemctl start $SVC`. The opt-in
 setting is ignored by `67286fd`, which uses TCGTracking again. No data needs restoring.
+
+# Upgrade to `feature/memory-and-io-optimization` (memory fix)
+
+This branch builds on the current `main` (`a71bb8e`). It fixes the memory growth after the upgrade to `67286fd` and
+adds Low Memory mode; see [Memory](Memory.md). From `3400447` or `12e7c1d` follow the main upgrade first (it holds
+the migration backups), then this section. From `67286fd` or `a71bb8e` this section is enough.
+
+What changes:
+- **No more memory growth after catalog updates.** Every catalog update kept about 700 MB in the server. A catalog
+  update that is refused is retried, so memory kept growing towards the container's limit.
+- **File jobs in child processes.** Prices, products, links, values and thinning run in a process of their own that
+  exits afterwards.
+- **One expensive job at a time** in a container with 6 GB or less (Settings → Performance and memory; `auto`).
+- The older Cardmarket mapping is no longer loaded at the start when the price book can give values.
+
+No migration runs. No new packages are needed. Nothing in `data/` changes format.
+
+```bash
+APP=/opt/openyugi; VENV=$APP/.venv; SVC=openyugi.service; PORT=8080
+FORK=https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker.git
+TARGET=feature/memory-and-io-optimization
+as_app() { runuser -u openyugi -- "$@"; }
+BACKUP=/root/openyugi-backup-$(date +%Y%m%d-%H%M%S); mkdir -p $BACKUP
+
+PREVIOUS=$(as_app git -C $APP rev-parse --short HEAD); echo $PREVIOUS > $BACKUP/previous-commit   # 67286fd or a71bb8e
+as_app git -C $APP status --porcelain --untracked-files=no           # expect nothing
+systemctl stop $SVC
+tar -C $APP -czf $BACKUP/routine.tgz data/collections data/decks     # routine backup (collections, decks, storage)
+as_app git -C $APP fetch $FORK $TARGET
+as_app git -C $APP checkout -B memory-fix FETCH_HEAD
+as_app $VENV/bin/pip install -r $APP/requirements.txt               # unchanged; keeps the venv consistent
+systemctl start $SVC
+journalctl -u $SVC -n 60 --no-pager | grep -E "openyugi.startup|ERROR"
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$PORT/   # 303 or 200
+```
+
+Check after a day (from the Proxmox host, `<id>` is the container):
+
+```bash
+pct exec <id> -- sh -c 'grep -E "^(anon|file) " /sys/fs/cgroup/memory.stat; cat /sys/fs/cgroup/memory.peak; grep oom_kill /sys/fs/cgroup/memory.events'
+pct exec <id> -- sh -c 'journalctl -u openyugi -n 2000 --no-pager | grep "Heavy work" | tail -20'
+```
+
+`anon` is the memory of the processes; `file` is the file cache, which the kernel drops when needed. "Heavy work …
+server X → Y MB" lines show every expensive job and the server's memory before and after it.
+
+Rollback: `systemctl stop $SVC; as_app git -C $APP checkout -B main $(cat $BACKUP/previous-commit); systemctl start $SVC`.
+Older versions ignore `low_memory_mode` in `config.json`. No data needs restoring.
