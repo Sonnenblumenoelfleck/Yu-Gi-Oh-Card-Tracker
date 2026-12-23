@@ -82,3 +82,14 @@ after a failure, so memory kept growing until the container ran out of it.
 Now the collector is only switched back on after such a step. `settle()` (unfreeze, collect, freeze) runs only
 when no expensive work is in progress: after every expensive job and after the start. At that moment only what
 lasts is set aside, and whatever gets set aside too early is looked at again the next time.
+
+## What still needs much memory
+
+| Work | Memory | Where |
+|---|---|---|
+| Localized supplements (YAML Yugi) | About +500 MB for about 20 s, of which about 150 MB stays until the next collection | In the server: it builds the whole catalog view anew and swaps it |
+| Catalog update | About +100 MB that stays (a fresh catalog view) | In the server |
+| Phase-1 database worker (`update_worker card-db`) | About 1 GB for about 30 s | Child process, exits afterwards |
+| Scanner | About 420 MB for the libraries (torch, EasyOCR, DocTR) plus the OCR models, loaded on the first scan | Stays in the server until it restarts |
+
+With a 4 GB limit these fit, one at a time. They are candidates for further child processes.
