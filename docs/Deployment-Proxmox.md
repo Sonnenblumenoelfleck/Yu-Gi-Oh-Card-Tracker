@@ -741,3 +741,42 @@ systemctl start $SVC
 
 The routine backup restores collections, decks and storage on any version:
 `tar -C $APP -xzf $BACKUP/routine.tgz`.
+
+---
+
+# Upgrade from `67286fd` to the current `main`
+
+What changes:
+- **TCGTracking becomes opt-in.** An installation that never chose explicitly has it **off** after the upgrade. No
+  more requests are made and cross references are not used; the downloaded file stays in `data/sources/`. To keep using it,
+  switch it on in Settings → Data sources → "Marketplace identity links (TCGTracking)". Without it,
+  versions are still told apart by upstream's rules (exact, price order), and some values become "inferred" or
+  "estimated" again instead of "verified".
+- **Faster lists and advisor.** No file reads or index build per card.
+- **Generator cancellation** waits until the worker is gone.
+- Documentation of the prepared contributions.
+
+No migration runs. No new packages are needed. The first values run after the start rebuilds links and values once
+(the switch is part of their signature).
+
+```bash
+APP=/opt/openyugi; VENV=$APP/.venv; SVC=openyugi.service; PORT=8080
+FORK=https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker.git
+TARGET=main              # or the exact commit named in the release report
+as_app() { runuser -u openyugi -- "$@"; }
+BACKUP=/root/openyugi-backup-$(date +%Y%m%d-%H%M%S); mkdir -p $BACKUP
+
+as_app git -C $APP log --oneline -1                                  # expect 67286fd
+as_app git -C $APP status --porcelain --untracked-files=no           # expect nothing
+systemctl stop $SVC
+tar -C $APP -czf $BACKUP/routine.tgz data/collections data/decks     # routine backup (collections, decks, storage)
+as_app git -C $APP fetch $FORK main
+as_app git -C $APP checkout -B main FETCH_HEAD                       # fast-forward from 67286fd
+as_app $VENV/bin/pip install -r $APP/requirements.txt               # unchanged; keeps the venv consistent
+systemctl start $SVC
+journalctl -u $SVC -n 60 --no-pager | grep -E "openyugi.startup|ERROR"
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$PORT/   # 303 or 200
+```
+
+Rollback: `systemctl stop $SVC; as_app git -C $APP checkout -B main 67286fd; systemctl start $SVC`. The opt-in
+setting is ignored by `67286fd`, which uses TCGTracking again. No data needs restoring.

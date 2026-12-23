@@ -1,6 +1,6 @@
 # PR 1: Prices — evidence-based printing links, certainty and a price review
 
-Branch `contrib/printing-prices`, based on upstream `2d29e78`. 23 files, +1,730 / −113. No new dependency.
+Branch `contrib/printing-prices`, based on upstream `2d29e78`. 26 files, +1,871 / −116, 4 commits. No new dependency.
 
 ## Motivation
 
@@ -61,7 +61,7 @@ until 2010), because the 25th anniversary reprints share number and rarity with 
 
 ## Tests
 
-- Unit: the full suite passes (3,240 tests at the time of preparing). New:
+- Unit: the full suite passes (3,245 tests at the time of preparing). New:
   - `test_market_links_evidence.py` (VASM, MP25, LD10 shapes, conflicts, aliases, voted expansions);
   - `test_cross_references.py` (incremental refresh, last good copy, shrink, switch);
   - `test_price_evidence_values.py` (values, certainty, blocks, review, list prices, coverage report, API undo).

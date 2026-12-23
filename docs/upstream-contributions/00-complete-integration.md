@@ -1,6 +1,6 @@
 # Single comprehensive PR (alternative)
 
-Branch `contrib/complete-integration`: PRs 1–4 merged on upstream `2d29e78`. 143 files, +29,518 / −145, no new
+Branch `contrib/complete-integration`: PRs 1–4 merged on upstream `2d29e78`. 145 files, +29,720 / −148, no new
 dependency.
 - Conflicts between the parts were only additions in the same places: sources, jobs, settings sections and
   `main.py`.
@@ -9,7 +9,7 @@ dependency.
 Contents, verification and open decisions: see the four descriptions. The licensing decision of PR 4 applies to the
 whole.
 
-Tests: the full suite passes with the engine and real advisor data (3,543 passed, 2 skipped: no scanner images, and
+Tests: the full suite passes with the engine and real advisor data (3,547 passed, 2 skipped: no scanner images, and
 the "engine missing" test, which is correctly skipped when the engine is present). The browser suites'
 results are in the release report.
 

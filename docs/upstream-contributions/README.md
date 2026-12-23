@@ -7,11 +7,11 @@ below were prepared for review; whether and how to offer them is to be discussed
 
 | # | Branch | Title | Size | Depends on | Licence |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `contrib/printing-prices` | Evidence-based printing links, certainty and a price review | 23 files, +1,730 / −113, 2 commits | upstream only | MIT |
+| 1 | `contrib/printing-prices` | Evidence-based printing links, certainty and a price review | 26 files, +1,871 / −116, 4 commits | upstream only | MIT |
 | 2 | `contrib/multilingual-yaml-yugi` | Localized databases from YAML Yugi, kept current by the update scheduler | 24 files, +2,950 / −21, 1 commit | upstream only | MIT (YAML Yugi data downloaded at run time) |
 | 3 | `contrib/deck-tools` | Deck Advisor and Deck Generator, with historical card pools | 57 files, +14,376 / −7, 1 commit | upstream only; uses the duel engine if present | MIT |
 | 4 | `contrib/duel-engine` | Optional automated duels: native engine service, AI and multiplayer | 48 files, +10,428 / −6, 1 commit | upstream only | MIT app part + **AGPL-3.0 `duel_service/`** |
-| all | `contrib/complete-integration` | 1–4 merged, for a single comprehensive PR | 143 files, +29,518 / −145 | — | as above |
+| all | `contrib/complete-integration` | 1–4 merged, for a single comprehensive PR | 145 files, +29,720 / −148 | — | as above |
 
 **Recommended order:** 1 → 2 → 3 → 4.
 - 1 and 2 are small, follow upstream's own architecture (`price_book`, `market_links`, `SourceClient`,
@@ -42,6 +42,8 @@ Each branch builds alone on upstream `main`, has its own tests and documentation
   program folder.
 - `child_env` replaced an existing `PYTHONPATH` instead of extending it.
 - The dashboard built a timer after the page had been left (NiceGUI logged "parent slot deleted").
+- `PriceBook.ready()` read the series' day lists once per card, and the day's index took about 450 ms in the first
+  request (now 89 ms, built in the background).
 - `GeneratorService.cancel()` returned before a killed worker had ended (found with a deliberately long engine-free
   worker).
 
