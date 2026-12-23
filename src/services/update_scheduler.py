@@ -20,6 +20,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Tup
 from src.core.actor_context import Actor, acting_as
 from src.core.audit import audit
 from src.core.file_locks import lock_for
+from src.services import memory_budget
 from src.services.offload import io_bound
 from src.services.update_lock import UpdateLock
 from src.services.sources import SOURCES, SourceError, SourceStore, UpdateSettings, iso, now, parse_iso, read_json, write_json
@@ -167,7 +168,9 @@ class UpdateScheduler:
             actor = Actor(kind="system", name="automatic updates", source="system")
             try:
                 with acting_as(actor), audit.batch(job.title, source="system", correlation_id=str(uuid.uuid4())):
-                    result = await job.run(self._report) or {}
+                    # One expensive job at a time across the app in Low Memory mode; freed memory goes back after it.
+                    async with memory_budget.heavy(f"update {key}"):
+                        result = await job.run(self._report) or {}
                 values = {"last_success": iso(self.clock()), "last_error": None, "retry_at": None, "failures": 0,
                           "result": result}
             except asyncio.CancelledError:  # an orderly stop: go on right after the next start

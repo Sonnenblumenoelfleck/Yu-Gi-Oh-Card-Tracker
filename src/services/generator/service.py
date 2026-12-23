@@ -19,6 +19,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
+from src.services import memory_budget
 from src.services.advisor.mechanics import MechanicRules
 from src.services.history.editions import REGIONS
 from src.services.history.filters import HistoryFilter, compile_filter
@@ -215,7 +216,11 @@ class GeneratorService:
                 if job.status == "cancelled":
                     return
                 job.status = "running"
-                res = await self._worker(job, req, timeout=float(req["time_budget"]) + 60)
+                def waiting(what: str) -> None:
+                    job.message = f"Waiting for {what} (Low Memory mode: one expensive job at a time)"
+
+                async with memory_budget.heavy("deck generation", on_wait=waiting):
+                    res = await self._worker(job, req, timeout=float(req["time_budget"]) + 60)
             if res is None:
                 return
             if job.op == "generate" and not res.get("cancelled"):

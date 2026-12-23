@@ -10,6 +10,8 @@ if __name__ == "__main__" and sys.argv[1:2] == ["--read-pdf"]:
 import os
 import multiprocessing
 from src.core import startup_timing  # first: the start is timed from here
+from src.services import memory_budget
+memory_budget.configure_allocator()  # before any thread: fewer glibc heaps that keep freed memory
 from nicegui import ui, app
 from fastapi import Request
 from fastapi.responses import JSONResponse

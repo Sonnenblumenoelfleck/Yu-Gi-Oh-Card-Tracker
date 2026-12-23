@@ -95,7 +95,10 @@ def install(start_scheduler: Optional[bool] = None) -> None:
 def warm_up() -> None:
     """Load persisted mapping and prices (blocking; run off the event loop)."""
     try:
-        cardmarket_pricing.ensure_loaded()
+        # The older mapping and its price table (about 50 MB) are only the fallback while the price book has no
+        # values yet; the screens that need them (mapping dialog, data sources) load them themselves.
+        if valuation_service.book() is None:
+            cardmarket_pricing.ensure_loaded()
     except Exception as exc:
         logger.warning("Pricing warm-up skipped: %s", exc)
     try:  # the price index for lists and budgets, so that the first page that needs it does not wait for it

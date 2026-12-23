@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 
+from src.services import memory_budget
 from src.services.multisource.state import (
     SOURCE_CM_CATALOG,
     SOURCE_CM_PRICE_GUIDE,
@@ -122,7 +123,8 @@ class DataUpdateManager:
             result: Optional[Dict[str, Any]] = None
             error: Optional[str] = None
             try:
-                result = dict(await coro_factory(self._progress(progress)) or {})
+                async with memory_budget.heavy(f"data update {name}"):  # shared with the update scheduler's jobs
+                    result = dict(await coro_factory(self._progress(progress)) or {})
                 result.setdefault("ok", True)
                 return result
             except Exception as exc:
