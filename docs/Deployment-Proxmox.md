@@ -640,3 +640,104 @@ systemctl start $SVC
 * `recorded_links.json` keeps the carried-over mappings. The old `cardmarket_overrides.json` was never changed, so
   the older mapping works as before.
 * Commit `5762e28` is the head of this branch before the phase-5 integration (`98a64de` merged the generator and upstream).
+
+---
+
+# Upgrade to the fork's `main` from `3400447` or `12e7c1d`
+
+Target: the fork's `main` at **`67286fd`** (published and tested) or a later commit of `main`. The commands below pin
+the commit, so the result is reproducible. All commands run **as root inside the container**; git and Python run as
+the service user.
+
+## Routine backup (what you maintain by hand)
+
+The collections, decks, physical storage definitions and storage assignments are in exactly these places:
+
+| What | Where |
+| --- | --- |
+| Collections (cards, quantities, conditions, languages) | `data/collections/*.json` |
+| Storage definitions (boxes, binders, layouts) | inside each collection file: `storage_definitions` |
+| Storage assignments | inside each collection file: `storage_location` of every entry |
+| Pictures of storage places (only if you added some) | `data/collections/storage/` |
+| Decks, including folders | `data/decks/` |
+
+```bash
+APP=/opt/openyugi
+BACKUP=/root/openyugi-backup-$(date +%Y%m%d-%H%M%S); mkdir -p $BACKUP
+tar -C $APP -czf $BACKUP/routine.tgz data/collections data/decks
+tar -tzf $BACKUP/routine.tgz | grep -c '\.json$'   # number of collection and deck files saved
+```
+
+## Additional one-time backup for this upgrade (migration only)
+
+The first start after the upgrade runs one-time migrations (listed below). For a complete rollback of them, also keep
+these files once, next to the routine backup. They are **not** part of the routine backup.
+
+```bash
+tar -C $APP -czf $BACKUP/migration-extra.tgz config.json \
+  $( cd $APP && ls -d data/db/*.json data/prices data/purchases data/ledger data/audit 2>/dev/null )
+```
+
+- `config.json` holds the login, the settings and the storage secret.
+- `data/db/*.json` are the card databases and, from `12e7c1d` on, the catalog overlay. From `3400447`, local catalog
+  edits are moved into `data/db/overlay.json` once.
+- `data/prices/` holds price history, stated product links, manual mappings, daily totals and collected price days.
+- `data/purchases/` and `data/ledger/` hold purchases.
+- `data/audit/` is the history.
+
+The downloaded or generated folders are not needed: `data/images`, `data/sets`, `data/sources`, `data/advisor`,
+`data/duel`, `data/prices/series`.
+
+## One-time steps on the first start
+
+| From | What happens automatically |
+| --- | --- |
+| `3400447` | The catalog overlay migration (#591): each language database is compared once with a fresh YGOPRODeck download, needing about 400 MB extra per language while it runs. The price history import (#603): `daily_card_pricing.json` is read once into `price_history.json`, and the old file stays. Scanner timestamps are moved out of the purchase date (#573). Then everything listed for `12e7c1d`. |
+| `12e7c1d` | Manual Cardmarket mappings are carried over into `data/prices/recorded_links.json`; the old file stays. One to five minutes after the start, the update scheduler begins its first price collection (about 35 minutes; peak about 1.4 GB in the server process) and the weekly TCGTracking run (about 12 minutes). The reviewed catalog updates start only once the overlay migration is finished. The Deck Advisor and Generator indexes are rebuilt in the background. |
+
+The duel engine is **not** rebuilt; an installed bundle in `data/duel` is reused.
+
+## Commands
+
+```bash
+APP=/opt/openyugi; VENV=$APP/.venv; SVC=openyugi.service; PORT=8080
+FORK=https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker.git
+TARGET=67286fd            # or a later commit of the fork's main
+as_app() { runuser -u openyugi -- "$@"; }
+
+# 1 check where you are (expect 3400447 or 12e7c1d) and that no tracked file was changed
+as_app git -C $APP log --oneline -1
+as_app git -C $APP status --porcelain --untracked-files=no
+
+# 2 stop, then the two backups above
+systemctl stop $SVC
+
+# 3 fetch the fork's main and switch to the pinned commit (untracked data and config stay untouched)
+as_app git -C $APP fetch $FORK main
+as_app git -C $APP merge-base --is-ancestor $TARGET FETCH_HEAD && echo "target is on main"
+as_app git -C $APP checkout -B main $TARGET
+
+# 4 Python dependencies (the requirements did not change; this keeps the venv consistent)
+as_app $VENV/bin/pip install -r $APP/requirements.txt
+
+# 5 start and check
+systemctl start $SVC
+journalctl -u $SVC -n 80 --no-pager | grep -E "openyugi.startup|carried over|overlay|ERROR"
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$PORT/   # 303 (to the login page) or 200
+
+# 6 after the first price collection (about 35-45 minutes): read-only coverage report, numbers only
+as_app bash -c "cd $APP && $VENV/bin/python -m src.tools.price_coverage --collections"
+```
+
+## Rollback
+
+```bash
+systemctl stop $SVC
+as_app git -C $APP checkout -B feature/automatic-deck-generator 12e7c1d   # or 3400447
+# Only if the migrations must be undone too: restore the one-time backup
+# tar -C $APP -xzf $BACKUP/migration-extra.tgz
+systemctl start $SVC
+```
+
+The routine backup restores collections, decks and storage on any version:
+`tar -C $APP -xzf $BACKUP/routine.tgz`.
