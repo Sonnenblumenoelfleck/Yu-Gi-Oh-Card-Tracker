@@ -181,7 +181,7 @@ class GeneratorService:
             "goal": settings.get("goal") or "balanced", "weights": settings.get("weights") or {},
             "archetype": settings.get("archetype") or None, "mechanic": settings.get("mechanic") or None,
             "count": int(settings.get("count") or 5), "diversity": settings.get("diversity") or "balanced",
-            "effort": budget["static"], "budget": budget["name"], "seed": int(settings.get("seed") or 1),
+            "effort": budget["static"], "effort_budget": budget["name"], "seed": int(settings.get("seed") or 1),
             "time_budget": float(settings.get("time_budget") or EFFORT_TIME.get(budget["name"], 30)),
             "simultaneous": bool(settings.get("simultaneous")), "release_year": years,
             "avoid": settings.get("avoid") or [],
