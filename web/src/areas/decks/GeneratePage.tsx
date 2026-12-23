@@ -29,9 +29,9 @@ import { Words } from "./AdvisorTab";
 import { toYdk } from "./deck";
 import { folderName, foldersQuery } from "./data";
 import {
-  checkOwnership, comparedRows, counted, differentOf, furtherOf, type GeneratedCards, type GeneratorAsk, type GeneratorChoices,
+  checkOwnership, comparedRows, counted, differentOf, furtherOf, type GeneratedCards, type GeneratorAsk, type GeneratorChoices, type GeneratorHands,
   generatorChoicesQuery, generatorJobQuery, isRunning, type MechanicState, type Proposal, sizesText, startGeneration, startUpgrade,
-  stopGeneration,
+  stopGeneration, testHands,
 } from "./generator";
 
 const BUDGETS = [undefined, 10, 25, 50, 100, 250] as const;
@@ -279,6 +279,7 @@ function Proposal({ deck, cards, ask, onRun }: { deck: Proposal; cards: Generate
   const [saving, setSaving] = useState(false);
   const [checked, setChecked] = useState<{ text: string; good: boolean }>();
   const [upgradeId, setUpgradeId] = useState<string>();
+  const [tested, setTested] = useState<{ busy?: boolean; result?: GeneratorHands }>();
   const name = (id: number) => cards[String(id)]?.name ?? `Card ${id}`;
   const reasons = new Map((deck.explanation?.cards ?? []).map((card) => [card.card_id, card]));
   const quality = deck.quality;
@@ -329,13 +330,56 @@ function Proposal({ deck, cards, ask, onRun }: { deck: Proposal; cards: Generate
         }, (problem: unknown) => setChecked({ text: messageOf(problem), good: false }))}>Check what I own now</Button>
         <Button onClick={() => void startUpgrade(ask, deck, deck.id).then((job) => setUpgradeId(job.id), (problem: unknown) => say(messageOf(problem)))}>Missing-card suggestions</Button>
         <Button onClick={() => download(deck)}><Icon name="download" />YDK file</Button>
+        <Button busy={tested?.busy} onClick={() => {
+          setTested({ busy: true });
+          testHands(deck).then((result) => setTested({ result }), (problem: unknown) => setTested({ result: { ok: false, error: messageOf(problem) } }));
+        }}>Test opening hands</Button>
         <Button onClick={() => onRun(furtherOf(ask, deck))}>Optimise further</Button>
         <Button onClick={() => onRun(differentOf(ask, deck))}>Something different</Button>
       </div>
       {checked && <Note kind={checked.good ? "good" : "warn"}>{checked.text}</Note>}
+      {tested?.result && <Tested result={tested.result} cards={cards} />}
       {upgradeId && <Upgrade id={upgradeId} cards={cards} />}
       <SaveDialog open={saving} deck={deck} onClose={() => setSaving(false)} />
     </div>
+  );
+}
+
+const per = (rate: number | undefined) => (rate === undefined ? "-" : `${Math.round(rate * 100)} %`);
+
+/** What the rules engine measured: opening hands, then first turns (going first, a bounded search). */
+function Tested({ result, cards }: { result: GeneratorHands; cards: GeneratedCards }) {
+  if (!result.ok) return <Note kind="warn">{result.error}</Note>;
+  const hands = result.hands;
+  const lines = result.lines;
+  const passive = lines?.passive;
+  const never = (hands?.never_playable ?? []).map((id) => cards[String(id)]?.name ?? `Card ${id}`);
+  return (
+    <section aria-label="Tested with the rules engine" className="decks-generator-tested">
+      <h2>Tested with the rules engine</h2>
+      {hands && (
+        <dl className="decks-generator-facts">
+          <dt>Hands with a legal play</dt><dd>{hands.any_legal_play ?? "-"} %</dd>
+          <dt>A starter can be used</dt><dd>{hands.starter_legal_play ?? "-"} %</dd>
+          <dt>Nothing but a Set</dt><dd>{hands.no_legal_play ?? "-"} %</dd>
+          <dt>Hands dealt</dt><dd>{hands.hands}</dd>
+        </dl>
+      )}
+      {never.length > 0 && <p>Drawn often but never playable: {never.join(", ")}</p>}
+      {passive ? (
+        <>
+          <dl className="decks-generator-facts">
+            <dt>First turns ending on a boss monster</dt><dd>{per(passive.boss_rate)}</dd>
+            <dt>Starter used</dt><dd>{per(passive.starter_executed_rate)}</dd>
+            <dt>Extra Deck summons on average</dt><dd>{passive.extra_avg}</dd>
+            <dt>Interaction set up on average</dt><dd>{passive.interaction_avg}</dd>
+            {lines?.recovery_boss_rate !== null && lines?.recovery_boss_rate !== undefined && <><dt>Boss monster despite a hand trap</dt><dd>{per(lines.recovery_boss_rate)}</dd></>}
+          </dl>
+          {(lines?.routes_seen ?? []).length > 0 && <><h3>Lines the engine found</h3><ul>{lines!.routes_seen!.map((route) => <li key={route}>{route}</li>)}</ul></>}
+          <p className="decks-generator-small">{passive.hands} first turns, {lines?.scope}. "Not found" means not found within the search budget.</p>
+        </>
+      ) : result.lines_error && <Note kind="plain">{result.lines_error}</Note>}
+    </section>
   );
 }
 

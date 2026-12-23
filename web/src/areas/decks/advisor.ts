@@ -15,6 +15,7 @@ export type RichText = Schemas["Evidence"]["text"];
 export type Choices = Schemas["AdvisorChoices"];
 export type Comparison = Schemas["Comparison"];
 export type SetAside = Schemas["SetAside"];
+export type OpeningHands = Schemas["OpeningHands"];
 
 /** The key the advisor keeps set-aside cards under; the same as the older pages used (`main/Fire`). */
 export const setAsideKey = ({ folder, filename }: Place): string => `${folder}/${filename.replace(/\.ydk$/i, "")}`;
@@ -75,6 +76,8 @@ export const setAsideQuery = (deck: string) =>
     queryKey: ["decks", "advisor", "set-aside", deck],
     queryFn: ({ signal }) => take(api.GET("/api/v1/advisor/set-aside", { params: { query: { deck } }, signal })),
   });
+export const measureHands = (main: readonly number[], extra: readonly number[], after?: number[]) =>
+  take(api.POST("/api/v1/advisor/opening-hands", { body: { main: [...main], extra: [...extra], after: after ? { main: after, extra: [...extra] } : null, hands: 200 } }));
 export const compareDecks = (ask: Ask, after: { main: number[] }) => take(api.POST("/api/v1/advisor/compare", { body: { ...ask, after } }));
 
 /** The main deck after a swap: `copies` of `remove` out, as many of `add` in. */

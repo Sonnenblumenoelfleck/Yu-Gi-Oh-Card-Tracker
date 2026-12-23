@@ -23,11 +23,22 @@ EVIL = "https://evil.example"
 # --------------------------------------------------------------------------- what is public
 
 
-def test_only_the_session_route_is_public(server):
+# Besides the session: the guest of a duel room (no account; each route checks the room's guest token) and the duel
+# engine's licence page (fork, docs/DuelEngine.md). tests/test_api_duel_guests.py tests what a guest can reach.
+DUEL_GUEST_ROUTES = {
+    ("GET", "/api/v1/duel-public/licenses"), ("GET", "/api/v1/duel-public/rooms/{code}"), ("PATCH", "/api/v1/duel-public/rooms/{code}"),
+    ("PUT", "/api/v1/duel-public/rooms/{code}/deck"), ("POST", "/api/v1/duel-public/rooms/{code}/ready"),
+    ("GET", "/api/v1/duel-public/rooms/{code}/duel"), ("POST", "/api/v1/duel-public/rooms/{code}/choice"),
+    ("POST", "/api/v1/duel-public/rooms/{code}/surrender"), ("GET", "/api/v1/duel-public/rooms/{code}/names"),
+    ("GET", "/api/v1/duel-public/rooms/{code}/cards/{card}"),
+}
+
+
+def test_only_the_session_and_duel_guest_routes_are_public(server):
     public = {(method, route.path) for route in iter_routes(server.app.router.routes)
               if hasattr(route, "dependant") and "public" in declared_scopes(route.dependant)
               for method in route.methods}
-    assert public == {(method, "/api/v1/session") for method in ("GET", "POST", "DELETE")}
+    assert public == {(method, "/api/v1/session") for method in ("GET", "POST", "DELETE")} | DUEL_GUEST_ROUTES
     assert unscoped_api_routes(server.app) == []
 
 

@@ -184,6 +184,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/advisor/opening-hands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Opening Hands
+         * @description Opening hands measured with the rules engine, optionally against a changed list on the same seeds.
+         *     Needs the duel engine (Settings → Duel engine); without it the answer says so.
+         */
+        post: operations["opening_hands_api_v1_advisor_opening_hands_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/advisor/set-aside": {
         parameters: {
             query?: never;
@@ -2299,6 +2320,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/duel-engine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Duel Engine Status
+         * @description What is installed (engine, card scripts, card database), what runs, the last action and the automatic updates.
+         */
+        get: operations["duel_engine_status_api_v1_settings_duel_engine_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change Duel Engine */
+        patch: operations["change_duel_engine_api_v1_settings_duel_engine_patch"];
+        trace?: never;
+    };
+    "/api/v1/settings/duel-engine/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Duel Engine Action
+         * @description Install the pinned versions, update to the newest checked ones, check, or go back to the previous version.
+         *     Runs in the background (installing builds the engine: minutes); the status says when it has ended.
+         */
+        post: operations["duel_engine_action_api_v1_settings_duel_engine__action__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/engine-duels/setup": {
         parameters: {
             query?: never;
@@ -2393,6 +2456,88 @@ export interface paths {
          * @description Run a recorded duel again with the same engine, scripts and database, and say whether it ends the same.
          */
         post: operations["replay_api_v1_engine_duels_history__duel_id__replay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/engine-duels/rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Room
+         * @description A private room for a duel with someone else; send the invitation (code and guest token) privately.
+         */
+        post: operations["open_room_api_v1_engine_duels_rooms_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/engine-duels/rooms/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Room State */
+        get: operations["room_state_api_v1_engine_duels_rooms__code__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Close Room
+         * @description Close the room; a running duel there is given up.
+         */
+        delete: operations["close_room_api_v1_engine_duels_rooms__code__delete"];
+        options?: never;
+        head?: never;
+        /** Rename Host */
+        patch: operations["rename_host_api_v1_engine_duels_rooms__code__patch"];
+        trace?: never;
+    };
+    "/api/v1/engine-duels/rooms/{code}/deck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Host Deck
+         * @description The host's deck for the next duel, checked for the room's format.
+         */
+        put: operations["host_deck_api_v1_engine_duels_rooms__code__deck_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/engine-duels/rooms/{code}/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Host Ready
+         * @description Ready or not; the duel starts when both are ready.
+         */
+        post: operations["host_ready_api_v1_engine_duels_rooms__code__ready_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2574,6 +2719,27 @@ export interface paths {
          * @description Whether the collections as they are now still cover a proposal.
          */
         post: operations["check_ownership_api_v1_generator_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/generator/opening-hands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Opening Hands
+         * @description A proposal tested with the rules engine: 200 opening hands and 20 explored first turns (about a minute).
+         *     Needs the duel engine (Settings → Duel engine); without it the answer says so.
+         */
+        post: operations["opening_hands_api_v1_generator_opening_hands_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7002,6 +7168,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/duel-public/licenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Licenses
+         * @description Where the source code of everything a duel runs is, and under which licence.
+         */
+        get: operations["licenses_api_v1_duel_public_licenses_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/duel-public/rooms/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Guest Room */
+        get: operations["guest_room_api_v1_duel_public_rooms__code__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Guest Name */
+        patch: operations["guest_name_api_v1_duel_public_rooms__code__patch"];
+        trace?: never;
+    };
+    "/api/v1/duel-public/rooms/{code}/deck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Guest Deck */
+        put: operations["guest_deck_api_v1_duel_public_rooms__code__deck_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/duel-public/rooms/{code}/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Guest Ready */
+        post: operations["guest_ready_api_v1_duel_public_rooms__code__ready_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/duel-public/rooms/{code}/duel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Guest Duel */
+        get: operations["guest_duel_api_v1_duel_public_rooms__code__duel_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/duel-public/rooms/{code}/choice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Guest Choice */
+        post: operations["guest_choice_api_v1_duel_public_rooms__code__choice_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/duel-public/rooms/{code}/surrender": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Guest Surrender */
+        post: operations["guest_surrender_api_v1_duel_public_rooms__code__surrender_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/duel-public/rooms/{code}/names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Guest Names */
+        get: operations["guest_names_api_v1_duel_public_rooms__code__names_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/duel-public/rooms/{code}/cards/{card}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Guest Picture
+         * @description Only cards of the guest's own deck or cards the guest can see: no picture tells it the other deck.
+         */
+        get: operations["guest_picture_api_v1_duel_public_rooms__code__cards__card__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/session": {
         parameters: {
             query?: never;
@@ -9636,6 +9962,13 @@ export interface components {
              */
             expected_quantity?: number | null;
         };
+        /** CardUse */
+        CardUse: {
+            /** Drawn */
+            drawn: number;
+            /** Used */
+            used: number;
+        };
         /** CardsChangeOut */
         CardsChangeOut: {
             /** Operation Id */
@@ -12151,6 +12484,13 @@ export interface components {
              */
             unreadable?: string | null;
         };
+        /** DeckLists */
+        DeckLists: {
+            /** Main */
+            main: number[];
+            /** Extra */
+            extra?: number[];
+        };
         /** DeckMetadataRequest */
         DeckMetadataRequest: {
             /** Favorite */
@@ -12856,6 +13196,74 @@ export interface components {
             /** Do */
             do: components["schemas"]["Play"] | components["schemas"]["Move"] | components["schemas"]["Attack"] | components["schemas"]["OfDeck"] | components["schemas"]["NewHand"] | components["schemas"]["OfSide"] | components["schemas"]["SetPhase"] | components["schemas"]["AdjustLp"] | components["schemas"]["OfCard"] | components["schemas"]["SetPosition"] | components["schemas"]["AttachMaterial"] | components["schemas"]["DetachMaterial"] | components["schemas"]["AdjustCounters"] | components["schemas"]["SpawnToken"] | components["schemas"]["SetView"] | components["schemas"]["Simple"];
         };
+        /** DuelEngineChange */
+        DuelEngineChange: {
+            /**
+             * Auto Update Days
+             * @enum {integer}
+             */
+            auto_update_days: 0 | 7 | 30;
+        };
+        /** DuelEngineStatus */
+        DuelEngineStatus: {
+            /** Installed */
+            installed: boolean;
+            /** Bundle */
+            bundle?: string | null;
+            /** Protocol */
+            protocol?: string | number | null;
+            engine: components["schemas"]["EngineVersion"];
+            /** Engine Api */
+            engine_api?: string | null;
+            scripts: components["schemas"]["EngineVersion"];
+            database: components["schemas"]["EngineVersion"];
+            /**
+             * Database Files
+             * @default []
+             */
+            database_files: string[];
+            /** Cards */
+            cards?: number | null;
+            /** Playable */
+            playable?: number | null;
+            /** Missing Scripts */
+            missing_scripts?: number | null;
+            /** Compatible */
+            compatible?: boolean | null;
+            /**
+             * Script Warnings
+             * @default []
+             */
+            script_warnings: string[];
+            /** Last Update */
+            last_update?: string | null;
+            /** Last Error */
+            last_error?: string | null;
+            /**
+             * Previous
+             * @description Versions kept for a rollback
+             * @default 0
+             */
+            previous: number;
+            /** Active Duels */
+            active_duels: number;
+            /**
+             * Running
+             * @description The action running now
+             */
+            running?: string | null;
+            /**
+             * Output
+             * @default []
+             */
+            output: string[];
+            last_action?: components["schemas"]["EngineAction"] | null;
+            /**
+             * Auto Update Days
+             * @enum {integer}
+             */
+            auto_update_days: 0 | 7 | 30;
+        };
         /** DuelInfo */
         DuelInfo: {
             /** Id */
@@ -12868,6 +13276,20 @@ export interface components {
             /** Turn */
             turn: number;
             setup: components["schemas"]["DuelSetup"];
+        };
+        /** DuelLicenses */
+        DuelLicenses: {
+            /**
+             * Source
+             * @description The complete source of this OpenYuGi, its duel service included
+             */
+            source: string;
+            /** Version */
+            version: string;
+            /** Upstream */
+            upstream: string;
+            /** Parts */
+            parts: components["schemas"]["LicensePart"][];
         };
         /** DuelLogEntry */
         DuelLogEntry: {
@@ -13134,6 +13556,19 @@ export interface components {
                 [key: string]: number;
             } | null;
         };
+        /** EngineAction */
+        EngineAction: {
+            /** Action */
+            action: string;
+            /** Ok */
+            ok: boolean;
+            /** Error */
+            error?: string | null;
+            /** Started */
+            started: number;
+            /** Ended */
+            ended: number;
+        };
         /**
          * EngineChoice
          * @description An answer to the engine (duel_service/responses.py): which parts it has depends on the decision.
@@ -13201,6 +13636,17 @@ export interface components {
             unsupported: components["schemas"]["Choice"][];
             /** Modes */
             modes: components["schemas"]["Choice"][];
+        };
+        /** EngineVersion */
+        EngineVersion: {
+            /** Commit */
+            commit?: string | null;
+            /** Date */
+            date?: string | null;
+            /** Repo */
+            repo?: string | null;
+            /** License */
+            license?: string | null;
         };
         /** EntriesOut */
         EntriesOut: {
@@ -14408,6 +14854,26 @@ export interface components {
             engine_validation: boolean;
             history?: components["schemas"]["HistoryPool"] | null;
         };
+        /** GeneratorHands */
+        GeneratorHands: {
+            /** Ok */
+            ok: boolean;
+            /** Error */
+            error?: string | null;
+            hands?: components["schemas"]["HandMetrics"] | null;
+            lines?: components["schemas"]["LinesSummary"] | null;
+            /** Lines Error */
+            lines_error?: string | null;
+        };
+        /** GeneratorHandsAsk */
+        GeneratorHandsAsk: {
+            /** Main */
+            main: number[];
+            /** Extra */
+            extra?: number[];
+            /** Goal */
+            goal?: string | null;
+        };
         /** GeneratorJob */
         GeneratorJob: {
             /** Id */
@@ -14589,6 +15055,43 @@ export interface components {
             used_at: string;
         } & {
             [key: string]: unknown;
+        };
+        /**
+         * HandMetrics
+         * @description Opening hands measured with the rules engine (going first, the same seeds for every list).
+         */
+        HandMetrics: {
+            /** Hands */
+            hands: number;
+            /**
+             * Any Legal Play
+             * @description Per cent of hands with a legal play
+             */
+            any_legal_play?: number | null;
+            /**
+             * Starter Legal Play
+             * @description Per cent of hands where a starter can be used
+             */
+            starter_legal_play?: number | null;
+            /**
+             * No Legal Play
+             * @description Per cent of hands with nothing but a Set
+             */
+            no_legal_play?: number | null;
+            /** Avg Legal Cards */
+            avg_legal_cards?: number | null;
+            /**
+             * Never Playable
+             * @description Cards drawn often but never playable
+             */
+            never_playable?: number[];
+            /**
+             * Undetermined
+             * @default 0
+             */
+            undetermined: number;
+            /** Seconds */
+            seconds?: number | null;
         };
         /** HandRate */
         HandRate: {
@@ -16254,6 +16757,13 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** LastDuel */
+        LastDuel: {
+            /** Winner */
+            winner?: string | null;
+            /** Reason */
+            reason: string;
+        };
         /** LastRestore */
         LastRestore: {
             last?: components["schemas"]["RestoreResult"] | null;
@@ -16482,6 +16992,15 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** LicensePart */
+        LicensePart: {
+            /** Label */
+            label: string;
+            /** Url */
+            url?: string | null;
+            /** License */
+            license?: string | null;
+        };
         /** LineDetail */
         LineDetail: {
             /** Id */
@@ -16616,6 +17135,91 @@ export interface components {
             };
             /** Expected */
             expected: number;
+        };
+        /**
+         * LinesAgainst
+         * @description First turns against one kind of opponent (one that never answers, or one with hand traps).
+         */
+        LinesAgainst: {
+            /** Hands */
+            hands: number;
+            /**
+             * Undetermined
+             * @default 0
+             */
+            undetermined: number;
+            /** Seconds */
+            seconds?: number | null;
+            /** Boss Rate */
+            boss_rate: number;
+            /** Extra Avg */
+            extra_avg: number;
+            /** Monsters Avg */
+            monsters_avg: number;
+            /** Interaction Avg */
+            interaction_avg: number;
+            /** Resources Avg */
+            resources_avg: number;
+            /** Searched Avg */
+            searched_avg: number;
+            /** Search Rate */
+            search_rate: number;
+            /** Starter Executed Rate */
+            starter_executed_rate: number;
+            /** Alt Endings Avg */
+            alt_endings_avg: number;
+            /** Damage Avg */
+            damage_avg: number;
+            /** Nodes */
+            nodes?: number | null;
+        };
+        /** LinesSummary */
+        LinesSummary: {
+            /** Measured */
+            measured: boolean;
+            /** Hands */
+            hands?: number | null;
+            /** Beam */
+            beam?: number | null;
+            /** Depth */
+            depth?: number | null;
+            /** Scope */
+            scope: string;
+            passive?: components["schemas"]["LinesAgainst"] | null;
+            interrupt?: components["schemas"]["LinesAgainst"] | null;
+            /** Recovery Boss Rate */
+            recovery_boss_rate?: number | null;
+            /** Recovery Ratio */
+            recovery_ratio?: number | null;
+            /**
+             * Card Usage
+             * @default {}
+             */
+            card_usage: {
+                [key: string]: components["schemas"]["CardUse"];
+            };
+            /**
+             * Hand Scores
+             * @default {}
+             */
+            hand_scores: {
+                [key: string]: number;
+            };
+            /**
+             * Routes Seen
+             * @default []
+             */
+            routes_seen: string[];
+            /**
+             * Verified Routes
+             * @description Ways to play it that the engine confirmed
+             * @default 0
+             */
+            verified_routes: number;
+            /** Goal */
+            goal: string;
+            /** Engine Score */
+            engine_score?: number | null;
         };
         /** LinkCandidate */
         LinkCandidate: {
@@ -17924,6 +18528,31 @@ export interface components {
             spell_or_trap: number | null;
             /** Hand Trap */
             hand_trap: number | null;
+        };
+        /** OpeningHands */
+        OpeningHands: {
+            /** Ok */
+            ok: boolean;
+            /** Error */
+            error?: string | null;
+            /** Hands */
+            hands?: number | null;
+            before?: components["schemas"]["HandMetrics"] | null;
+            after?: components["schemas"]["HandMetrics"] | null;
+        };
+        /** OpeningHandsAsk */
+        OpeningHandsAsk: {
+            /** Main */
+            main: number[];
+            /** Extra */
+            extra?: number[];
+            /** @description A changed list, measured on the same seeds */
+            after?: components["schemas"]["DeckLists"] | null;
+            /**
+             * Hands
+             * @default 200
+             */
+            hands: number;
         };
         /** OpeningList */
         OpeningList: {
@@ -20661,6 +21290,21 @@ export interface components {
              */
             problem?: string | null;
         };
+        /** ReadyAnswer */
+        ReadyAnswer: {
+            /**
+             * Duel
+             * @description Set when both were ready and the duel started
+             */
+            duel?: string | null;
+        };
+        /** ReadyAsk */
+        ReadyAsk: {
+            /** Token */
+            token: string;
+            /** Ready */
+            ready: boolean;
+        };
         /**
          * RealPicture
          * @description A photo or scan of exactly this printing, from the catalog. Foil may show.
@@ -22317,6 +22961,120 @@ export interface components {
             copies: number;
             /** Cards */
             cards: number[];
+        };
+        /** RoomAsk */
+        RoomAsk: {
+            /**
+             * Format
+             * @default tcg
+             * @enum {string}
+             */
+            format: "tcg" | "ocg" | "casual" | "goat";
+            /**
+             * Time Bank
+             * @default 0
+             * @enum {integer}
+             */
+            time_bank: 0 | 180 | 300 | 600;
+            /**
+             * First
+             * @default random
+             * @enum {string}
+             */
+            first: "host" | "guest" | "random";
+            /**
+             * Name
+             * @default Host
+             */
+            name: string;
+            /**
+             * Shared Decks
+             * @description Saved decks the guest may choose
+             */
+            shared_decks?: string[];
+        };
+        /** RoomCreated */
+        RoomCreated: {
+            /** Code */
+            code: string;
+            /**
+             * Token
+             * @description The host's token for this room
+             */
+            token: string;
+            /**
+             * Guest Token
+             * @description Goes into the invitation; whoever has it plays the guest
+             */
+            guest_token: string;
+        };
+        /** RoomDeckAsk */
+        RoomDeckAsk: {
+            /** Token */
+            token: string;
+            /**
+             * Deck
+             * @description A saved deck (the guest: one the host shared)
+             */
+            deck?: string | null;
+            /**
+             * Ydk
+             * @description Or a pasted YDK list
+             */
+            ydk?: string | null;
+        };
+        /** RoomNameAsk */
+        RoomNameAsk: {
+            /** Token */
+            token: string;
+            /** Name */
+            name: string;
+        };
+        /** RoomState */
+        RoomState: {
+            /** Code */
+            code: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "host" | "guest";
+            /** Format */
+            format: string;
+            /** Time Bank */
+            time_bank: number;
+            /** First */
+            first: string;
+            /** Host Name */
+            host_name: string;
+            /** Guest Name */
+            guest_name: string;
+            /** Joined */
+            joined: boolean;
+            /** My Deck */
+            my_deck?: string | null;
+            /** Other Has Deck */
+            other_has_deck: boolean;
+            /** Ready */
+            ready: boolean;
+            /** Other Ready */
+            other_ready: boolean;
+            /**
+             * Shared Decks
+             * @description Only for the guest
+             */
+            shared_decks?: components["schemas"]["SharedDeck"][];
+            /**
+             * Duel
+             * @description The running duel; this side plays it with its room token
+             */
+            duel?: string | null;
+            last?: components["schemas"]["LastDuel"] | null;
+            /**
+             * Guest Token
+             * @description Only for the host, for the invitation
+             */
+            guest_token?: string | null;
         };
         /**
          * RowChange
@@ -24506,6 +25264,13 @@ export interface components {
             amount: string;
             /** Lot Id */
             lot_id: string | null;
+        };
+        /** SharedDeck */
+        SharedDeck: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
         };
         /** ShopLine */
         ShopLine: {
@@ -27007,6 +27772,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    opening_hands_api_v1_advisor_opening_hands_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpeningHandsAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpeningHands"];
                 };
             };
             /** @description The request was refused */
@@ -32784,6 +33591,126 @@ export interface operations {
             };
         };
     };
+    duel_engine_status_api_v1_settings_duel_engine_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuelEngineStatus"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    change_duel_engine_api_v1_settings_duel_engine_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuelEngineChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuelEngineStatus"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    duel_engine_action_api_v1_settings_duel_engine__action__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                action: "install" | "update" | "verify" | "rollback";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuelEngineStatus"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     engine_setup_api_v1_engine_duels_setup_get: {
         parameters: {
             query?: never;
@@ -32964,6 +33891,260 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReplayCheck"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    open_room_api_v1_engine_duels_rooms_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomCreated"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    room_state_api_v1_engine_duels_rooms__code__get: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomState"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    close_room_api_v1_engine_duels_rooms__code__delete: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    rename_host_api_v1_engine_duels_rooms__code__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomNameAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    host_deck_api_v1_engine_duels_rooms__code__deck_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomDeckAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckCheck"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    host_ready_api_v1_engine_duels_rooms__code__ready_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadyAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadyAnswer"];
                 };
             };
             /** @description The request was refused */
@@ -33375,6 +34556,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OwnershipCheck"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    opening_hands_api_v1_generator_opening_hands_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeneratorHandsAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneratorHands"];
                 };
             };
             /** @description The request was refused */
@@ -45180,6 +46403,428 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LegacyImport"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    licenses_api_v1_duel_public_licenses_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuelLicenses"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    guest_room_api_v1_duel_public_rooms__code__get: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomState"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    guest_name_api_v1_duel_public_rooms__code__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomNameAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    guest_deck_api_v1_duel_public_rooms__code__deck_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomDeckAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckCheck"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    guest_ready_api_v1_duel_public_rooms__code__ready_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadyAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadyAnswer"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    guest_duel_api_v1_duel_public_rooms__code__duel_get: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineDuelView"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    guest_choice_api_v1_duel_public_rooms__code__choice_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChoiceAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    guest_surrender_api_v1_duel_public_rooms__code__surrender_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    guest_names_api_v1_duel_public_rooms__code__names_get: {
+        parameters: {
+            query: {
+                token: string;
+                q?: string;
+            };
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Names"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    guest_picture_api_v1_duel_public_rooms__code__cards__card__get: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path: {
+                code: string;
+                card: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
                 };
             };
             /** @description The request was refused */

@@ -22,6 +22,7 @@ from src.api.backup_routes import router as backup_router
 from src.api.docs import build_docs_router
 from src.api.errors import ERROR_RESPONSES, UnexpectedErrorMiddleware, install_error_handlers
 from src.api.routes import router as area_router
+from src.api.routes_duel_public import public_router as public_duel_router
 from src.api.routes_session import public_router as public_session_router
 from src.api.routes_session import router as session_router
 from src.core.audit import audit
@@ -46,7 +47,7 @@ logger = logging.getLogger(__name__)
 
 API_VERSION = "1"
 DESCRIPTION = "Authenticate with a browser session or `Authorization: Bearer <api key>`. See docs/API.md."
-API_ROUTERS = (area_router, auth_router, backup_router, public_session_router, session_router)
+API_ROUTERS = (area_router, auth_router, backup_router, public_duel_router, public_session_router, session_router)
 DATA_FOLDERS = ("data/images", "data/img", "data/sets", "data/flags", "data/collections/storage")
 
 

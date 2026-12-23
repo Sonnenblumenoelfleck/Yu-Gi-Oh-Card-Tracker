@@ -19,8 +19,8 @@ import { List, Row, Thumb } from "../../ui/Row";
 import { say } from "../../ui/say";
 import {
   type AdvisorCards, type Analysis, analysisQuery, archetypesQuery, type Ask, askOf, chancesOf, type Choices, choicesQuery, compareDecks, type Comparison,
-  measuresOf, priceText, type Question, type Recommendation, recommendationsQuery, type RichText, scoreText, setAsideKey, setAsideQuery,
-  statusQuery, swapped,
+  measureHands, measuresOf, type OpeningHands, priceText, type Question, type Recommendation, recommendationsQuery, type RichText, scoreText,
+  setAsideKey, setAsideQuery, statusQuery, swapped,
 } from "./advisor";
 import type { CountFrom, Place } from "./data";
 import type { Cards, Section } from "./deck";
@@ -310,6 +310,7 @@ function WholeDeck({ analysis, busy, ask, main, locked, onReplace }: { analysis:
           <p className="decks-advisor-small">Exact chances for the advisor's reading of the cards' roles, not a measured game.</p>
         </>
       )}
+      <MeasuredHands ask={ask} main={main} swaps={swaps} cards={cards} />
       <h2>Roles</h2>
       <dl className="decks-advisor-facts">
         {Object.entries(roles).map(([key, role]) => (
@@ -354,5 +355,56 @@ function WholeDeck({ analysis, busy, ask, main, locked, onReplace }: { analysis:
         </>
       )}
     </section>
+  );
+}
+
+const HAND_MEASURES: { key: "any_legal_play" | "starter_legal_play" | "no_legal_play" | "avg_legal_cards"; label: string; unit: string }[] = [
+  { key: "any_legal_play", label: "Hands with a legal play", unit: "%" },
+  { key: "starter_legal_play", label: "Hands where a starter can be used", unit: "%" },
+  { key: "no_legal_play", label: "Hands with nothing but a Set", unit: "%" },
+  { key: "avg_legal_cards", label: "Playable cards on average", unit: "" },
+];
+
+/** Opening hands dealt and checked by the rules engine (needs the duel engine), optionally against one swap on the same seeds. */
+function MeasuredHands({ ask, main, swaps, cards }: { ask: Ask; main: readonly number[]; swaps: Analysis["swaps"]; cards: AdvisorCards }) {
+  const [against, setAgainst] = useState("");
+  const [measured, setMeasured] = useState<{ result?: OpeningHands; error?: string; busy?: boolean }>();
+  const options = (swaps ?? []).map((swap) => ({ key: `${swap.remove}-${swap.add}-${swap.copies}`, swap,
+    label: `${swap.copies}× ${cards[String(swap.remove)]?.name ?? swap.remove} → ${cards[String(swap.add)]?.name ?? swap.add}` }));
+  const measure = () => {
+    const chosen = options.find(({ key }) => key === against)?.swap;
+    setMeasured({ busy: true });
+    measureHands(main, ask.extra ?? [], chosen ? swapped(main, chosen.remove, chosen.add, chosen.copies) : undefined)
+      .then((result) => setMeasured({ result }), (error: unknown) => setMeasured({ error: messageOf(error) }));
+  };
+  const result = measured?.result;
+  return (
+    <div className="decks-advisor-measure">
+      <h2>Measured with the rules engine</h2>
+      <div className="decks-advisor-line">
+        {options.length > 0 && (
+          <Select label="Against" value={against} onChange={({ target }) => setAgainst(target.value)}>
+            <option value="">Only this deck</option>
+            {options.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+          </Select>
+        )}
+        <Button busy={measured?.busy} onClick={measure}>Measure 200 opening hands</Button>
+      </div>
+      {measured?.error && <Note kind="bad">{measured.error}</Note>}
+      {result && !result.ok && <Note kind="warn">{result.error}</Note>}
+      {result?.ok && result.before && (
+        <>
+          <table className="decks-advisor-compare" aria-label="Measured opening hands">
+            <thead><tr><th scope="col">Measure</th><th scope="col">Now</th>{result.after && <th scope="col">After</th>}</tr></thead>
+            <tbody>
+              {HAND_MEASURES.map(({ key, label, unit }) => (
+                <tr key={key}><th scope="row">{label}</th><td>{result.before?.[key] ?? "-"}{unit}</td>{result.after && <td>{result.after[key] ?? "-"}{unit}</td>}</tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="decks-advisor-small">Dealt and checked by the rules engine on {result.hands} identical seeds, going first. A starter is what the advisor reads as one.</p>
+        </>
+      )}
+    </div>
   );
 }

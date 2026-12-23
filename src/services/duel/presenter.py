@@ -307,8 +307,9 @@ def panel(session: Any, seat: int, text: CardText, now: Optional[float] = None) 
             if view.get("waiting_for") == s.index and getattr(session, "prompt_since", None):
                 left -= now - session.prompt_since
             timers.append({"seat": s.index, "name": s.name, "seconds": max(0, int(left))})
+    # Only a seat whose grace time runs (as check_timers counts it); one that has not asked yet is not "gone".
     disconnected = [s.name for s in session.seats
-                    if s.kind == "human" and session.mode == "multiplayer" and not s.public().get("connected")]
+                    if s.kind == "human" and session.mode == "multiplayer" and s.connections <= 0 and s.disconnected_at]
     chain = [{"label": text.name(int(c.get("code") or 0)), "mine": c.get("con") == me, "text": c.get("desc_text") or ""}
              for c in state.get("chain") or []]
     out: Dict[str, Any] = {

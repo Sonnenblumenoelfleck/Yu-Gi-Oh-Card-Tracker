@@ -31,7 +31,7 @@ import { AddCards, useAddSearch } from "./AddCards";
 import { CardWindow, type OpenCard } from "./CardWindow";
 import { CardHint } from "./CardHint";
 import { useDeckChoices, useOpenedDeck } from "./choices";
-import { ALL_COLLECTIONS, banListQuery, changedDay, type CountFrom, type Deck, deckAddress, deckName, deckQuery, decksQuery, folderName, type Listed, NO_STORAGE, noteLists, oneOf, otherPlaces, type Place, placeOf, playAddress, sayDeleted, type Summary, summaryQuery } from "./data";
+import { ALL_COLLECTIONS, banListQuery, changedDay, type CountFrom, type Deck, deckAddress, deckName, deckQuery, decksQuery, folderName, type Listed, NO_STORAGE, noteLists, oneOf, otherPlaces, type Place, placeOf, playAddress, engineAddress, sayDeleted, type Summary, summaryQuery } from "./data";
 import { add, type Changed, copies as copiesInDeck, lookIn, missingPerStack, move, reorder, type Section, SECTIONS, setCopies, sorted, stacks, stepWords } from "./deck";
 import { DeckBoard, type Moving, readStack, SECTION_NAMES, type View, VIEWS } from "./DeckBoard";
 import { DetailsDialog, ExportDialog, MoveDecksDialog, RenameDeckDialog } from "./DeckDialogs";
@@ -246,6 +246,7 @@ function Editor({ place, deck, library }: { place: Place; deck: Deck; library: L
           <MenuButton
             label="More"
             entries={[
+              { label: "Engine duel", icon: "play", to: engineAddress(place) },
               { label: "Move cards", icon: "forward", disabled: locked, onSelect: () => { setTab("deck"); setMoving({ picked: undefined }); } },
               ...(["main", "extra", "side"] as const).map((section) => ({
                 label: `Sort ${SECTION_NAMES[section]}`, icon: "sort" as const, disabled: locked || cards[section].length < 2,

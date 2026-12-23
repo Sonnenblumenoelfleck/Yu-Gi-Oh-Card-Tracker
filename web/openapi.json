@@ -472,6 +472,63 @@
         ]
       }
     },
+    "/api/v1/advisor/opening-hands": {
+      "post": {
+        "tags": [
+          "advisor"
+        ],
+        "summary": "Opening Hands",
+        "description": "Opening hands measured with the rules engine, optionally against a changed list on the same seeds.\nNeeds the duel engine (Settings \u2192 Duel engine); without it the answer says so.",
+        "operationId": "opening_hands_api_v1_advisor_opening_hands_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningHandsAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningHands"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/advisor/set-aside": {
       "get": {
         "tags": [
@@ -10398,6 +10455,171 @@
         ]
       }
     },
+    "/api/v1/settings/duel-engine": {
+      "get": {
+        "tags": [
+          "duel engine"
+        ],
+        "summary": "Duel Engine Status",
+        "description": "What is installed (engine, card scripts, card database), what runs, the last action and the automatic updates.",
+        "operationId": "duel_engine_status_api_v1_settings_duel_engine_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuelEngineStatus"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "duel engine"
+        ],
+        "summary": "Change Duel Engine",
+        "operationId": "change_duel_engine_api_v1_settings_duel_engine_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuelEngineChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuelEngineStatus"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/settings/duel-engine/{action}": {
+      "post": {
+        "tags": [
+          "duel engine"
+        ],
+        "summary": "Duel Engine Action",
+        "description": "Install the pinned versions, update to the newest checked ones, check, or go back to the previous version.\nRuns in the background (installing builds the engine: minutes); the status says when it has ended.",
+        "operationId": "duel_engine_action_api_v1_settings_duel_engine__action__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "install",
+                "update",
+                "verify",
+                "rollback"
+              ],
+              "type": "string",
+              "title": "Action"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuelEngineStatus"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/engine-duels/setup": {
       "get": {
         "tags": [
@@ -10651,6 +10873,385 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReplayCheck"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/engine-duels/rooms": {
+      "post": {
+        "tags": [
+          "engine duels"
+        ],
+        "summary": "Open Room",
+        "description": "A private room for a duel with someone else; send the invitation (code and guest token) privately.",
+        "operationId": "open_room_api_v1_engine_duels_rooms_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomCreated"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/engine-duels/rooms/{code}": {
+      "get": {
+        "tags": [
+          "engine duels"
+        ],
+        "summary": "Room State",
+        "operationId": "room_state_api_v1_engine_duels_rooms__code__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomState"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "engine duels"
+        ],
+        "summary": "Rename Host",
+        "operationId": "rename_host_api_v1_engine_duels_rooms__code__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomNameAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "engine duels"
+        ],
+        "summary": "Close Room",
+        "description": "Close the room; a running duel there is given up.",
+        "operationId": "close_room_api_v1_engine_duels_rooms__code__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/engine-duels/rooms/{code}/deck": {
+      "put": {
+        "tags": [
+          "engine duels"
+        ],
+        "summary": "Host Deck",
+        "description": "The host's deck for the next duel, checked for the room's format.",
+        "operationId": "host_deck_api_v1_engine_duels_rooms__code__deck_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomDeckAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckCheck"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/engine-duels/rooms/{code}/ready": {
+      "post": {
+        "tags": [
+          "engine duels"
+        ],
+        "summary": "Host Ready",
+        "description": "Ready or not; the duel starts when both are ready.",
+        "operationId": "host_ready_api_v1_engine_duels_rooms__code__ready_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadyAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadyAnswer"
                 }
               }
             }
@@ -11241,6 +11842,63 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OwnershipCheck"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/generator/opening-hands": {
+      "post": {
+        "tags": [
+          "generator"
+        ],
+        "summary": "Opening Hands",
+        "description": "A proposal tested with the rules engine: 200 opening hands and 20 explored first turns (about a minute).\nNeeds the duel engine (Settings \u2192 Duel engine); without it the answer says so.",
+        "operationId": "opening_hands_api_v1_generator_opening_hands_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GeneratorHandsAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneratorHands"
                 }
               }
             }
@@ -32971,6 +33629,606 @@
         }
       }
     },
+    "/api/v1/duel-public/licenses": {
+      "get": {
+        "tags": [
+          "duel guests"
+        ],
+        "summary": "Licenses",
+        "description": "Where the source code of everything a duel runs is, and under which licence.",
+        "operationId": "licenses_api_v1_duel_public_licenses_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuelLicenses"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/duel-public/rooms/{code}": {
+      "get": {
+        "tags": [
+          "duel guests"
+        ],
+        "summary": "Guest Room",
+        "operationId": "guest_room_api_v1_duel_public_rooms__code__get",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomState"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "duel guests"
+        ],
+        "summary": "Guest Name",
+        "operationId": "guest_name_api_v1_duel_public_rooms__code__patch",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomNameAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/duel-public/rooms/{code}/deck": {
+      "put": {
+        "tags": [
+          "duel guests"
+        ],
+        "summary": "Guest Deck",
+        "operationId": "guest_deck_api_v1_duel_public_rooms__code__deck_put",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomDeckAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckCheck"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/duel-public/rooms/{code}/ready": {
+      "post": {
+        "tags": [
+          "duel guests"
+        ],
+        "summary": "Guest Ready",
+        "operationId": "guest_ready_api_v1_duel_public_rooms__code__ready_post",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadyAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadyAnswer"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/duel-public/rooms/{code}/duel": {
+      "get": {
+        "tags": [
+          "duel guests"
+        ],
+        "summary": "Guest Duel",
+        "operationId": "guest_duel_api_v1_duel_public_rooms__code__duel_get",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineDuelView"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/duel-public/rooms/{code}/choice": {
+      "post": {
+        "tags": [
+          "duel guests"
+        ],
+        "summary": "Guest Choice",
+        "operationId": "guest_choice_api_v1_duel_public_rooms__code__choice_post",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChoiceAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/duel-public/rooms/{code}/surrender": {
+      "post": {
+        "tags": [
+          "duel guests"
+        ],
+        "summary": "Guest Surrender",
+        "operationId": "guest_surrender_api_v1_duel_public_rooms__code__surrender_post",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/duel-public/rooms/{code}/names": {
+      "get": {
+        "tags": [
+          "duel guests"
+        ],
+        "summary": "Guest Names",
+        "operationId": "guest_names_api_v1_duel_public_rooms__code__names_get",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "title": "Token"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 60,
+              "default": "",
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Names"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/duel-public/rooms/{code}/cards/{card}": {
+      "get": {
+        "tags": [
+          "duel guests"
+        ],
+        "summary": "Guest Picture",
+        "description": "Only cards of the guest's own deck or cards the guest can see: no picture tells it the other deck.",
+        "operationId": "guest_picture_api_v1_duel_public_rooms__code__cards__card__get",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          },
+          {
+            "name": "card",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "exclusiveMaximum": 1000000000000,
+              "title": "Card"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/session": {
       "get": {
         "tags": [
@@ -40093,6 +41351,24 @@
         ],
         "title": "CardSetQuantityRequest"
       },
+      "CardUse": {
+        "properties": {
+          "drawn": {
+            "type": "integer",
+            "title": "Drawn"
+          },
+          "used": {
+            "type": "integer",
+            "title": "Used"
+          }
+        },
+        "type": "object",
+        "required": [
+          "drawn",
+          "used"
+        ],
+        "title": "CardUse"
+      },
       "CardsChangeOut": {
         "properties": {
           "operation_id": {
@@ -46723,6 +47999,31 @@
         ],
         "title": "DeckListItem"
       },
+      "DeckLists": {
+        "properties": {
+          "main": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 60,
+            "title": "Main"
+          },
+          "extra": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 15,
+            "title": "Extra"
+          }
+        },
+        "type": "object",
+        "required": [
+          "main"
+        ],
+        "title": "DeckLists"
+      },
       "DeckMetadataRequest": {
         "properties": {
           "favorite": {
@@ -48933,6 +50234,219 @@
         ],
         "title": "DuelActionRequest"
       },
+      "DuelEngineChange": {
+        "properties": {
+          "auto_update_days": {
+            "type": "integer",
+            "enum": [
+              0,
+              7,
+              30
+            ],
+            "title": "Auto Update Days"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "auto_update_days"
+        ],
+        "title": "DuelEngineChange"
+      },
+      "DuelEngineStatus": {
+        "properties": {
+          "installed": {
+            "type": "boolean",
+            "title": "Installed"
+          },
+          "bundle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bundle"
+          },
+          "protocol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocol"
+          },
+          "engine": {
+            "$ref": "#/components/schemas/EngineVersion"
+          },
+          "engine_api": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Api"
+          },
+          "scripts": {
+            "$ref": "#/components/schemas/EngineVersion"
+          },
+          "database": {
+            "$ref": "#/components/schemas/EngineVersion"
+          },
+          "database_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Database Files",
+            "default": []
+          },
+          "cards": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cards"
+          },
+          "playable": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playable"
+          },
+          "missing_scripts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Scripts"
+          },
+          "compatible": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compatible"
+          },
+          "script_warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Script Warnings",
+            "default": []
+          },
+          "last_update": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Update"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "previous": {
+            "type": "integer",
+            "title": "Previous",
+            "description": "Versions kept for a rollback",
+            "default": 0
+          },
+          "active_duels": {
+            "type": "integer",
+            "title": "Active Duels"
+          },
+          "running": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Running",
+            "description": "The action running now"
+          },
+          "output": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Output",
+            "default": []
+          },
+          "last_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EngineAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "auto_update_days": {
+            "type": "integer",
+            "enum": [
+              0,
+              7,
+              30
+            ],
+            "title": "Auto Update Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "installed",
+          "engine",
+          "scripts",
+          "database",
+          "active_duels",
+          "auto_update_days"
+        ],
+        "title": "DuelEngineStatus"
+      },
       "DuelInfo": {
         "properties": {
           "id": {
@@ -48960,6 +50474,38 @@
           "setup"
         ],
         "title": "DuelInfo"
+      },
+      "DuelLicenses": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "The complete source of this OpenYuGi, its duel service included"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "upstream": {
+            "type": "string",
+            "title": "Upstream"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/LicensePart"
+            },
+            "type": "array",
+            "title": "Parts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "version",
+          "upstream",
+          "parts"
+        ],
+        "title": "DuelLicenses"
       },
       "DuelLogEntry": {
         "properties": {
@@ -49676,6 +51222,45 @@
         ],
         "title": "EffortUsed"
       },
+      "EngineAction": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "started": {
+            "type": "number",
+            "title": "Started"
+          },
+          "ended": {
+            "type": "number",
+            "title": "Ended"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action",
+          "ok",
+          "started",
+          "ended"
+        ],
+        "title": "EngineAction"
+      },
       "EngineChoice": {
         "properties": {
           "action": {
@@ -49952,6 +51537,56 @@
           "modes"
         ],
         "title": "EngineSetup"
+      },
+      "EngineVersion": {
+        "properties": {
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "repo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repo"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License"
+          }
+        },
+        "type": "object",
+        "title": "EngineVersion"
       },
       "EntriesOut": {
         "properties": {
@@ -53049,6 +54684,99 @@
         ],
         "title": "GeneratorDefaults"
       },
+      "GeneratorHands": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "hands": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinesSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lines_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "title": "GeneratorHands"
+      },
+      "GeneratorHandsAsk": {
+        "properties": {
+          "main": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 60,
+            "title": "Main"
+          },
+          "extra": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 15,
+            "title": "Extra"
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "main"
+        ],
+        "title": "GeneratorHandsAsk"
+      },
       "GeneratorJob": {
         "properties": {
           "id": {
@@ -53427,6 +55155,91 @@
           "used_at"
         ],
         "title": "GoodCopyUsed"
+      },
+      "HandMetrics": {
+        "properties": {
+          "hands": {
+            "type": "integer",
+            "title": "Hands"
+          },
+          "any_legal_play": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Any Legal Play",
+            "description": "Per cent of hands with a legal play"
+          },
+          "starter_legal_play": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starter Legal Play",
+            "description": "Per cent of hands where a starter can be used"
+          },
+          "no_legal_play": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Legal Play",
+            "description": "Per cent of hands with nothing but a Set"
+          },
+          "avg_legal_cards": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Legal Cards"
+          },
+          "never_playable": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Never Playable",
+            "description": "Cards drawn often but never playable"
+          },
+          "undetermined": {
+            "type": "integer",
+            "title": "Undetermined",
+            "default": 0
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hands"
+        ],
+        "title": "HandMetrics",
+        "description": "Opening hands measured with the rules engine (going first, the same seeds for every list)."
       },
       "HandRate": {
         "properties": {
@@ -57637,6 +59450,30 @@
         ],
         "title": "LastChanges"
       },
+      "LastDuel": {
+        "properties": {
+          "winner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Winner"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "LastDuel"
+      },
       "LastRestore": {
         "properties": {
           "last": {
@@ -58309,6 +60146,41 @@
         "title": "LegacyTotals",
         "description": "Lines of the old change logs."
       },
+      "LicensePart": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label"
+        ],
+        "title": "LicensePart"
+      },
       "LineDetail": {
         "properties": {
           "id": {
@@ -58713,6 +60585,236 @@
           "expected"
         ],
         "title": "LineOut"
+      },
+      "LinesAgainst": {
+        "properties": {
+          "hands": {
+            "type": "integer",
+            "title": "Hands"
+          },
+          "undetermined": {
+            "type": "integer",
+            "title": "Undetermined",
+            "default": 0
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          },
+          "boss_rate": {
+            "type": "number",
+            "title": "Boss Rate"
+          },
+          "extra_avg": {
+            "type": "number",
+            "title": "Extra Avg"
+          },
+          "monsters_avg": {
+            "type": "number",
+            "title": "Monsters Avg"
+          },
+          "interaction_avg": {
+            "type": "number",
+            "title": "Interaction Avg"
+          },
+          "resources_avg": {
+            "type": "number",
+            "title": "Resources Avg"
+          },
+          "searched_avg": {
+            "type": "number",
+            "title": "Searched Avg"
+          },
+          "search_rate": {
+            "type": "number",
+            "title": "Search Rate"
+          },
+          "starter_executed_rate": {
+            "type": "number",
+            "title": "Starter Executed Rate"
+          },
+          "alt_endings_avg": {
+            "type": "number",
+            "title": "Alt Endings Avg"
+          },
+          "damage_avg": {
+            "type": "number",
+            "title": "Damage Avg"
+          },
+          "nodes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nodes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hands",
+          "boss_rate",
+          "extra_avg",
+          "monsters_avg",
+          "interaction_avg",
+          "resources_avg",
+          "searched_avg",
+          "search_rate",
+          "starter_executed_rate",
+          "alt_endings_avg",
+          "damage_avg"
+        ],
+        "title": "LinesAgainst",
+        "description": "First turns against one kind of opponent (one that never answers, or one with hand traps)."
+      },
+      "LinesSummary": {
+        "properties": {
+          "measured": {
+            "type": "boolean",
+            "title": "Measured"
+          },
+          "hands": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hands"
+          },
+          "beam": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beam"
+          },
+          "depth": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depth"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "passive": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinesAgainst"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "interrupt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinesAgainst"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recovery_boss_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Boss Rate"
+          },
+          "recovery_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Ratio"
+          },
+          "card_usage": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CardUse"
+            },
+            "type": "object",
+            "title": "Card Usage",
+            "default": {}
+          },
+          "hand_scores": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Hand Scores",
+            "default": {}
+          },
+          "routes_seen": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Routes Seen",
+            "default": []
+          },
+          "verified_routes": {
+            "type": "integer",
+            "title": "Verified Routes",
+            "description": "Ways to play it that the engine confirmed",
+            "default": 0
+          },
+          "goal": {
+            "type": "string",
+            "title": "Goal"
+          },
+          "engine_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "measured",
+          "scope",
+          "goal"
+        ],
+        "title": "LinesSummary"
       },
       "LinkCandidate": {
         "properties": {
@@ -61976,6 +64078,105 @@
         ],
         "title": "OpeningHand",
         "description": "Chance (0 to 1) of at least one such card; null: the Main Deck is smaller than the hand."
+      },
+      "OpeningHands": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "hands": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hands"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "title": "OpeningHands"
+      },
+      "OpeningHandsAsk": {
+        "properties": {
+          "main": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 60,
+            "title": "Main"
+          },
+          "extra": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 15,
+            "title": "Extra"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeckLists"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A changed list, measured on the same seeds"
+          },
+          "hands": {
+            "type": "integer",
+            "maximum": 400.0,
+            "minimum": 20.0,
+            "title": "Hands",
+            "default": 200
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "main"
+        ],
+        "title": "OpeningHandsAsk"
       },
       "OpeningList": {
         "properties": {
@@ -69103,6 +71304,45 @@
         ],
         "title": "ReadPriceFile"
       },
+      "ReadyAnswer": {
+        "properties": {
+          "duel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duel",
+            "description": "Set when both were ready and the duel started"
+          }
+        },
+        "type": "object",
+        "title": "ReadyAnswer"
+      },
+      "ReadyAsk": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 8,
+            "title": "Token"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "token",
+          "ready"
+        ],
+        "title": "ReadyAsk"
+      },
       "RealPicture": {
         "properties": {
           "set_code": {
@@ -73482,6 +75722,269 @@
           "cards"
         ],
         "title": "Role"
+      },
+      "RoomAsk": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "tcg",
+              "ocg",
+              "casual",
+              "goat"
+            ],
+            "title": "Format",
+            "default": "tcg"
+          },
+          "time_bank": {
+            "type": "integer",
+            "enum": [
+              0,
+              180,
+              300,
+              600
+            ],
+            "title": "Time Bank",
+            "default": 0
+          },
+          "first": {
+            "type": "string",
+            "enum": [
+              "host",
+              "guest",
+              "random"
+            ],
+            "title": "First",
+            "default": "random"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Name",
+            "default": "Host"
+          },
+          "shared_decks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Shared Decks",
+            "description": "Saved decks the guest may choose"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RoomAsk"
+      },
+      "RoomCreated": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "token": {
+            "type": "string",
+            "title": "Token",
+            "description": "The host's token for this room"
+          },
+          "guest_token": {
+            "type": "string",
+            "title": "Guest Token",
+            "description": "Goes into the invitation; whoever has it plays the guest"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "token",
+          "guest_token"
+        ],
+        "title": "RoomCreated"
+      },
+      "RoomDeckAsk": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 8,
+            "title": "Token"
+          },
+          "deck": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck",
+            "description": "A saved deck (the guest: one the host shared)"
+          },
+          "ydk": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 12000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ydk",
+            "description": "Or a pasted YDK list"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "RoomDeckAsk"
+      },
+      "RoomNameAsk": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 8,
+            "title": "Token"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "token",
+          "name"
+        ],
+        "title": "RoomNameAsk"
+      },
+      "RoomState": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "host",
+              "guest"
+            ],
+            "title": "Role"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format"
+          },
+          "time_bank": {
+            "type": "integer",
+            "title": "Time Bank"
+          },
+          "first": {
+            "type": "string",
+            "title": "First"
+          },
+          "host_name": {
+            "type": "string",
+            "title": "Host Name"
+          },
+          "guest_name": {
+            "type": "string",
+            "title": "Guest Name"
+          },
+          "joined": {
+            "type": "boolean",
+            "title": "Joined"
+          },
+          "my_deck": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Deck"
+          },
+          "other_has_deck": {
+            "type": "boolean",
+            "title": "Other Has Deck"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "other_ready": {
+            "type": "boolean",
+            "title": "Other Ready"
+          },
+          "shared_decks": {
+            "items": {
+              "$ref": "#/components/schemas/SharedDeck"
+            },
+            "type": "array",
+            "title": "Shared Decks",
+            "description": "Only for the guest"
+          },
+          "duel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duel",
+            "description": "The running duel; this side plays it with its room token"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastDuel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "guest_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guest Token",
+            "description": "Only for the host, for the invitation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "role",
+          "format",
+          "time_bank",
+          "first",
+          "host_name",
+          "guest_name",
+          "joined",
+          "other_has_deck",
+          "ready",
+          "other_ready"
+        ],
+        "title": "RoomState"
       },
       "RowChange": {
         "properties": {
@@ -79606,6 +82109,24 @@
           "lot_id"
         ],
         "title": "ShareOut"
+      },
+      "SharedDeck": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "SharedDeck"
       },
       "ShopLine": {
         "properties": {

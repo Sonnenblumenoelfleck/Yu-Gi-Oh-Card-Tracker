@@ -13,7 +13,7 @@ const done = (page: Page, text: string | RegExp) => expect(page.locator(".toast-
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/settings-${name}-${test.info().project.name}.png` });
 };
-const TITLES = ["General", "Account", "Assistants and API", "Backup", "Data", "Deck tools", "Performance", "About"];
+const TITLES = ["General", "Account", "Assistants and API", "Backup", "Data", "Deck tools", "Duel engine", "Performance", "About"];
 
 test("every part opens by its name, stands in the address where there is room, and passes the checks", async ({ page }) => {
   await openSignedIn(page, "/settings");
@@ -526,4 +526,25 @@ test("the deck tools: a default and a switch are saved, and the indexes can be c
   await expect.poll(() => actions).toEqual(["check"]);
   await expectAccessible(page);
   await page.request.patch("/api/v1/settings/deck-tools", { headers: WEB, data: { advisor_limit: Number(before), advisor_sync_incremental: was } });
+});
+
+test("the duel engine: what is installed, the actions, and the automatic updates", async ({ page }) => {
+  await openSignedIn(page, "/settings?tab=duel-engine");
+  const facts = page.getByLabel("What is installed");
+  await expect(facts).toContainText("Card scripts");
+  const installed = (await page.getByText("The duel engine is not installed.").count()) === 0;
+  await expect(page.getByRole("button", { name: "Install the tested versions" })).toBeEnabled();
+  for (const name of ["Update to the newest (checked first)", "Check", "Go back to the previous version"]) {
+    await expect(page.getByRole("button", { name, exact: true })).toBeEnabled({ enabled: installed }); // nothing to update or check without it
+  }
+  const updates = page.getByLabel("Automatic updates");
+  const before = await updates.inputValue();
+  await updates.selectOption("7");
+  await page.reload();
+  await expect(page.getByLabel("Automatic updates")).toHaveValue("7");
+  await page.getByLabel("Automatic updates").selectOption(before); // leaves the shared server as it was
+  await expect.poll(async () => ((await (await page.request.get("/api/v1/settings/duel-engine", { headers: { "X-OpenYuGi-Client": "web" } })).json()) as { auto_update_days: number }).auto_update_days).toBe(Number(before));
+  await expect(page.getByRole("link", { name: "/duel/licenses" })).toBeVisible();
+  await expectNoSidewaysScroll(page);
+  await expectAccessible(page);
 });

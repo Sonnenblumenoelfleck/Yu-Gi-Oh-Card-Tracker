@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { RouterProvider } from "react-router/dom";
 
 import { ConnectionError, messageOf } from "../api/errors";
+import { GuestApp, isGuestAddress } from "../areas/playtest";
 import { useSession } from "../data/session";
 import { Button } from "../ui/Button";
 import { Logo } from "../ui/Logo";
@@ -16,7 +17,7 @@ export function App() {
   return (
     <>
       <ConnectionLine />
-      <Gate />
+      {isGuestAddress(window.location.pathname) ? <Suspense fallback={null}><GuestApp /></Suspense> : <Gate />}
       <Messages />
     </>
   );

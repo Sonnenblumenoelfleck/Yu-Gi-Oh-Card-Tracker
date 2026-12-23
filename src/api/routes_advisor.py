@@ -10,7 +10,7 @@ from fastapi import Query
 
 from src.api.common import ADMIN, _io_bound, make_router
 from src.api.models_advisor import (AdvisorAsk, AdvisorChoices, AdvisorCompareAsk, AdvisorStatus, Analysis, Archetypes, Comparison,
-                                    Recommendations, SetAside, SetAsideChange)
+                                    OpeningHands, OpeningHandsAsk, Recommendations, SetAside, SetAsideChange)
 from src.services.advisor import requests as advisor
 
 router = make_router("advisor")
@@ -65,6 +65,13 @@ async def analysis(body: AdvisorAsk) -> Dict[str, Any]:
 async def compare(body: AdvisorCompareAsk) -> Dict[str, Any]:
     """The deck before and after a change, measured the same way. Nothing is changed."""
     return await advisor.compare(_ask(body), body.after)
+
+
+@router.post("/advisor/opening-hands", response_model=OpeningHands)
+async def opening_hands(body: OpeningHandsAsk) -> Dict[str, Any]:
+    """Opening hands measured with the rules engine, optionally against a changed list on the same seeds.
+    Needs the duel engine (Settings → Duel engine); without it the answer says so."""
+    return await advisor.opening_hands(body.main, body.extra, body.after.model_dump() if body.after else None, body.hands)
 
 
 @router.get("/advisor/set-aside", response_model=SetAside)

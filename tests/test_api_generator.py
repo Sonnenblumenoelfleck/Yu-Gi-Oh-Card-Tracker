@@ -139,3 +139,27 @@ def test_a_real_generation(monkeypatch):
     deck = body["result"]["decks"][0]
     missing = [c for c in deck["main"] if str(c) not in body["cards"]]
     assert 40 <= len(deck["main"]) <= 60 and not missing, missing
+
+
+@pytest.mark.skipif(not os.path.isfile(os.path.join(DATA, "advisor", "index.json.gz")), reason="no advisor index (OPENYUGI_ADVISOR_TEST_DATA)")
+def test_a_proposal_tested_with_the_engine_gets_its_first_turns(monkeypatch):
+    """With a real index and the duel engine: 200 opening hands and explored first turns, in the model of the API."""
+    from tests.duel_scenario import engine_bundle
+
+    if not engine_bundle():
+        pytest.skip("no duel resource bundle")
+    import src.services.ygo_api as ygo_api
+    from src.api.models_generator import GeneratorHands
+    from src.services.advisor.service import advisor_service
+
+    monkeypatch.setenv("OPENYUGI_DUEL_DIR", os.path.dirname(os.path.dirname(engine_bundle())))
+    monkeypatch.setattr(ygo_api, "DB_DIR", os.path.join(DATA, "db"))
+    monkeypatch.setattr(advisor_service, "data_dir", DATA)
+    monkeypatch.setattr(advisor_service, "dir", os.path.join(DATA, "advisor"))
+    advisor_service.unload()
+    from tests.test_api_engine_hands import DECK
+
+    body = GeneratorHands(**asyncio.run(generator.opening_hands({"main": DECK, "extra": []}, "balanced"))).model_dump()
+    assert body["ok"] and body["hands"]["hands"] + body["hands"]["undetermined"] == 200, body
+    assert body["lines_error"] is None, body["lines_error"]
+    assert body["lines"]["passive"]["hands"] > 0 and body["lines"]["scope"].startswith("first turn")

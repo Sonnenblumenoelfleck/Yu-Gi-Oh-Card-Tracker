@@ -163,3 +163,37 @@ test("a card pool chosen in the advisor goes with its question", async ({ page }
   expect(asked.history?.mode).toBe("era");
   await expectAccessible(page);
 });
+
+const measure = (share: number) => ({ hands: 200, any_legal_play: share, starter_legal_play: 40, no_legal_play: 100 - share, avg_legal_cards: 2.5, never_playable: [], undetermined: 0 });
+
+test("opening hands are measured with the rules engine, against a swap on the same seeds", async ({ page }) => {
+  let asked: { main?: number[]; after?: { main: number[] } | null } = {};
+  await answers(page);
+  await page.route("**/api/v1/advisor/opening-hands", (route) => {
+    asked = route.request().postDataJSON() as typeof asked;
+    return route.fulfill({ json: { ok: true, error: null, hands: 200, before: measure(81.5), after: asked.after ? measure(88) : null } });
+  });
+  await openDeck(page, "Measured");
+  await page.getByRole("tab", { name: "Advisor" }).click();
+  await page.getByRole("button", { name: "The deck as a whole" }).click();
+  const whole = page.getByRole("region", { name: "The deck as a whole" });
+  await whole.getByLabel("Against").selectOption({ index: 1 });
+  await whole.getByRole("button", { name: "Measure 200 opening hands" }).click();
+  const table = whole.getByRole("table", { name: "Measured opening hands" });
+  await expect(table.getByRole("row", { name: /legal play/ })).toContainText("81.5%");
+  await expect(table.getByRole("row", { name: /legal play/ })).toContainText("88%");
+  expect(asked.after?.main.length).toBe(asked.main?.length); // the swap keeps the size
+  expect(asked.after?.main).not.toEqual(asked.main);
+  await expect(whole.getByText(/identical seeds, going first/)).toBeVisible();
+  await expectAccessible(page);
+});
+
+test("without the duel engine the measurement says how to get it", async ({ page }) => {
+  await answers(page);
+  await page.route("**/api/v1/advisor/opening-hands", (route) => route.fulfill({ json: { ok: false, error: "The duel engine is not installed (Settings → Duel Engine).", hands: null, before: null, after: null } }));
+  await openDeck(page, "Unmeasured");
+  await page.getByRole("tab", { name: "Advisor" }).click();
+  await page.getByRole("button", { name: "The deck as a whole" }).click();
+  await page.getByRole("button", { name: "Measure 200 opening hands" }).click();
+  await expect(page.getByText("The duel engine is not installed")).toBeVisible();
+});

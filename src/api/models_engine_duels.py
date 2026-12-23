@@ -246,3 +246,79 @@ class ReplayCheck(BaseModel):
     applied: Optional[int] = None
     turns: Optional[int] = None
     ending: Optional[str] = None
+
+
+# ------------------------------------------------------------------ multiplayer rooms
+class RoomAsk(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    format: Literal["tcg", "ocg", "casual", "goat"] = "tcg"
+    time_bank: Literal[0, 180, 300, 600] = 0
+    first: Literal["host", "guest", "random"] = "random"
+    name: str = Field("Host", max_length=40)
+    shared_decks: List[str] = Field(default_factory=list, max_length=50, description="Saved decks the guest may choose")
+
+
+class RoomCreated(BaseModel):
+    code: str
+    token: str = Field(..., description="The host's token for this room")
+    guest_token: str = Field(..., description="Goes into the invitation; whoever has it plays the guest")
+
+
+class SharedDeck(BaseModel):
+    id: str
+    label: str
+
+
+class LastDuel(BaseModel):
+    winner: Optional[str] = None
+    reason: str
+
+
+class RoomState(BaseModel):
+    code: str
+    role: Literal["host", "guest"]
+    format: str
+    time_bank: int
+    first: str
+    host_name: str
+    guest_name: str
+    joined: bool
+    my_deck: Optional[str] = None
+    other_has_deck: bool
+    ready: bool
+    other_ready: bool
+    shared_decks: List[SharedDeck] = Field(default_factory=list, description="Only for the guest")
+    duel: Optional[str] = Field(None, description="The running duel; this side plays it with its room token")
+    last: Optional[LastDuel] = None
+    guest_token: Optional[str] = Field(None, description="Only for the host, for the invitation")
+
+
+class RoomNameAsk(TokenAsk):
+    name: str = Field(..., max_length=40)
+
+
+class RoomDeckAsk(TokenAsk):
+    deck: Optional[str] = Field(None, max_length=300, description="A saved deck (the guest: one the host shared)")
+    ydk: Optional[str] = Field(None, max_length=12000, description="Or a pasted YDK list")
+
+
+class ReadyAsk(TokenAsk):
+    ready: bool
+
+
+class ReadyAnswer(BaseModel):
+    duel: Optional[str] = Field(None, description="Set when both were ready and the duel started")
+
+
+class LicensePart(BaseModel):
+    label: str
+    url: Optional[str] = None
+    license: Optional[str] = None
+
+
+class DuelLicenses(BaseModel):
+    source: str = Field(..., description="The complete source of this OpenYuGi, its duel service included")
+    version: str
+    upstream: str
+    parts: List[LicensePart]

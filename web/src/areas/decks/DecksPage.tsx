@@ -26,7 +26,7 @@ import { useAddress } from "../../ui/useAddress";
 import { useAddressText } from "../../ui/useAddressText";
 import { useArrived } from "../../ui/useArrived";
 import { useDeckChoices, useLastDeck } from "./choices";
-import { deckAddress, playAddress, deckName, decksCounted, decksQuery, folderName, foldersQuery, type Listed, noteLists, oneOf, otherFolders, type Place, sayDeleted } from "./data";
+import { deckAddress, engineAddress, playAddress, deckName, decksCounted, decksQuery, folderName, foldersQuery, type Listed, noteLists, oneOf, otherFolders, type Place, sayDeleted } from "./data";
 import { DetailsDialog, ExportDialog, failedText, MoveDecksDialog, NewDeckDialog, RenameDeckDialog } from "./DeckDialogs";
 import { DeckRow, STAR } from "./DeckRow";
 import { allTags, type DeckFilter, type DeckItem, flatFolders, folderColor, type FolderNode, NO_FOLDER, selectDecks, type Sort, SORTS } from "./deckList";
@@ -176,6 +176,7 @@ export function Component() {
   const entries = (deck: DeckItem): MenuEntry[] => [
     { label: "Open", icon: "edit", to: deckAddress(deck) },
     { label: "Playtest", icon: "play", to: playAddress(deck) },
+    { label: "Engine duel", icon: "play", to: engineAddress(deck) },
     { label: "Tags, cover, notes", icon: "tag", onSelect: () => setOpen({ what: "details", deck }) },
     { label: "Rename", icon: "edit", onSelect: () => setOpen({ what: "rename", deck }) },
     { label: "Duplicate", icon: "copies", onSelect: () => duplicate.run(deck) },

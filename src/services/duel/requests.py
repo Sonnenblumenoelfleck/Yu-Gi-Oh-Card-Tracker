@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import os
 import secrets
-from typing import Any, Dict, List, Optional, Tuple
+import time
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.core.config import config_manager
 from src.services.duel import history as duel_history
@@ -155,10 +156,31 @@ def _deciding(session: DuelSession, seat: Seat) -> int:
     return seat.index
 
 
-def view(session_id: str, token: Optional[str]) -> Dict[str, Any]:
+# Multiplayer: a page asks for its view about every second. A seat that has not asked for this long counts as gone,
+# and after the session's grace time (disconnect_grace) it loses, as with the connection of the old pages.
+GONE_AFTER = 10.0
+_seen: Dict[Tuple[str, int], float] = {}
+
+
+def _presence(session: DuelSession, seat: Seat) -> None:
+    if session.mode != "multiplayer" or session.status != "active":
+        return
+    now = time.monotonic()
+    _seen[(session.id, seat.index)] = now
+    if seat.connections <= 0:
+        session.connect(seat.index)
+    for other in session.seats:
+        last = _seen.get((session.id, other.index))
+        if other is not seat and other.kind == "human" and other.connections > 0 and last is not None and now - last > GONE_AFTER:
+            other.connections = 1
+            session.disconnect(other.index)
+
+
+def view(session_id: str, token: Optional[str], image_url: Optional[Callable[[int], str]] = None) -> Dict[str, Any]:
     session, seat = _seat(session_id, token)
+    _presence(session, seat)
     shown = _deciding(session, seat)
-    text = CardText(card_lookup, session.card_info, image_url=lambda cid: f"/media/cards/{cid}")
+    text = CardText(card_lookup, session.card_info, image_url=image_url or (lambda cid: f"/media/cards/{cid}"))
     raw = session.view(shown)
     names = {session.engine_player(s.index): ("You" if s.index == shown and session.mode != "auto" else s.name) for s in session.seats}
     deck_names = {"p1": f"{session.seats[shown].name} · {session.seats[shown].deck_name}",

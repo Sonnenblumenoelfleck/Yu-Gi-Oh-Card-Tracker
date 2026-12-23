@@ -9,6 +9,7 @@ export type GeneratorJob = Schemas["GeneratorJob"];
 export type GeneratorResult = Schemas["GeneratorResult"];
 export type Proposal = Schemas["Proposal"];
 export type GeneratorChoices = Schemas["GeneratorChoices"];
+export type GeneratorHands = Schemas["GeneratorHands"];
 export type MechanicState = "allowed" | "required" | "forbidden";
 export type GeneratedCards = NonNullable<GeneratorJob["cards"]>;
 
@@ -31,6 +32,8 @@ export const isRunning = (job: Pick<GeneratorJob, "status">): boolean => job.sta
 export const startGeneration = (body: GeneratorAsk) => take(api.POST("/api/v1/generator/jobs", { body }));
 export const startUpgrade = (body: GeneratorAsk, deck: Pick<Proposal, "main" | "extra">, id: string) =>
   take(api.POST("/api/v1/generator/upgrades", { body: { ...body, deck: { main: deck.main, extra: deck.extra ?? [] }, deck_id: id } }));
+export const testHands = (deck: Pick<Proposal, "main" | "extra" | "goal_key">) =>
+  take(api.POST("/api/v1/generator/opening-hands", { body: { main: deck.main, extra: deck.extra ?? [], goal: deck.goal_key } }));
 export const stopGeneration = (id: string) => take(api.DELETE("/api/v1/generator/jobs/{job_id}", { params: { path: { job_id: id } } }));
 export const checkOwnership = (body: GeneratorAsk, deck: Proposal) =>
   take(api.POST("/api/v1/generator/check", { body: { ...body, deck: { main: deck.main, extra: deck.extra ?? [], side: deck.side ?? [] } } }));

@@ -6,7 +6,7 @@ from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from src.api.models_advisor import AdvisorCard, AdvisorWarning, Choice, Evidence, HistoryPool
+from src.api.models_advisor import AdvisorCard, AdvisorWarning, Choice, Evidence, HandMetrics, HistoryPool
 
 
 class Mechanics(BaseModel):
@@ -313,3 +313,60 @@ class OwnershipCheck(BaseModel):
     short: Dict[str, int] = Field(default_factory=dict, description="Card id -> copies missing now")
     ineligible: List[int] = Field(default_factory=list, description="Cards outside the historical card pool now")
     checked: str = ""
+
+
+class LinesAgainst(BaseModel):
+    """First turns against one kind of opponent (one that never answers, or one with hand traps)."""
+    hands: int
+    undetermined: int = 0
+    seconds: Optional[float] = None
+    boss_rate: float
+    extra_avg: float
+    monsters_avg: float
+    interaction_avg: float
+    resources_avg: float
+    searched_avg: float
+    search_rate: float
+    starter_executed_rate: float
+    alt_endings_avg: float
+    damage_avg: float
+    nodes: Optional[int] = None
+
+
+class CardUse(BaseModel):
+    drawn: int
+    used: int
+
+
+class LinesSummary(BaseModel):
+    measured: bool
+    hands: Optional[int] = None
+    beam: Optional[int] = None
+    depth: Optional[int] = None
+    scope: str
+    passive: Optional[LinesAgainst] = None
+    interrupt: Optional[LinesAgainst] = None
+    recovery_boss_rate: Optional[float] = None
+    recovery_ratio: Optional[float] = None
+    card_usage: Dict[str, CardUse] = {}
+    hand_scores: Dict[str, float] = {}
+    routes_seen: List[str] = []
+    verified_routes: int = Field(0, description="Ways to play it that the engine confirmed")
+    goal: str
+    engine_score: Optional[float] = None
+
+
+class GeneratorHandsAsk(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    main: List[int] = Field(..., max_length=60)
+    extra: List[int] = Field(default_factory=list, max_length=15)
+    goal: Optional[str] = Field(None, max_length=30)
+
+
+class GeneratorHands(BaseModel):
+    ok: bool
+    error: Optional[str] = None
+    hands: Optional[HandMetrics] = None
+    lines: Optional[LinesSummary] = None
+    lines_error: Optional[str] = None

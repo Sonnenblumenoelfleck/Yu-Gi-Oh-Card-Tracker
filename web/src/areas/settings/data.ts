@@ -141,3 +141,13 @@ export const deckToolsQuery = queryOptions({
   queryKey: ["settings", "deck-tools"],
   queryFn: ({ signal }) => take(api.GET("/api/v1/settings/deck-tools", { signal })),
 });
+
+export type DuelEngineAction = "install" | "update" | "verify" | "rollback";
+export type EngineVersion = components["schemas"]["EngineVersion"];
+
+/** Asked again while an action runs: installing builds the engine and takes minutes. */
+export const duelEngineQuery = queryOptions({
+  queryKey: ["settings", "duel-engine"],
+  queryFn: ({ signal }) => take(api.GET("/api/v1/settings/duel-engine", { signal })),
+  refetchInterval: (query) => (query.state.data?.running ? 2000 : false),
+});

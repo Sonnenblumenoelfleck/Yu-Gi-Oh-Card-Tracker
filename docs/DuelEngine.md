@@ -26,29 +26,19 @@ Saved decks from nested deck folders, YDK import/export, Main, Extra and Side De
 
 | Upstream (reused unchanged) | Added by this fork |
 |---|---|
-| Visual board renderer `playtest_board_assets.py`: zones, card art, hands, piles, zoom inspector, log panel | `src/ui/components/duel_board_adapter.py`: engine mode. It blocks every manual manipulation, turns card and zone clicks into engine answers, and highlights legal cards and zones. |
-| Manual engine `playtest_engine.py` and page `playtest.py` (still the "Manual Playtest" mode) | `src/services/duel/board_view.py`: engine state → the upstream board payload (per seat, redacted) |
-| Deck folders, `DeckLibraryService`, deck loading helpers | `src/ui/duel_page.py`: mode tabs, prompt panel for every engine decision, setup, rooms, history |
-| Banlist files (`data/banlists`) | `src/services/duel/*`: sessions, rooms, visibility, identity mapping, validation, AI, history |
+| The React playtest board: `Mat`, `Hand`, `CardFace` in `web/src/areas/playtest/` | `src/services/duel/presenter.py`: an engine view as upstream's `Duel` board (per seat, redacted), every engine decision as labelled actions, the log in words |
+| The manual playtest `/playtest` (unchanged) | `web/src/areas/playtest/EnginePage.tsx`, `EngineDuel.tsx`, `EngineRoom.tsx`, `EngineHistoryPage.tsx`, `GuestPage.tsx`: Decks → Engine duel, rooms, history, the guest page |
+| Deck files and folders, `/api/v1/decks` | `/api/v1/engine-duels` (`src/services/duel/requests.py`, `rooms.py`) and the guest routes `/api/v1/duel-public` |
+| Ban lists (`data/banlists`) | `src/services/duel/*`: sessions, rooms, visibility, identity mapping, validation, AI, history |
 | | `duel_service/` (AGPL): native engine host, protocol, resource bundles |
 
 Changes to shared upstream files are deliberately small:
-* `main.py`: dispatch of `/playtest?mode=…` and the mode tabs above the manual board.
-* `auth_middleware.py`: three public prefixes for guests.
-* `deck_builder.py`: the Duel button.
-* `settings.py`: the Duel Engine section.
-
-Upstream PR #567 (the board rebuilt as a simulator-style table) was merged upstream and into the
-`feature/intelligent-deck-advisor` branch. It kept the DOM hooks the adapter relies on
-(`#oy-playtest-root`, `#oy-playtest-board-mount`, `OpenYuGiPlaytest.render`, `data-card-id`,
-`data-drop-*`, `data-act`, `.oy-vp-slot`, `.oy-vp-card`). The adaptation:
-* the payload now also provides `phase_labels`, `phase_names`, card `kind`, `is_pendulum`, `typeline`
-  and `img_large`;
-* in engine mode the new LP rows, phase buttons, controls panel and context menu are hidden;
-* input, change and keydown events inside the board are blocked.
-
-The duel browser test (now 37 checks, including scripted clicks on the hidden sandbox buttons) passes
-on the rebuilt board.
+* `src/services/auth_middleware.py`: `/api/v1/duel-public/` is public like `/api/v1/session` (the guest has no
+  account); the middleware still refuses changes from other sites and bodies over 16 KB there.
+* `web/src/app/App.tsx`: `/duel/join/<code>` and `/duel/licenses` show the guest pages instead of the sign-in.
+* `web/src/areas/playtest/CardFace.tsx`: a `Pictures` context for where card pictures come from (upstream's
+  `/media/cards` by default; the guest page names its room's route).
+* `tests/test_web_security.py`: the list of public routes names the guest routes.
 
 ## Architecture
 
@@ -152,10 +142,15 @@ Duels never write to collections or decks; the browser E2E test compares file ha
 * **Room setup:** the host creates a room. The 8-character room code plus a 32-character secret guest
   token form the invitation link. The guest needs no OpenYuGi account. The host's session uses a
   separate host token.
-* **What guests can reach:** `/duel/join/<code>` (duel only, no navigation), card images
-  (`/duel/img/<code>/<token>/…`) of their own deck and of cards visible in their own redacted view
-  only, and `/duel/licenses`. Collections, decks, prices, the API,
-  settings and the image cache stay behind the login (tested: 303/401).
+* **What guests can reach:** the page `/duel/join/<code>` (duel only, no navigation; the token moves from the
+  address into the browser's storage) and the routes under `/api/v1/duel-public/rooms/<code>`, each with the
+  guest token and only for the guest's side: the lobby, its name and deck, readiness, its view of the duel, its
+  decisions, card names to declare, and card pictures (`…/cards/<id>`) of its own deck and of cards visible in
+  its own redacted view only. Plus the licence page `/duel/licenses` (`/api/v1/duel-public/licenses`, without
+  paths of the server). Collections, decks, prices, the rest of the API, settings and the image cache stay
+  behind the login (tested in `tests/test_api_duel_guests.py`: 401/403/404, cross-site and size refusals).
+* **Presence:** the pages ask for their view about every second. A seat that has not asked for 10 seconds counts
+  as gone; after the room's grace time (90 s) it loses, as with the closed connection of the old pages.
 * **Guest decks:** guests choose a deck the host shared for this room, or paste a YDK list. They never
   see the host's deck list.
 * **Server authority:** answers are accepted only from the seat that must decide, for the current

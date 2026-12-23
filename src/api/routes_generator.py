@@ -8,7 +8,8 @@ from typing import Any, Dict
 from fastapi import HTTPException, Response
 
 from src.api.common import _io_bound, bad_request, make_router
-from src.api.models_generator import CheckAsk, GeneratorAsk, GeneratorChoices, GeneratorJob, OwnershipCheck, UpgradeAsk
+from src.api.models_generator import (CheckAsk, GeneratorAsk, GeneratorChoices, GeneratorHands, GeneratorHandsAsk, GeneratorJob, OwnershipCheck,
+                                      UpgradeAsk)
 from src.services.generator import requests as generator
 
 router = make_router("generator")
@@ -61,3 +62,10 @@ async def stop_generation(job_id: str) -> Response:
 async def check_ownership(body: CheckAsk) -> Dict[str, Any]:
     """Whether the collections as they are now still cover a proposal."""
     return await _io_bound(generator.check, body.deck.model_dump(), _request(body))
+
+
+@router.post("/generator/opening-hands", response_model=GeneratorHands)
+async def opening_hands(body: GeneratorHandsAsk) -> Dict[str, Any]:
+    """A proposal tested with the rules engine: 200 opening hands and 20 explored first turns (about a minute).
+    Needs the duel engine (Settings → Duel engine); without it the answer says so."""
+    return await generator.opening_hands(body.model_dump(), body.goal)

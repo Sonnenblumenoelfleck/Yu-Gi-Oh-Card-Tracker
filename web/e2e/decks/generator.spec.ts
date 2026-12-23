@@ -188,3 +188,24 @@ test("the cards of chosen decks are kept back", async ({ page }) => {
   await expect.poll(() => asked.length).toBe(1);
   expect(asked[0]!.reserve_decks).toEqual([`${folder}/Kept.ydk`]);
 });
+
+test("a proposal is tested with the rules engine: opening hands and the first turns it found", async ({ page }) => {
+  await generator(page);
+  await page.route("**/api/v1/generator/opening-hands", (route) => route.fulfill({ json: {
+    ok: true, error: null, lines_error: null,
+    hands: { hands: 200, any_legal_play: 92.5, starter_legal_play: 71, no_legal_play: 7.5, avg_legal_cards: 3.1, never_playable: [1030], undetermined: 0 },
+    lines: { measured: true, hands: 20, beam: 3, depth: 6, scope: "first turn, going first, bounded beam search", goal: "balanced", engine_score: 1.2,
+      passive: { hands: 20, undetermined: 0, boss_rate: 0.65, extra_avg: 1.4, monsters_avg: 2.1, interaction_avg: 0.8, resources_avg: 1.5, searched_avg: 0.9, search_rate: 0.6, starter_executed_rate: 0.75, alt_endings_avg: 1.2, damage_avg: 0 },
+      recovery_boss_rate: 0.4, routes_seen: ["Azure Dragon 1 → Frozen Wizard 30"], card_usage: {}, hand_scores: {}, verified_routes: 1 },
+  } }));
+  await openSignedIn(page, "/generator");
+  await page.getByRole("button", { name: "Generate decks" }).click();
+  await expect(page.getByRole("list", { name: "Proposals" }).getByText("Lantern – Azure Dragon")).toBeVisible();
+  await page.getByRole("button", { name: "Test opening hands" }).first().click();
+  const tested = page.getByRole("region", { name: "Tested with the rules engine" }).first();
+  await expect(tested).toContainText("92.5 %");
+  await expect(tested).toContainText("65 %");
+  await expect(tested).toContainText("Azure Dragon 1 → Frozen Wizard 30");
+  await expect(tested).toContainText("Drawn often but never playable: Frozen Wizard 30");
+  await expectAccessible(page);
+});

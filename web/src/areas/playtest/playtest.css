@@ -132,3 +132,12 @@
 .playtest-engine-scroll { overflow-x: auto; max-width: 100%; }
 .playtest-engine-table { border-collapse: collapse; font-size: var(--t-small); }
 .playtest-engine-table :is(th, td) { padding: 6px var(--s3) 6px 0; text-align: left; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: top; }
+.playtest-engine-title { margin: 0; font-size: var(--t-h2, 1.25rem); }
+.playtest-engine-invite { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2); align-items: end; max-width: 760px; }
+.playtest-engine-facts { display: grid; gap: 4px; margin: 0; padding-left: 1.2em; }
+.playtest-engine-shared { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: var(--s2); }
+/* The guest page (GuestPage.tsx): no menu around it. */
+.playtest-guest { display: grid; gap: var(--s4); max-width: 1600px; margin: 0 auto; padding: var(--s4); min-width: 0; }
+.playtest-guest-head { display: flex; align-items: center; gap: var(--s3); }
+.playtest-guest-head h1 { margin: 0; font-size: var(--t-h1, 1.75rem); }
+.playtest-guest-mark { width: 40px; height: 40px; }

@@ -328,3 +328,7 @@
 .decks-generator-table :is(th, td) { padding: 6px var(--s4) 6px 0; text-align: left; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: top; }
 .decks-generator-table thead th { color: var(--mute); }
 .decks-generator-upgrade ul { margin: 0; padding-left: 1.2em; }
+.decks-advisor-measure { display: grid; gap: var(--s2); align-content: start; }
+.decks-advisor-measure .decks-advisor-line { align-items: end; }
+.decks-generator-tested { display: grid; gap: var(--s2); }
+.decks-generator-tested h2, .decks-generator-tested h3 { margin: 0; }

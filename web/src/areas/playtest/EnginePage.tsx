@@ -7,54 +7,136 @@ import { messageOf } from "../../api/errors";
 import { deckNamesQuery } from "../../data/deckNames";
 import { collectionsQuery } from "../../data/openCollection";
 import { Button, ButtonLink } from "../../ui/Button";
-import { CheckBox, Select, TextField } from "../../ui/Field";
-import { Board } from "../../ui/dnd/Board";
+import { CheckBox, RadioList, Select, TextField } from "../../ui/Field";
 import { Icon } from "../../ui/Icon";
 import { LoadingRows } from "../../ui/Loading";
 import { Note } from "../../ui/Note";
 import { Empty, Page } from "../../ui/Page";
-import { BACK } from "./CardFace";
-import type { Card } from "./duel";
+import { useAddress } from "../../ui/useAddress";
 import {
-  actionsOf, checkDecks, decide, type DeckCheck, type EngineChoice, type EngineSetup, engineSetupQuery, engineViewQuery, type EngineView,
-  giveUp, namesFor, type PanelAction, type Prompt, type Seat, startDuel, type StartAsk,
+  checkDecks, closeRoom, type DeckCheck, type EngineSetup, engineSetupQuery, hostRoom, openRoom, type RoomAsk, type Seat, seatLink, startDuel, type StartAsk,
 } from "./engine";
-import { Hand, Mat } from "./Mat";
+import { EngineDuel } from "./EngineDuel";
+import { EngineRoom } from "./EngineRoom";
 
-const KEPT = "openyugi.engine-duel"; // the seat this browser plays, as long as the duel runs
-const keptSeat = (): Seat | undefined => {
+interface KeptRoom {
+  code: string;
+  token: string;
+}
+
+// What this browser plays, as long as it runs: a duel at this device, or the room it opened.
+const KEPT = "openyugi.engine-duel";
+const KEPT_ROOM = "openyugi.engine-room";
+function kept<Value>(name: string, valid: (value: Value) => boolean): Value | undefined {
   try {
-    const value = JSON.parse(localStorage.getItem(KEPT) ?? "null") as Seat | null;
-    return value?.id && value.token ? value : undefined;
+    const value = JSON.parse(localStorage.getItem(name) ?? "null") as Value | null;
+    return value && valid(value) ? value : undefined;
   } catch {
     return undefined;
   }
-};
+}
+function keepIn<Value>(name: string, value: Value | undefined) {
+  if (value) localStorage.setItem(name, JSON.stringify(value));
+  else localStorage.removeItem(name);
+}
+const WHERE = [
+  { value: "here", label: "At this device: two players, solo practice or the AI" },
+  { value: "room", label: "Multiplayer room: invite someone, who needs no account" },
+] as const;
 
-/** Duels with the rules engine at this device (docs/DuelEngine.md). The manual playtest stays at /playtest. */
+/** Duels with the rules engine (docs/DuelEngine.md). The manual playtest stays at /playtest. */
 export function Component() {
   const { data: setup, error } = useQuery(engineSetupQuery);
-  const [seat, setSeat] = useState<Seat | undefined>(keptSeat);
+  const { data: decks } = useQuery(deckNamesQuery);
+  const [seat, setSeat] = useState(() => kept<Seat>(KEPT, (value) => Boolean(value.id && value.token)));
+  const [room, setRoom] = useState(() => kept<KeptRoom>(KEPT_ROOM, (value) => Boolean(value.code && value.token)));
+  const [where, setWhere] = useState<"here" | "room">(room ? "room" : "here");
   const keep = (next: Seat | undefined) => {
-    if (next) localStorage.setItem(KEPT, JSON.stringify(next));
-    else localStorage.removeItem(KEPT);
+    keepIn(KEPT, next);
     setSeat(next);
   };
+  const keepRoom = (next: KeptRoom | undefined) => {
+    keepIn(KEPT_ROOM, next);
+    setRoom(next);
+  };
+  const shared = (decks ?? []).map(({ id, name, folder }) => ({ id, label: folder ? `${folder} / ${name}` : name }));
+  let body;
+  if (!setup) body = error ? <Note kind="bad">{messageOf(error)}</Note> : <LoadingRows label="Loading the duel engine" count={4} />;
+  else if (!setup.installed) body = <Empty icon="play" title="The duel engine is not installed" action={<ButtonLink look="main" to="/settings?tab=duel-engine">Open the settings</ButtonLink>}>Duels with all rules need the engine, its card scripts and card database. They are installed in Settings → Duel engine.</Empty>;
+  else if (seat) body = <EngineDuel link={seatLink(seat)} onLeave={() => keep(undefined)} />;
+  else if (room) {
+    const link = hostRoom(room.code, room.token);
+    body = <EngineRoom key={room.code} link={link} decks={shared} closed={() => keepRoom(undefined)} onClose={() => void closeRoom(room.code, room.token).catch(() => undefined).finally(() => keepRoom(undefined))} />;
+  } else {
+    body = (
+      <>
+        <RadioList label="Where" value={where} options={WHERE} onChange={setWhere} />
+        {where === "here" ? <Setup setup={setup} onStarted={keep} /> : <RoomSetup decks={shared} onOpened={keepRoom} />}
+      </>
+    );
+  }
   return (
     <Page title="Engine duel" intro="The rules engine plays every rule; you decide what the engine asks."
       actions={<><ButtonLink to="/playtest"><Icon name="play" />Manual playtest</ButtonLink><ButtonLink to="/playtest/engine/history"><Icon name="history" />Duel history</ButtonLink></>}>
-      {!setup ? (error ? <Note kind="bad">{messageOf(error)}</Note> : <LoadingRows label="Loading the duel engine" count={4} />)
-        : !setup.installed ? <Empty icon="play" title="The duel engine is not installed" action={<ButtonLink look="main" to="/settings?tab=duel-engine">Open the settings</ButtonLink>}>Duels with all rules need the engine, its card scripts and card database. They are installed in Settings → Duel engine.</Empty>
-          : seat ? <Duel seat={seat} onLeave={() => keep(undefined)} /> : <Setup setup={setup} onStarted={keep} />}
+      {body}
       <p className="playtest-engine-small"><a href="/duel/licenses">Duel engine: source code and licences (AGPL-3.0)</a></p>
     </Page>
+  );
+}
+
+function RoomSetup({ decks, onOpened }: { decks: readonly { id: string; label: string }[]; onOpened: (room: KeptRoom) => void }) {
+  const [ask, setAsk] = useState<RoomAsk>({ format: "tcg", time_bank: 0, first: "random", name: "Host", shared_decks: [] });
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const open = async () => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const made = await openRoom(ask);
+      onOpened({ code: made.code, token: made.token });
+    } catch (failed) {
+      setProblem(messageOf(failed));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const share = ask.shared_decks ?? [];
+  return (
+    <section aria-label="A new room" className="playtest-engine-setup">
+      <p className="playtest-engine-small">The guest gets a page with this duel only: none of your collections, decks, prices or settings.</p>
+      <div className="playtest-engine-grid">
+        <Select label="Format" value={ask.format} onChange={({ target }) => setAsk({ ...ask, format: target.value as RoomAsk["format"] })}>
+          <option value="tcg">TCG</option><option value="ocg">OCG</option><option value="casual">Casual</option><option value="goat">GOAT</option>
+        </Select>
+        <Select label="Turn timer" value={String(ask.time_bank)} onChange={({ target }) => setAsk({ ...ask, time_bank: Number(target.value) as RoomAsk["time_bank"] })}>
+          <option value="0">No timer</option><option value="180">3 min per turn</option><option value="300">5 min per turn</option><option value="600">10 min per turn</option>
+        </Select>
+        <Select label="Who starts" value={ask.first} onChange={({ target }) => setAsk({ ...ask, first: target.value as RoomAsk["first"] })}>
+          <option value="host">I do</option><option value="guest">The guest</option><option value="random">At random</option>
+        </Select>
+        <TextField label="Your name" maxLength={40} value={ask.name} onChange={({ target }) => setAsk({ ...ask, name: target.value })} />
+      </div>
+      {decks.length > 0 && (
+        <fieldset className="playtest-engine-pick">
+          <legend>Decks the guest may use (they can also paste their own)</legend>
+          <div className="playtest-engine-shared">
+            {decks.map(({ id, label }) => (
+              <CheckBox key={id} label={label} checked={share.includes(id)} onChange={({ target }) => setAsk({ ...ask, shared_decks: target.checked ? [...share, id] : share.filter((one) => one !== id) })} />
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {problem && <Note kind="bad">{problem}</Note>}
+      <div><Button look="main" busy={busy} onClick={() => void open()}><Icon name="plus" />Open the room</Button></div>
+    </section>
   );
 }
 
 function Setup({ setup, onStarted }: { setup: EngineSetup; onStarted: (seat: Seat) => void }) {
   const { data: decks } = useQuery(deckNamesQuery);
   const { data: collections } = useQuery(collectionsQuery);
-  const [ask, setAsk] = useState<StartAsk>({ mode: "solo", format: "tcg", deck: "", deck2: "", first: "me", seed: null, ai_kind: "basic", collection: null });
+  const chosen = useAddress()[0].get("deck") ?? ""; // from a deck: Engine duel
+  const [ask, setAsk] = useState<StartAsk>({ mode: "solo", format: "tcg", deck: chosen, deck2: "", first: "me", seed: null, ai_kind: "basic", collection: null });
   const [owned, setOwned] = useState(false);
   const [checked, setChecked] = useState<DeckCheck[]>();
   const [problem, setProblem] = useState<string>();
@@ -122,152 +204,6 @@ function Setup({ setup, onStarted }: { setup: EngineSetup; onStarted: (seat: Sea
       ))}
       {problem && <Note kind="bad">{problem}</Note>}
       <div><Button look="main" busy={busy} disabled={!ask.deck || !ask.deck2} onClick={() => void go()}><Icon name="play" />Start the duel</Button></div>
-    </section>
-  );
-}
-
-function Duel({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
-  const { data: view, error } = useQuery(engineViewQuery(seat));
-  const [focus, setFocus] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  if (!view) return error ? <Note kind="bad" action={<Button small onClick={onLeave}>Start a new duel</Button>}>{messageOf(error)}</Note> : <LoadingRows label="Loading the duel" count={6} />;
-  const prompt = view.panel.prompt;
-  const send = (choice: EngineChoice) => {
-    if (!prompt || busy) return;
-    setBusy(true);
-    setProblem(undefined);
-    decide(seat, prompt.seq, choice).then(() => setFocus(undefined), (failed: unknown) => setProblem(messageOf(failed))).finally(() => setBusy(false));
-  };
-  const onCard = (card: Card) => {
-    const own = actionsOf(prompt, card.id);
-    if (own.length === 1 && prompt?.type !== "idle") return send(own[0]!.choice);
-    setFocus(focus === card.id ? undefined : card.id);
-  };
-  const mat = { duel: view.board, selected: focus, choosing: undefined, onCard, onLook: () => undefined };
-  return (
-    <div className="playtest-engine">
-      <Head view={view} onLeave={() => {
-        if (view.panel.status === "active") void giveUp(seat).catch(() => undefined);
-        onLeave();
-      }} />
-      <div className="playtest-engine-main">
-        <div className="playtest" style={BACK}>
-          <div className="playtest-board" tabIndex={-1}>
-            <Board keyboard={false} onDrop={() => undefined} areaName={(area) => area}>
-              <Hand {...mat} player="p2" small label="Hand of the other side" />
-              <Mat {...mat} onPile={() => undefined} />
-              <Hand {...mat} player="p1" label={view.panel.hot_seat ? `Hand of ${view.panel.seats[view.shown_seat]?.name ?? "the player"}` : "Your hand"} />
-            </Board>
-          </div>
-        </div>
-        <aside className="playtest-engine-side" aria-label="The duel">
-          <Decision prompt={prompt} focus={focus} busy={busy} seat={seat} onChoice={send} onClearFocus={() => setFocus(undefined)} panel={view.panel} />
-          {problem && <Note kind="bad">{problem}</Note>}
-          <Log view={view} />
-        </aside>
-      </div>
-    </div>
-  );
-}
-
-function Head({ view, onLeave }: { view: EngineView; onLeave: () => void }) {
-  const { panel, board } = view;
-  return (
-    <section aria-label="State of the duel" className="playtest-engine-head">
-      <span className="playtest-engine-chip">{panel.format}</span>
-      {panel.turn > 0 && <span>Turn {panel.turn} · {panel.my_turn ? (panel.hot_seat ? `${panel.seats[view.shown_seat]?.name}'s` : "Your") : "The other side's"} turn · {panel.phase}</span>}
-      <span>LP {board.p1.lp} : {board.p2.lp}</span>
-      {(panel.timers ?? []).map((timer) => <span key={timer.seat}>⏱ {timer.name}: {timer.seconds} s</span>)}
-      {(panel.disconnected ?? []).map((name) => <Note key={name} kind="warn">{name} lost the connection; waiting {panel.disconnect_grace} s.</Note>)}
-      {(panel.chain ?? []).length > 0 && <ol className="playtest-engine-chain" aria-label="Chain">{panel.chain!.map((link, at) => <li key={at}>{link.label} ({link.mine ? "yours" : "theirs"}){link.text ? ` – ${link.text}` : ""}</li>)}</ol>}
-      <Button small look={panel.status === "active" ? "danger" : undefined} onClick={onLeave}>{panel.status === "active" ? "Surrender" : "New duel"}</Button>
-    </section>
-  );
-}
-
-function Decision({ panel, prompt, focus, busy, seat, onChoice, onClearFocus }: {
-  panel: EngineView["panel"]; prompt: Prompt | null | undefined; focus: string | undefined; busy: boolean; seat: Seat;
-  onChoice: (choice: EngineChoice) => void; onClearFocus: () => void;
-}) {
-  if (panel.status === "finished" && panel.result) {
-    const won = panel.result.winner_seat === panel.seat && !panel.hot_seat;
-    return <Note kind={won ? "good" : "plain"}>{panel.result.winner === null || panel.result.winner === undefined ? "Draw" : won ? "You won!" : `${panel.result.winner} won`} – {panel.result.reason} (turn {panel.result.turns ?? "?"})</Note>;
-  }
-  if (panel.status === "error") return <Note kind="bad">The duel stopped: {panel.error}</Note>;
-  if (!prompt) return <p role="status" className="playtest-engine-small">{panel.waiting_for ? `Waiting for ${panel.waiting_for} …` : "The engine is working …"}</p>;
-  const focused = focus ? prompt.actions!.filter((action) => action.card === focus) : [];
-  const others = prompt.actions!.filter((action) => !action.card);
-  return (
-    <section aria-label="Your decision" className="playtest-engine-decision">
-      <h2>{prompt.title}</h2>
-      {focused.length > 0 && (
-        <div className="playtest-engine-actions" role="group" aria-label="For the chosen card">
-          {focused.map((action) => <Act key={action.label} action={action} busy={busy} onChoice={onChoice} />)}
-          <Button small look="quiet" onClick={onClearFocus}>All actions</Button>
-        </div>
-      )}
-      {prompt.pick ? <Pick pick={prompt.pick} busy={busy} onChoice={onChoice} /> : null}
-      {prompt.counters ? <Counters counters={prompt.counters} busy={busy} onChoice={onChoice} /> : null}
-      {prompt.announce_card ? <Announce seat={seat} busy={busy} onChoice={onChoice} /> : null}
-      <div className="playtest-engine-actions" role="group" aria-label="Actions">
-        {(focused.length > 0 ? others : prompt.actions!).map((action) => <Act key={action.label} action={action} busy={busy} onChoice={onChoice} />)}
-      </div>
-    </section>
-  );
-}
-
-function Act({ action, busy, onChoice }: { action: PanelAction; busy: boolean; onChoice: (choice: EngineChoice) => void }) {
-  return <Button small look={action.primary ? "main" : action.danger ? "danger" : undefined} disabled={busy} onClick={() => onChoice(action.choice)}>{action.label}</Button>;
-}
-
-function Pick({ pick, busy, onChoice }: { pick: NonNullable<Prompt["pick"]>; busy: boolean; onChoice: (choice: EngineChoice) => void }) {
-  const [chosen, setChosen] = useState<number[]>([]);
-  return (
-    <fieldset className="playtest-engine-pick">
-      <legend>{pick.rule}</legend>
-      {pick.cards.map((card) => (
-        <CheckBox key={card.index} label={card.label} checked={chosen.includes(card.index)}
-          onChange={({ target }) => setChosen(target.checked ? [...chosen, card.index] : chosen.filter((one) => one !== card.index))} />
-      ))}
-      <Button small look="main" disabled={busy || chosen.length < pick.min || chosen.length > pick.max} onClick={() => onChoice({ indices: chosen })}>Confirm ({chosen.length})</Button>
-    </fieldset>
-  );
-}
-
-function Counters({ counters, busy, onChoice }: { counters: NonNullable<Prompt["counters"]>; busy: boolean; onChoice: (choice: EngineChoice) => void }) {
-  const [counts, setCounts] = useState<number[]>(counters.cards.map(() => 0));
-  const total = counts.reduce((all, count) => all + count, 0);
-  return (
-    <fieldset className="playtest-engine-pick">
-      <legend>Remove {counters.count} counter(s)</legend>
-      {counters.cards.map((card, at) => (
-        <Select key={at} label={`${card.label} (has ${card.has})`} value={String(counts[at] ?? 0)} onChange={({ target }) => setCounts(counts.map((count, other) => (other === at ? Number(target.value) : count)))}>
-          {Array.from({ length: card.has + 1 }, (_, count) => <option key={count} value={count}>{count}</option>)}
-        </Select>
-      ))}
-      <Button small look="main" disabled={busy || total !== counters.count} onClick={() => onChoice({ counts })}>Confirm</Button>
-    </fieldset>
-  );
-}
-
-function Announce({ seat, busy, onChoice }: { seat: Seat; busy: boolean; onChoice: (choice: EngineChoice) => void }) {
-  const [text, setText] = useState("");
-  const { data } = useQuery({ queryKey: ["decks", "engine-duel", "names", seat.id, text], queryFn: () => namesFor(seat, text), enabled: text.trim().length >= 3 });
-  return (
-    <div className="playtest-engine-pick">
-      <TextField label="Card name" hint="At least three letters" value={text} onChange={({ target }) => setText(target.value)} />
-      <div className="playtest-engine-actions">{(data?.names ?? []).map(({ code, name }) => <Button key={code} small disabled={busy} onClick={() => onChoice({ code })}>{name}</Button>)}</div>
-    </div>
-  );
-}
-
-function Log({ view }: { view: EngineView }) {
-  return (
-    <section aria-label="What happened" className="playtest-engine-log">
-      <h2>What happened</h2>
-      <p className="sr" role="status">{view.log[0]?.text}</p>
-      <ol>{view.log.slice(0, 40).map((line, at) => <li key={at} className={line.actor === "p1" ? "playtest-engine-mine" : undefined}><small>{line.turn}</small> {line.text}</li>)}</ol>
     </section>
   );
 }

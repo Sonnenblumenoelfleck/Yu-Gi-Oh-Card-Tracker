@@ -1,0 +1,1 @@
+import{Bt as e,Dt as t,Ot as n,Tt as r}from"./ETvCg4LF.js";var i=e({queryKey:[`history`,`home`],queryFn:({signal:e})=>n(t.GET(`/api/v1/home`,{signal:e}))});function a(e,t){let{queryKey:n}=i;(e.getQueryData(n)?.scans_to_check!==t||e.isFetching({queryKey:n})>0)&&r(e,{queryKey:n})}export{a as n,i as t};

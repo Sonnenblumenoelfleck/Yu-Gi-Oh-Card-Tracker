@@ -279,3 +279,35 @@ class SetAsideChange(BaseModel):
 
     deck: str = Field(..., min_length=1, max_length=300)
     cards: List[int] = Field(..., max_length=500)
+
+
+class HandMetrics(BaseModel):
+    """Opening hands measured with the rules engine (going first, the same seeds for every list)."""
+    hands: int
+    any_legal_play: Optional[float] = Field(None, description="Per cent of hands with a legal play")
+    starter_legal_play: Optional[float] = Field(None, description="Per cent of hands where a starter can be used")
+    no_legal_play: Optional[float] = Field(None, description="Per cent of hands with nothing but a Set")
+    avg_legal_cards: Optional[float] = None
+    never_playable: List[int] = Field(default_factory=list, description="Cards drawn often but never playable")
+    undetermined: int = 0
+    seconds: Optional[float] = None
+
+
+class DeckLists(BaseModel):
+    main: List[int] = Field(..., max_length=60)
+    extra: List[int] = Field(default_factory=list, max_length=15)
+
+
+class OpeningHandsAsk(DeckLists):
+    model_config = {"extra": "forbid"}
+
+    after: Optional[DeckLists] = Field(None, description="A changed list, measured on the same seeds")
+    hands: int = Field(200, ge=20, le=400)
+
+
+class OpeningHands(BaseModel):
+    ok: bool
+    error: Optional[str] = None
+    hands: Optional[int] = None
+    before: Optional[HandMetrics] = None
+    after: Optional[HandMetrics] = None

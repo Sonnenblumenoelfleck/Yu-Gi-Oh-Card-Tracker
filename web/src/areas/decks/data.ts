@@ -36,6 +36,8 @@ export type Place = DeckPlace;
 export const folderName = (folder: string): string => (folder === NO_FOLDER ? "No folder" : folder);
 
 export const playAddress = (place: Place): string => `/playtest?deck=${encodeURIComponent(deckId(place))}`;
+/** A duel with the rules engine, the deck chosen (Decks → Engine duel). */
+export const engineAddress = (place: Place): string => `/playtest/engine?deck=${encodeURIComponent(deckId(place))}`;
 export function placeOf(path: string): Place {
   const parts = path.split("/").filter(Boolean);
   const name = parts.pop() ?? "";

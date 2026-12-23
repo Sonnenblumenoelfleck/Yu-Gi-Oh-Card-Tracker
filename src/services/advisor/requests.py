@@ -271,3 +271,14 @@ async def archetypes(least: int = 5) -> List[str]:
     if index is None:
         return []
     return sorted(index.arch_names[a] for a in range(len(index.arch_names)) if index.arch_members[a].size >= least)
+
+
+async def opening_hands(main: List[int], extra: List[int], after: Optional[Mapping[str, List[int]]] = None, hands: int = 200) -> Dict[str, Any]:
+    """Opening hands measured with the rules engine (going first, the same seeds for both lists): how often a legal
+    play, a usable starter, or nothing but a Set is in the hand. Needs the duel engine; says so otherwise."""
+    if not 40 <= len(main) <= 60:
+        return {"ok": False, "error": "Measuring opening hands needs a Main Deck of 40 to 60 cards"}
+    changed = {"main": list(after.get("main") or []), "extra": list(after.get("extra") or extra)} if after else None
+    found = await advisor_service.simulate({"main": list(main), "extra": list(extra)}, changed, hands=hands)
+    return {"ok": bool(found.get("ok")), "error": found.get("error"), "hands": found.get("hands"),
+            "before": found.get("before"), "after": found.get("after")}

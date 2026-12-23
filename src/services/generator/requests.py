@@ -10,6 +10,7 @@ like any other, in a folder, in the history and undone like any change. Nothing 
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import Any, Dict, List, Optional, Set
 
 from src.core.config import config_manager
@@ -176,3 +177,22 @@ def collections() -> List[str]:
     return list(persistence.list_collections())
 
 
+
+
+async def opening_hands(deck: Dict[str, Any], goal: Optional[str] = None) -> Dict[str, Any]:
+    """A proposal tested with the rules engine: 200 opening hands, then 20 first turns explored (going first, a
+    bounded search; "no line found" means not found within the budget). Needs the duel engine."""
+    from src.services.advisor import requests as advisor_requests
+
+    main, extra = [int(c) for c in deck.get("main") or []], [int(c) for c in deck.get("extra") or []]
+    measured = await advisor_requests.opening_hands(main, extra)
+    if not measured["ok"]:
+        return {"ok": False, "error": measured["error"]}
+    proposal = {"main": main, "extra": extra, "side": [], "goal_key": goal or "balanced"}
+    service = _service()
+    if await service.advisor.index() is None:  # the roles of the cards (starters, payoffs) come from the advisor's index
+        return {"ok": True, "hands": measured["before"], "lines": None,
+                "lines_error": "The first turns need the Deck Advisor's index (Settings → Deck tools → Rebuild)"}
+    await service._lines(proposal, {"hands": 20, "beam": 3, "depth": 6, "decks": 1}, 1, time.time() + 90)
+    engine = proposal.get("engine") or {}
+    return {"ok": True, "hands": measured["before"], "lines": engine.get("lines"), "lines_error": engine.get("lines_error")}

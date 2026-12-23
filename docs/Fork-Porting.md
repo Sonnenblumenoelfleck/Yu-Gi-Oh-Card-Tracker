@@ -29,20 +29,20 @@ Status: **open** (not yet ported; in the browser not reachable), **API** (endpoi
 | Pricing mode (strict, balanced, estimated), fallback price for unpriced cards | Settings → Data sources; collection, dashboard | Settings; totals | open / owner |
 | Deck Advisor: recommendations with reasons and warnings, owned copies and prices, add, set aside, deck analysis (roles, opening hand chances, problems, swaps), mode, ownership, price, kind, placement, count | Deck Builder → Advisor tab | Decks → a deck → Advisor (`/api/v1/advisor`) | done |
 | Deck Advisor: criterion weights, budget, edition and rarity filters, prefer cheaper, set-aside cards one by one, evidence with criterion and card text, compare and replace a swap, starting suggestions for an empty deck | Deck Builder → Advisor tab | Decks → Advisor | done |
-| Deck Advisor, still to come: the engine check of opening hands (with the duel engine rows) | Deck Builder → Advisor tab | Decks → Advisor | open |
+| Deck Advisor: the engine check of opening hands, also against a suggested swap on the same seeds | Deck Builder → Advisor tab | Decks → Advisor → The deck as a whole (`POST /api/v1/advisor/opening-hands`) | done |
 | Deck Advisor and Generator settings, index synchronisation, editions and historical card pools | Settings; filter in the panels | Settings → Deck tools (`/api/v1/settings/deck-tools`); Card pool in the Advisor and the Generator (`/api/v1/editions`), kept as the default for the next visit | done |
 | Deck Generator: collections, ownership, budget, ban list, goal, archetype, sizes, how many, variety, effort, simultaneous allocation, monster kinds and summoning focus; progress and stop; proposals with quality, strengths, weaknesses, card reasons, routes, missing cards; compare; save as a deck (upstream's decks) and open; YDK file; check ownership; missing-card suggestions; optimise further; something different | Deck Builder → Generator | Decks → Generator (`/generator`, `/api/v1/generator`) | done |
 | Deck Generator: keeping back the cards of existing decks | Deck Builder → Generator | Decks → Generator | done |
-| Deck Generator, still to come: automated duel and engine opening hands (with the duel engine rows) | Deck Builder → Generator | Decks → Generator | open |
+| Deck Generator: engine opening hands and first turns per proposal; a duel with a deck | Deck Builder → Generator, the Duel button | Generator → Test opening hands (`POST /api/v1/generator/opening-hands`); Engine duel in a deck's menu and on the list of decks (a proposal: save it first) | done |
 | Printing price panel on the card | Card view | Card page | owner (upstream: `Cardmarket.tsx`, `CardmarketVersions.tsx`) |
 | Price review (unverified owned printings, conflicts, confirm several at once) | `/prices/review` | Review or Prices | open / owner |
 | Manual Cardmarket product assignment | Catalog editor | Card page (`PUT /prices/links`, upstream's) | owner |
 | Collection value with certainty, daily valuation snapshots | Collection, Dashboard | Home, Money | owner (upstream: totals, history) |
 | Cross-language card search | Collection, Bulk add, Sets, Scan | Cards search (`/app/search`) | open (check upstream) |
-| Duel engine settings (install, update, rollback, resources) | Settings | Settings | open |
+| Duel engine settings (install, update, rollback, resources) | Settings | Settings → Duel engine (`/api/v1/settings/duel-engine`) | done |
 | Automated duels, solo, AI, hotseat, history and replays | `/playtest?mode=…` | Decks → Engine duel (`/playtest/engine`, `/playtest/engine/history`, `/api/v1/engine-duels`), on upstream's playtest board | done |
-| Multiplayer: rooms, invitations, guests, reconnection, rematch | `/playtest`, `/duel/join/{code}` | Playtest; a public join page | open |
-| Guest card images (room-token scoped), source offer `/duel/licenses` | `src/ui/duel_routes.py` | server routes (no login) | open |
+| Multiplayer: rooms, invitations, guests, reconnection, rematch | `/playtest`, `/duel/join/{code}` | Engine duel → Multiplayer room; the guest page `/duel/join/{code}` (`/api/v1/engine-duels/rooms`, `/api/v1/duel-public`); presence by polling | done |
+| Guest card images (room-token scoped), source offer `/duel/licenses` | `src/ui/duel_routes.py` | `/api/v1/duel-public/rooms/{code}/cards/{id}`, `/duel/licenses` (no login) | done |
 
 ## Tests removed with the NiceGUI pages
 
