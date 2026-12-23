@@ -10,6 +10,7 @@ import { useMedia } from "../../ui/useMedia";
 import { About } from "./About";
 import { Account } from "./Account";
 import { Backup } from "./Backup";
+import { DeckTools } from "./DeckTools";
 import { General } from "./General";
 import { Keys } from "./Keys";
 import { OldLogs } from "./OldLogs";
@@ -28,6 +29,7 @@ const PARTS: Part[] = [
   { id: "keys", title: "Assistants and API", hint: "keys", content: <Keys /> },
   { id: "backup", title: "Backup", hint: "download, restore", content: <Backup /> },
   { id: "data", title: "Data", hint: "sample cards, old change logs", content: <><SampleCollection /><OldLogs /></> },
+  { id: "deck-tools", title: "Deck tools", hint: "advisor, generator, indexes", content: <DeckTools /> },
   { id: "performance", title: "Performance", hint: "Low Memory mode", content: <Performance /> },
   { id: "about", title: "About", hint: "version, documentation", content: <About /> },
 ];

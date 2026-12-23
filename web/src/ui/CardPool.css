@@ -1,0 +1,8 @@
+.card-pool { display: grid; gap: var(--s3); min-width: 0; }
+.card-pool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: var(--s3) var(--s4); align-items: start; }
+.card-pool-editions { display: grid; gap: var(--s2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.card-pool-editions legend { padding: 0; margin-bottom: var(--s2); font-weight: 600; }
+.card-pool-editions ul { display: grid; gap: var(--s1, 4px); margin: 0; padding: 0; list-style: none; }
+.card-pool-editions li { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.card-pool-editions li span { min-width: 0; overflow-wrap: anywhere; }
+.card-pool-meaning { margin: 0; color: var(--mute); font-size: var(--t-small); }

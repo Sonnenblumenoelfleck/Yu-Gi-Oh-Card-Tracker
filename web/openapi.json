@@ -7227,6 +7227,408 @@
         ]
       }
     },
+    "/api/v1/settings/deck-tools": {
+      "get": {
+        "tags": [
+          "deck tools"
+        ],
+        "summary": "Get Deck Tools",
+        "description": "The settings of the Deck Advisor, the Deck Generator and their indexes, and how far the indexes are.",
+        "operationId": "get_deck_tools_api_v1_settings_deck_tools_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckToolsAnswer"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "deck tools"
+        ],
+        "summary": "Change Deck Tools",
+        "operationId": "change_deck_tools_api_v1_settings_deck_tools_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeckToolsChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckToolsAnswer"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/settings/deck-tools/{action}": {
+      "post": {
+        "tags": [
+          "deck tools"
+        ],
+        "summary": "Deck Tools Action",
+        "description": "refresh: count the collections again; check: every index, rebuilt where out of date; rebuild: all anew (minutes).",
+        "operationId": "deck_tools_action_api_v1_settings_deck_tools__action__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "refresh",
+                "check",
+                "rebuild"
+              ],
+              "type": "string",
+              "title": "Action"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckToolsAnswer"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/editions/choices": {
+      "get": {
+        "tags": [
+          "deck tools"
+        ],
+        "summary": "Edition Choices",
+        "description": "Kinds of card pools, eras, regions and eligibility, and whether the edition index is there.",
+        "operationId": "edition_choices_api_v1_editions_choices_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditionChoices"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/editions": {
+      "get": {
+        "tags": [
+          "deck tools"
+        ],
+        "summary": "Find Editions",
+        "description": "Editions with their release date in a region, by code, name or year, oldest first.",
+        "operationId": "find_editions_api_v1_editions_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "region",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "eu",
+                "na",
+                "ocg"
+              ],
+              "type": "string",
+              "default": "eu",
+              "title": "Region"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 3000,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Editions"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/editions/pool": {
+      "post": {
+        "tags": [
+          "deck tools"
+        ],
+        "summary": "Pool Meaning",
+        "description": "A card pool in words, its problems, and how many cards it allows.",
+        "operationId": "pool_meaning_api_v1_editions_pool_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoryPool"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoolMeaning"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/editions/index": {
+      "post": {
+        "tags": [
+          "deck tools"
+        ],
+        "summary": "Rebuild Editions",
+        "description": "Build the edition index anew in the background.",
+        "operationId": "rebuild_editions_api_v1_editions_index_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditionChoices"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/decks/summary": {
       "post": {
         "tags": [
@@ -42564,6 +42966,46 @@
         ],
         "title": "CollectionVariant"
       },
+      "CollectionsState": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "collections": {
+            "type": "integer",
+            "title": "Collections"
+          },
+          "last_check": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Check"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision",
+          "collections"
+        ],
+        "title": "CollectionsState"
+      },
       "Combo": {
         "properties": {
           "cards": {
@@ -46530,6 +46972,621 @@
         "title": "DeckSummaryRequest",
         "description": "Cards that need not be saved."
       },
+      "DeckToolsAnswer": {
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/DeckToolsSettings"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeckToolsStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "settings",
+          "status"
+        ],
+        "title": "DeckToolsAnswer"
+      },
+      "DeckToolsChange": {
+        "properties": {
+          "advisor_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advisor Enabled"
+          },
+          "advisor_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advisor Mode"
+          },
+          "advisor_auto_refresh": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advisor Auto Refresh"
+          },
+          "advisor_auto_index": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advisor Auto Index"
+          },
+          "advisor_simulation": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advisor Simulation"
+          },
+          "advisor_ownership": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "owned",
+                  "not_owned",
+                  "sufficient"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advisor Ownership"
+          },
+          "advisor_max_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advisor Max Price"
+          },
+          "advisor_budget": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advisor Budget"
+          },
+          "advisor_cooccurrence": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advisor Cooccurrence"
+          },
+          "advisor_limit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 5.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advisor Limit"
+          },
+          "advisor_sync_on_open": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advisor Sync On Open"
+          },
+          "advisor_sync_on_change": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advisor Sync On Change"
+          },
+          "advisor_sync_periodic": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advisor Sync Periodic"
+          },
+          "advisor_sync_interval": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  1,
+                  5,
+                  10,
+                  15,
+                  30,
+                  60
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advisor Sync Interval"
+          },
+          "advisor_sync_incremental": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advisor Sync Incremental"
+          },
+          "generator_collections": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator Collections"
+          },
+          "generator_region": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "eu",
+                  "na",
+                  "ocg"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator Region"
+          },
+          "generator_eligibility": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "logical",
+                  "strict"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator Eligibility"
+          },
+          "generator_main_size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 60.0,
+                "minimum": 40.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator Main Size"
+          },
+          "generator_goal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator Goal"
+          },
+          "generator_effort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "fast",
+                  "balanced",
+                  "advanced",
+                  "expert"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator Effort"
+          },
+          "generator_time_budget": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1800.0,
+                "minimum": 5.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator Time Budget"
+          },
+          "generator_max_workers": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator Max Workers"
+          },
+          "generator_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator Count"
+          },
+          "generator_diversity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "quality",
+                  "balanced",
+                  "max",
+                  "variants"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator Diversity"
+          },
+          "generator_engine_validation": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator Engine Validation"
+          },
+          "generator_memory_mb": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3072.0,
+                "minimum": 512.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator Memory Mb"
+          },
+          "advisor_history": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoryPool"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "generator_history": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoryPool"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clear": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "advisor_max_price",
+                "advisor_budget"
+              ]
+            },
+            "type": "array",
+            "title": "Clear",
+            "description": "Settings to set back to none"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DeckToolsChange"
+      },
+      "DeckToolsSettings": {
+        "properties": {
+          "advisor_enabled": {
+            "type": "boolean",
+            "title": "Advisor Enabled"
+          },
+          "advisor_mode": {
+            "type": "string",
+            "title": "Advisor Mode"
+          },
+          "advisor_weights": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Advisor Weights",
+            "default": {}
+          },
+          "advisor_auto_refresh": {
+            "type": "boolean",
+            "title": "Advisor Auto Refresh"
+          },
+          "advisor_auto_index": {
+            "type": "boolean",
+            "title": "Advisor Auto Index"
+          },
+          "advisor_simulation": {
+            "type": "boolean",
+            "title": "Advisor Simulation"
+          },
+          "advisor_ownership": {
+            "type": "string",
+            "title": "Advisor Ownership"
+          },
+          "advisor_max_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advisor Max Price"
+          },
+          "advisor_budget": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advisor Budget"
+          },
+          "advisor_cooccurrence": {
+            "type": "boolean",
+            "title": "Advisor Cooccurrence"
+          },
+          "advisor_limit": {
+            "type": "integer",
+            "title": "Advisor Limit"
+          },
+          "advisor_sync_on_open": {
+            "type": "boolean",
+            "title": "Advisor Sync On Open"
+          },
+          "advisor_sync_on_change": {
+            "type": "boolean",
+            "title": "Advisor Sync On Change"
+          },
+          "advisor_sync_periodic": {
+            "type": "boolean",
+            "title": "Advisor Sync Periodic"
+          },
+          "advisor_sync_interval": {
+            "type": "integer",
+            "title": "Advisor Sync Interval"
+          },
+          "advisor_sync_incremental": {
+            "type": "boolean",
+            "title": "Advisor Sync Incremental"
+          },
+          "generator_collections": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Generator Collections",
+            "default": []
+          },
+          "generator_region": {
+            "type": "string",
+            "title": "Generator Region"
+          },
+          "generator_eligibility": {
+            "type": "string",
+            "title": "Generator Eligibility"
+          },
+          "generator_main_size": {
+            "type": "integer",
+            "title": "Generator Main Size"
+          },
+          "generator_goal": {
+            "type": "string",
+            "title": "Generator Goal"
+          },
+          "generator_effort": {
+            "type": "string",
+            "title": "Generator Effort"
+          },
+          "generator_time_budget": {
+            "type": "integer",
+            "title": "Generator Time Budget"
+          },
+          "generator_max_workers": {
+            "type": "integer",
+            "title": "Generator Max Workers"
+          },
+          "generator_count": {
+            "type": "integer",
+            "title": "Generator Count"
+          },
+          "generator_diversity": {
+            "type": "string",
+            "title": "Generator Diversity"
+          },
+          "generator_engine_validation": {
+            "type": "boolean",
+            "title": "Generator Engine Validation"
+          },
+          "generator_memory_mb": {
+            "type": "integer",
+            "title": "Generator Memory Mb"
+          },
+          "advisor_history": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoryPool"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The advisor's card pool from the last visit"
+          },
+          "generator_history": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoryPool"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The generator's card pool from the last visit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "advisor_enabled",
+          "advisor_mode",
+          "advisor_auto_refresh",
+          "advisor_auto_index",
+          "advisor_simulation",
+          "advisor_ownership",
+          "advisor_cooccurrence",
+          "advisor_limit",
+          "advisor_sync_on_open",
+          "advisor_sync_on_change",
+          "advisor_sync_periodic",
+          "advisor_sync_interval",
+          "advisor_sync_incremental",
+          "generator_region",
+          "generator_eligibility",
+          "generator_main_size",
+          "generator_goal",
+          "generator_effort",
+          "generator_time_budget",
+          "generator_max_workers",
+          "generator_count",
+          "generator_diversity",
+          "generator_engine_validation",
+          "generator_memory_mb"
+        ],
+        "title": "DeckToolsSettings"
+      },
+      "DeckToolsStatus": {
+        "properties": {
+          "advisor": {
+            "$ref": "#/components/schemas/IndexState"
+          },
+          "editions": {
+            "$ref": "#/components/schemas/IndexState"
+          },
+          "collections": {
+            "$ref": "#/components/schemas/CollectionsState"
+          }
+        },
+        "type": "object",
+        "required": [
+          "advisor",
+          "editions",
+          "collections"
+        ],
+        "title": "DeckToolsStatus"
+      },
       "DeletionsChanged": {
         "properties": {
           "action": {
@@ -47621,6 +48678,129 @@
           "name"
         ],
         "title": "EditedCollection"
+      },
+      "Edition": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "default": ""
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "confidence": {
+            "type": "string",
+            "title": "Confidence",
+            "description": "verified, inferred or unknown release date in this region"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "confidence"
+        ],
+        "title": "Edition"
+      },
+      "EditionChoices": {
+        "properties": {
+          "modes": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array",
+            "title": "Modes"
+          },
+          "eras": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array",
+            "title": "Eras"
+          },
+          "regions": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array",
+            "title": "Regions"
+          },
+          "eligibility": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array",
+            "title": "Eligibility"
+          },
+          "present": {
+            "type": "boolean",
+            "title": "Present",
+            "description": "Whether the edition index is there"
+          },
+          "building": {
+            "type": "boolean",
+            "title": "Building"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modes",
+          "eras",
+          "regions",
+          "eligibility",
+          "present",
+          "building"
+        ],
+        "title": "EditionChoices"
+      },
+      "Editions": {
+        "properties": {
+          "editions": {
+            "items": {
+              "$ref": "#/components/schemas/Edition"
+            },
+            "type": "array",
+            "title": "Editions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "editions"
+        ],
+        "title": "Editions"
       },
       "EffortUsed": {
         "properties": {
@@ -52844,6 +54024,61 @@
           "url"
         ],
         "title": "ImportUrlRequest"
+      },
+      "IndexState": {
+        "properties": {
+          "present": {
+            "type": "boolean",
+            "title": "Present"
+          },
+          "building": {
+            "type": "boolean",
+            "title": "Building"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale",
+            "default": false
+          },
+          "cards": {
+            "type": "integer",
+            "title": "Cards",
+            "default": 0
+          },
+          "editions": {
+            "type": "integer",
+            "title": "Editions",
+            "default": 0
+          },
+          "built": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Built"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "present",
+          "building"
+        ],
+        "title": "IndexState"
       },
       "ItemAverageOut": {
         "properties": {
@@ -61982,6 +63217,55 @@
         },
         "type": "object",
         "title": "PoolAnalysis"
+      },
+      "PoolMeaning": {
+        "properties": {
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors",
+            "default": []
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "eligible_cards": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligible Cards",
+            "description": "Cards the pool allows, when the advisor's index is loaded"
+          },
+          "inferred_dates": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inferred Dates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "description",
+          "active"
+        ],
+        "title": "PoolMeaning"
       },
       "PossibleDeletion": {
         "properties": {

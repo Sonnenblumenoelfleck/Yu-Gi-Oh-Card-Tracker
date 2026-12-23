@@ -1621,6 +1621,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/deck-tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Deck Tools
+         * @description The settings of the Deck Advisor, the Deck Generator and their indexes, and how far the indexes are.
+         */
+        get: operations["get_deck_tools_api_v1_settings_deck_tools_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change Deck Tools */
+        patch: operations["change_deck_tools_api_v1_settings_deck_tools_patch"];
+        trace?: never;
+    };
+    "/api/v1/settings/deck-tools/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deck Tools Action
+         * @description refresh: count the collections again; check: every index, rebuilt where out of date; rebuild: all anew (minutes).
+         */
+        post: operations["deck_tools_action_api_v1_settings_deck_tools__action__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/editions/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Edition Choices
+         * @description Kinds of card pools, eras, regions and eligibility, and whether the edition index is there.
+         */
+        get: operations["edition_choices_api_v1_editions_choices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/editions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find Editions
+         * @description Editions with their release date in a region, by code, name or year, oldest first.
+         */
+        get: operations["find_editions_api_v1_editions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/editions/pool": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pool Meaning
+         * @description A card pool in words, its problems, and how many cards it allows.
+         */
+        post: operations["pool_meaning_api_v1_editions_pool_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/editions/index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rebuild Editions
+         * @description Build the edition index anew in the background.
+         */
+        post: operations["rebuild_editions_api_v1_editions_index_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/decks/summary": {
         parameters: {
             query?: never;
@@ -10584,6 +10705,17 @@ export interface components {
              */
             entries: components["schemas"]["CollectionEntry"][];
         };
+        /** CollectionsState */
+        CollectionsState: {
+            /** Revision */
+            revision: number;
+            /** Collections */
+            collections: number;
+            /** Last Check */
+            last_check?: string | null;
+            /** Last Error */
+            last_error?: string | null;
+        };
         /** Combo */
         Combo: {
             /** Cards */
@@ -12128,6 +12260,152 @@ export interface components {
             /** Cover Card Id */
             cover_card_id?: number | null;
         };
+        /** DeckToolsAnswer */
+        DeckToolsAnswer: {
+            settings: components["schemas"]["DeckToolsSettings"];
+            status: components["schemas"]["DeckToolsStatus"];
+        };
+        /** DeckToolsChange */
+        DeckToolsChange: {
+            /** Advisor Enabled */
+            advisor_enabled?: boolean | null;
+            /** Advisor Mode */
+            advisor_mode?: string | null;
+            /** Advisor Auto Refresh */
+            advisor_auto_refresh?: boolean | null;
+            /** Advisor Auto Index */
+            advisor_auto_index?: boolean | null;
+            /** Advisor Simulation */
+            advisor_simulation?: boolean | null;
+            /** Advisor Ownership */
+            advisor_ownership?: ("all" | "owned" | "not_owned" | "sufficient") | null;
+            /** Advisor Max Price */
+            advisor_max_price?: number | null;
+            /** Advisor Budget */
+            advisor_budget?: number | null;
+            /** Advisor Cooccurrence */
+            advisor_cooccurrence?: boolean | null;
+            /** Advisor Limit */
+            advisor_limit?: number | null;
+            /** Advisor Sync On Open */
+            advisor_sync_on_open?: boolean | null;
+            /** Advisor Sync On Change */
+            advisor_sync_on_change?: boolean | null;
+            /** Advisor Sync Periodic */
+            advisor_sync_periodic?: boolean | null;
+            /** Advisor Sync Interval */
+            advisor_sync_interval?: (1 | 5 | 10 | 15 | 30 | 60) | null;
+            /** Advisor Sync Incremental */
+            advisor_sync_incremental?: boolean | null;
+            /** Generator Collections */
+            generator_collections?: string[] | null;
+            /** Generator Region */
+            generator_region?: ("eu" | "na" | "ocg") | null;
+            /** Generator Eligibility */
+            generator_eligibility?: ("logical" | "strict") | null;
+            /** Generator Main Size */
+            generator_main_size?: number | null;
+            /** Generator Goal */
+            generator_goal?: string | null;
+            /** Generator Effort */
+            generator_effort?: ("fast" | "balanced" | "advanced" | "expert") | null;
+            /** Generator Time Budget */
+            generator_time_budget?: number | null;
+            /** Generator Max Workers */
+            generator_max_workers?: number | null;
+            /** Generator Count */
+            generator_count?: number | null;
+            /** Generator Diversity */
+            generator_diversity?: ("quality" | "balanced" | "max" | "variants") | null;
+            /** Generator Engine Validation */
+            generator_engine_validation?: boolean | null;
+            /** Generator Memory Mb */
+            generator_memory_mb?: number | null;
+            advisor_history?: components["schemas"]["HistoryPool"] | null;
+            generator_history?: components["schemas"]["HistoryPool"] | null;
+            /**
+             * Clear
+             * @description Settings to set back to none
+             */
+            clear?: ("advisor_max_price" | "advisor_budget")[];
+        };
+        /** DeckToolsSettings */
+        DeckToolsSettings: {
+            /** Advisor Enabled */
+            advisor_enabled: boolean;
+            /** Advisor Mode */
+            advisor_mode: string;
+            /**
+             * Advisor Weights
+             * @default {}
+             */
+            advisor_weights: {
+                [key: string]: number;
+            };
+            /** Advisor Auto Refresh */
+            advisor_auto_refresh: boolean;
+            /** Advisor Auto Index */
+            advisor_auto_index: boolean;
+            /** Advisor Simulation */
+            advisor_simulation: boolean;
+            /** Advisor Ownership */
+            advisor_ownership: string;
+            /** Advisor Max Price */
+            advisor_max_price?: number | null;
+            /** Advisor Budget */
+            advisor_budget?: number | null;
+            /** Advisor Cooccurrence */
+            advisor_cooccurrence: boolean;
+            /** Advisor Limit */
+            advisor_limit: number;
+            /** Advisor Sync On Open */
+            advisor_sync_on_open: boolean;
+            /** Advisor Sync On Change */
+            advisor_sync_on_change: boolean;
+            /** Advisor Sync Periodic */
+            advisor_sync_periodic: boolean;
+            /** Advisor Sync Interval */
+            advisor_sync_interval: number;
+            /** Advisor Sync Incremental */
+            advisor_sync_incremental: boolean;
+            /**
+             * Generator Collections
+             * @default []
+             */
+            generator_collections: string[];
+            /** Generator Region */
+            generator_region: string;
+            /** Generator Eligibility */
+            generator_eligibility: string;
+            /** Generator Main Size */
+            generator_main_size: number;
+            /** Generator Goal */
+            generator_goal: string;
+            /** Generator Effort */
+            generator_effort: string;
+            /** Generator Time Budget */
+            generator_time_budget: number;
+            /** Generator Max Workers */
+            generator_max_workers: number;
+            /** Generator Count */
+            generator_count: number;
+            /** Generator Diversity */
+            generator_diversity: string;
+            /** Generator Engine Validation */
+            generator_engine_validation: boolean;
+            /** Generator Memory Mb */
+            generator_memory_mb: number;
+            /** @description The advisor's card pool from the last visit */
+            advisor_history?: components["schemas"]["HistoryPool"] | null;
+            /** @description The generator's card pool from the last visit */
+            generator_history?: components["schemas"]["HistoryPool"] | null;
+        };
+        /** DeckToolsStatus */
+        DeckToolsStatus: {
+            advisor: components["schemas"]["IndexState"];
+            editions: components["schemas"]["IndexState"];
+            collections: components["schemas"]["CollectionsState"];
+        };
         /** DeletionsChanged */
         DeletionsChanged: {
             /**
@@ -12501,6 +12779,55 @@ export interface components {
              * @description As in `MutationResponse`
              */
             warnings?: string[];
+        };
+        /** Edition */
+        Edition: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Code
+             * @default
+             */
+            code: string;
+            /** Date */
+            date?: string | null;
+            /**
+             * Confidence
+             * @description verified, inferred or unknown release date in this region
+             */
+            confidence: string;
+            /**
+             * Type
+             * @default
+             */
+            type: string;
+        };
+        /** EditionChoices */
+        EditionChoices: {
+            /** Modes */
+            modes: components["schemas"]["Choice"][];
+            /** Eras */
+            eras: components["schemas"]["Choice"][];
+            /** Regions */
+            regions: components["schemas"]["Choice"][];
+            /** Eligibility */
+            eligibility: components["schemas"]["Choice"][];
+            /**
+             * Present
+             * @description Whether the edition index is there
+             */
+            present: boolean;
+            /** Building */
+            building: boolean;
+            /** Last Error */
+            last_error?: string | null;
+        };
+        /** Editions */
+        Editions: {
+            /** Editions */
+            editions: components["schemas"]["Edition"][];
         };
         /** EffortUsed */
         EffortUsed: {
@@ -14588,6 +14915,32 @@ export interface components {
         ImportUrlRequest: {
             /** Url */
             url: string;
+        };
+        /** IndexState */
+        IndexState: {
+            /** Present */
+            present: boolean;
+            /** Building */
+            building: boolean;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+            /**
+             * Cards
+             * @default 0
+             */
+            cards: number;
+            /**
+             * Editions
+             * @default 0
+             */
+            editions: number;
+            /** Built */
+            built?: string | null;
+            /** Last Error */
+            last_error?: string | null;
         };
         /** ItemAverageOut */
         ItemAverageOut: {
@@ -18073,6 +18426,25 @@ export interface components {
              * @default 0
              */
             ms: number;
+        };
+        /** PoolMeaning */
+        PoolMeaning: {
+            /** Description */
+            description: string;
+            /**
+             * Errors
+             * @default []
+             */
+            errors: string[];
+            /** Active */
+            active: boolean;
+            /**
+             * Eligible Cards
+             * @description Cards the pool allows, when the advisor's index is loaded
+             */
+            eligible_cards?: number | null;
+            /** Inferred Dates */
+            inferred_dates?: number | null;
         };
         /** PossibleDeletion */
         PossibleDeletion: {
@@ -29908,6 +30280,286 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportResponse"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_deck_tools_api_v1_settings_deck_tools_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckToolsAnswer"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    change_deck_tools_api_v1_settings_deck_tools_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeckToolsChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckToolsAnswer"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deck_tools_action_api_v1_settings_deck_tools__action__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                action: "refresh" | "check" | "rebuild";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckToolsAnswer"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    edition_choices_api_v1_editions_choices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditionChoices"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    find_editions_api_v1_editions_get: {
+        parameters: {
+            query?: {
+                region?: "eu" | "na" | "ocg";
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Editions"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    pool_meaning_api_v1_editions_pool_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoryPool"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoolMeaning"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    rebuild_editions_api_v1_editions_index_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditionChoices"];
                 };
             };
             /** @description The request was refused */

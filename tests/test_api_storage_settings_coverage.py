@@ -417,6 +417,13 @@ ROUTES = [  # (method, path, minimum scope)
     ("GET", "/api/v1/generator/jobs/J", "read"),
     ("DELETE", "/api/v1/generator/jobs/J", "write"),
     ("POST", "/api/v1/generator/check", "write"),
+    ("GET", "/api/v1/settings/deck-tools", "admin"),
+    ("PATCH", "/api/v1/settings/deck-tools", "admin"),
+    ("POST", "/api/v1/settings/deck-tools/refresh", "admin"),
+    ("GET", "/api/v1/editions/choices", "read"),
+    ("GET", "/api/v1/editions", "read"),
+    ("POST", "/api/v1/editions/pool", "write"),
+    ("POST", "/api/v1/editions/index", "admin"),
     ("PATCH", "/api/v1/settings/memory", "admin"),
     ("GET", "/api/v1/prices/history?card_id=1", "read"),
     ("GET", "/api/v1/prices/latest?card_id=1", "read"),
@@ -534,6 +541,7 @@ def test_all_new_routes_are_listed_in_the_scope_table():
         path = path.replace("/suggestions/S/", "/suggestions/{suggestion_id}/").replace("/deck-proposals/P/", "/deck-proposals/{proposal_id}/")
         path = path.replace("/merges/x/", "/merges/{merge_id}/").replace("/deleted/x/", "/deleted/{deleted_id}/")
         path = path.replace("/jobs/J", "/jobs/{job_id}").replace("/recovery/K.unsaved", "/recovery/{name}")
+        path = path.replace("/deck-tools/refresh", "/deck-tools/{action}")
         return re.sub(r"/decks/X(?=/|$)", "/decks/{filename}", path)
 
     listed = {(method, to_template(path)) for method, path, _ in ROUTES}

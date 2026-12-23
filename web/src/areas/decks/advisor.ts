@@ -39,6 +39,7 @@ export interface Question {
   rarity: string;
   editions: string[];
   seedArchetype: string | undefined;
+  history: Ask["history"];
 }
 
 export function askOf(question: Question): Ask {
@@ -51,7 +52,7 @@ export function askOf(question: Question): Ask {
     max_price: question.maxPrice ?? null, budget: question.budget ?? null, include_unknown_price: question.includeUnknown,
     prefer_owned: question.preferOwned, prefer_cheap: question.preferCheap, category: question.category, placement: question.placement,
     limit: question.limit, weights: question.weights, rarity: question.rarity, editions: question.editions,
-    seed_archetype: question.seedArchetype ?? null,
+    seed_archetype: question.seedArchetype ?? null, history: question.history ?? null,
   };
 }
 

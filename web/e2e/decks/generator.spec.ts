@@ -142,3 +142,33 @@ test("the generator is in the menu and on the list of decks", async ({ page }) =
   await expect(page).toHaveURL(/\/generator$/);
   await expect(page.getByRole("heading", { name: "Deck Generator" })).toBeVisible();
 });
+
+test("a card pool: the editions of a region are chosen, the pool is described and sent with the request", async ({ page }) => {
+  const asked: { history?: { mode?: string; edition_a?: string; region?: string } }[] = [];
+  await generator(page, asked);
+  await page.route("**/api/v1/editions/choices", (route) => route.fulfill({ json: {
+    modes: [{ key: "all", label: "All editions" }, { key: "upto", label: "Released up to and including an edition" }],
+    eras: [{ key: "gx", label: "GX era" }], regions: [{ key: "eu", label: "European TCG" }, { key: "na", label: "North American TCG" }],
+    eligibility: [{ key: "logical", label: "Original card availability" }, { key: "strict", label: "Strict historical printings" }], present: true, building: false } }));
+  await page.route("**/api/v1/editions?*", (route) => route.fulfill({ json: { editions: [
+    { id: "lob", label: "LOB – Legend of Blue Eyes White Dragon – 2002", code: "LOB", date: "2002-03-08", confidence: "verified", type: "booster" },
+    { id: "mrd", label: "MRD – Metal Raiders – 2002 ≈", code: "MRD", date: "2002-06-26", confidence: "inferred", type: "booster" }] } }));
+  await page.route("**/api/v1/editions/pool", (route) => {
+    const pool = route.request().postDataJSON() as { mode: string };
+    return route.fulfill({ json: pool.mode === "upto" ? { description: "Released up to and including LOB (European TCG)", errors: [], active: true, eligible_cards: 126, inferred_dates: 0 }
+      : { description: "All editions", errors: [], active: false, eligible_cards: null, inferred_dates: null } });
+  });
+  await page.route("**/api/v1/settings/deck-tools", (route) => route.fulfill({ status: 200, json: {} }));
+  await openSignedIn(page, "/generator");
+  await page.locator("summary", { hasText: /^Card pool/ }).click();
+  await page.getByLabel("Card pool", { exact: true }).selectOption("upto");
+  await page.getByRole("combobox", { name: "Up to and including" }).click();
+  await page.getByRole("option", { name: /LOB – Legend/ }).click();
+  await expect(page.getByText(/Released up to and including LOB \(European TCG\) · 126 cards · Current card texts/)).toBeVisible();
+  await expect(page.getByText("Card pool (limited)")).toBeVisible();
+  await expectNoSidewaysScroll(page);
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Generate decks" }).click();
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]!.history).toMatchObject({ mode: "upto", edition_a: "lob", region: "eu" });
+});

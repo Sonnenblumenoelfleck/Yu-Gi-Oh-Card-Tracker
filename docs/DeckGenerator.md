@@ -59,6 +59,8 @@ recommendations) is the *Advisor* tab of a deck and shares the historical filter
 
 ## Historical card pool
 
+In the React app the pool is *Card pool* in the Advisor tab and in the Generator, shared by both, kept as the default for the next visit; its settings defaults are in *Settings → Deck tools*. Programs use `/api/v1/editions` (choices, the editions of a region, what a pool means) and `/api/v1/settings/deck-tools`.
+
 ### Release data
 
 | Source | Contents | Use |

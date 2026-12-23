@@ -5,7 +5,9 @@ import { api, take } from "../../api/client";
 import { messageOf } from "../../api/errors";
 import { cardAddress, cardPicture } from "../../data/addresses";
 import { useChange } from "../../data/change";
+import { ALL_CARDS, type CardPool, limits } from "../../data/cardPool";
 import { Button } from "../../ui/Button";
+import { CardPoolFields } from "../../ui/CardPool";
 import { CheckBox, Select, TextField } from "../../ui/Field";
 import { Fold } from "../../ui/Fold";
 import { Link } from "../../ui/Link";
@@ -70,6 +72,11 @@ export function AdvisorTab({ cards, place, from, banlist, locked, onAdd, onRepla
   const [rarity, setRarity] = useState("");
   const [editions, setEditions] = useState("");
   const [seed, setSeed] = useState<string>();
+  const [pool, setPool] = useState<CardPool>();
+  const keepPool = useChange({
+    send: (body: { advisor_history: CardPool }, once) => take(api.PATCH("/api/v1/settings/deck-tools", { body, headers: once })),
+    refreshes: [],
+  });
   const deferred = useDeferredValue(cards);
   if (!choices) return <LoadingRows label="Loading the advisor" count={4} />;
   if (!choices.enabled) return <Note>The Deck Advisor is switched off in the settings.</Note>;
@@ -81,8 +88,9 @@ export function AdvisorTab({ cards, place, from, banlist, locked, onAdd, onRepla
     budget: budget === null ? undefined : budget ?? defaults.budget ?? undefined,
     includeUnknown, preferOwned, preferCheap, category, placement, limit: limit ?? defaults.limit,
     weights: weights ?? defaults.weights, rarity, editions: editions.split(";").map((name) => name.trim()).filter(Boolean),
-    seedArchetype: isEmpty ? seed : undefined,
+    seedArchetype: isEmpty ? seed : undefined, history: pool ?? defaults.history ?? null,
   };
+  const shownPool: CardPool = { ...ALL_CARDS, ...(pool ?? defaults.history) };
   const ask = askOf(question);
   return (
     <div className="decks-advisor">
@@ -133,6 +141,13 @@ export function AdvisorTab({ cards, place, from, banlist, locked, onAdd, onRepla
               <CheckBox label="Owned cards first" checked={preferOwned} disabled={from.collection === undefined} onChange={({ target }) => setPreferOwned(target.checked)} />
               <CheckBox label="Cheaper cards first" checked={preferCheap} onChange={({ target }) => setPreferCheap(target.checked)} />
             </div>
+          </Fold>
+          <Fold title={limits(shownPool) ? "Card pool (limited)" : "Card pool"}>
+            <CardPoolFields value={shownPool} onChange={(next) => {
+              setPool(next);
+              keepPool.run({ advisor_history: next }); // the default for the next visit, as the older pages kept it
+            }} />
+            <NotSavedNote change={keepPool} />
           </Fold>
           <Weights choices={choices} weights={question.weights} onChange={setWeights} />
           {part === "cards" || isEmpty

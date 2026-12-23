@@ -13,7 +13,7 @@ const done = (page: Page, text: string | RegExp) => expect(page.locator(".toast-
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/settings-${name}-${test.info().project.name}.png` });
 };
-const TITLES = ["General", "Account", "Assistants and API", "Backup", "Data", "Performance", "About"];
+const TITLES = ["General", "Account", "Assistants and API", "Backup", "Data", "Deck tools", "Performance", "About"];
 
 test("every part opens by its name, stands in the address where there is room, and passes the checks", async ({ page }) => {
   await openSignedIn(page, "/settings");
@@ -503,4 +503,27 @@ test("Low Memory mode shows what was found, holds a choice, and a refused choice
   await expect(part(page).getByLabel("Low Memory mode")).toHaveValue("on");
   await page.unroute("**/api/v1/settings/memory");
   await page.request.patch("/api/v1/settings/memory", { headers: WEB, data: { mode: "auto" } });
+});
+
+test("the deck tools: a default and a switch are saved, and the indexes can be checked", async ({ page }) => {
+  test.skip(test.info().project.name !== "chromium-1440", "one setting for the whole server, which these tests share");
+  const actions: string[] = [];
+  await page.route("**/api/v1/settings/deck-tools/*", async (route) => {
+    actions.push(route.request().url().split("/").pop()!);
+    await route.fulfill({ response: await page.request.get("/api/v1/settings/deck-tools", { headers: WEB }) });
+  });
+  await signIn(page);
+  await openSignedIn(page, "/settings?tab=deck-tools");
+  const limit = part(page).getByLabel("Suggestions shown");
+  const before = await limit.inputValue();
+  await limit.selectOption("50");
+  await expect.poll(async () => (await (await page.request.get("/api/v1/settings/deck-tools", { headers: WEB })).json()).settings.advisor_limit).toBe(50);
+  const sync = part(page).getByLabel("Only what changed");
+  const was = await sync.isChecked();
+  await press(sync);
+  await expect.poll(async () => (await (await page.request.get("/api/v1/settings/deck-tools", { headers: WEB })).json()).settings.advisor_sync_incremental).toBe(!was);
+  await part(page).getByRole("button", { name: "Check all indexes" }).click();
+  await expect.poll(() => actions).toEqual(["check"]);
+  await expectAccessible(page);
+  await page.request.patch("/api/v1/settings/deck-tools", { headers: WEB, data: { advisor_limit: Number(before), advisor_sync_incremental: was } });
 });

@@ -6,11 +6,13 @@ import { Fragment, useState } from "react";
 import { messageOf } from "../../api/errors";
 import { banListsQuery } from "../../data/banLists";
 import { cardAddress } from "../../data/addresses";
+import { ALL_CARDS, type CardPool, limits } from "../../data/cardPool";
 import { useChange } from "../../data/change";
 import { deckAddress, NO_FOLDER } from "../../data/deckNames";
 import { collectionsQuery } from "../../data/openCollection";
 import { api, take } from "../../api/client";
 import { Button, ButtonLink } from "../../ui/Button";
+import { CardPoolFields } from "../../ui/CardPool";
 import { CheckBox, Select, TextField } from "../../ui/Field";
 import { Dialog } from "../../ui/Dialog";
 import { Fold } from "../../ui/Fold";
@@ -56,6 +58,7 @@ function Generator({ choices }: { choices: GeneratorChoices }) {
     goal: defaults.goal, effort: defaults.effort as GeneratorAsk["effort"], count: defaults.count,
     diversity: defaults.diversity as GeneratorAsk["diversity"], time_budget: defaults.time_budget, engine_validation: defaults.engine_validation && choices.engine_installed,
     mechanics: { states: {}, extra_deck: "auto", extra_max: 15, focus: [] }, side_size: 0, seed: 1,
+    history: { ...ALL_CARDS, ...defaults.history },
   });
   const [jobId, setJobId] = useState<string>();
   const [runs, setRuns] = useState(0); // every run starts fresh, even if a server gave the same id again
@@ -138,6 +141,7 @@ function Settings({ choices, ask, set }: { choices: GeneratorChoices; ask: Gener
           <CheckBox label="All proposals at the same time from the same copies" checked={!!ask.simultaneous} onChange={({ target }) => set({ simultaneous: target.checked })} />
         </div>
       </Fold>
+      <CardPoolPart pool={{ ...ALL_CARDS, ...ask.history }} onPool={(history) => set({ history })} />
       <Fold title="Monster kinds and summoning">
         <div className="decks-generator-grid">
           {choices.mechanics.map(({ key, label, can_require }) => (
@@ -165,6 +169,23 @@ function Settings({ choices, ask, set }: { choices: GeneratorChoices; ask: Gener
         </div>
       </Fold>
     </section>
+  );
+}
+
+/** The card pool, kept as the default for the next visit (as the older pages kept it). */
+function CardPoolPart({ pool, onPool }: { pool: CardPool; onPool: (pool: CardPool) => void }) {
+  const keep = useChange({
+    send: (body: { generator_history: CardPool }, once) => take(api.PATCH("/api/v1/settings/deck-tools", { body, headers: once })),
+    refreshes: [],
+  });
+  return (
+    <Fold title={limits(pool) ? "Card pool (limited)" : "Card pool"}>
+      <CardPoolFields value={pool} onChange={(next) => {
+        onPool(next);
+        keep.run({ generator_history: next });
+      }} />
+      <NotSavedNote change={keep} />
+    </Fold>
   );
 }
 

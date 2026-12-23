@@ -136,3 +136,8 @@ export function limitWords({ memory_limit_mb: memory, cpus }: MemoryStatus): str
   const cores = `${cpus.toLocaleString("en-US")} ${cpus === 1 ? "CPU" : "CPUs"}`;
   return memory ? `${memory.toLocaleString("en-US")} MB memory, ${cores}` : `no memory limit found, ${cores}`;
 }
+
+export const deckToolsQuery = queryOptions({
+  queryKey: ["settings", "deck-tools"],
+  queryFn: ({ signal }) => take(api.GET("/api/v1/settings/deck-tools", { signal })),
+});

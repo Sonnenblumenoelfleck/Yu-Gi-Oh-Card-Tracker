@@ -140,3 +140,26 @@ test("an empty deck starts from an archetype; the weights of the criteria can be
   await expectNoSidewaysScroll(page);
   await expectAccessible(page);
 });
+
+test("a card pool chosen in the advisor goes with its question", async ({ page }) => {
+  let asked: { history?: { mode?: string; era?: string } | null } = {};
+  await answers(page);
+  await page.route("**/api/v1/advisor/recommend", (route) => {
+    asked = route.request().postDataJSON() as typeof asked;
+    return route.fulfill({ json: { ok: true, recommendations: [RECOMMENDATION], candidates: 25, scored: 20, hidden: {}, weights: {}, profile: {}, context: CONTEXT, cards, elapsed_ms: 3, cached: false } });
+  });
+  await page.route("**/api/v1/editions/choices", (route) => route.fulfill({ json: {
+    modes: [{ key: "all", label: "All editions" }, { key: "era", label: "Card release era" }], eras: [{ key: "gx", label: "GX era" }],
+    regions: [{ key: "eu", label: "European TCG" }], eligibility: [{ key: "logical", label: "Original card availability" }], present: true, building: false } }));
+  await page.route("**/api/v1/editions/pool", (route) => route.fulfill({ json: { description: "GX era (European TCG)", errors: [], active: true, eligible_cards: null, inferred_dates: null } }));
+  await page.route("**/api/v1/settings/deck-tools", (route) => route.fulfill({ status: 200, json: {} }));
+  await openDeck(page, "Pool");
+  await page.getByRole("tab", { name: "Advisor" }).click();
+  await page.locator("summary", { hasText: /^Card pool/ }).click();
+  await page.getByLabel("Card pool", { exact: true }).selectOption("era");
+  await page.getByLabel("Era", { exact: true }).selectOption("gx");
+  await expect(page.getByText(/GX era \(European TCG\) · Current card texts/)).toBeVisible();
+  await expect.poll(() => asked.history?.era).toBe("gx");
+  expect(asked.history?.mode).toBe("era");
+  await expectAccessible(page);
+});
