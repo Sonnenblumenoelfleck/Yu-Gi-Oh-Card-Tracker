@@ -103,6 +103,16 @@ class Value:
 NOTHING = Combined(None, None, None, None, price_rule.NONE, ("no product found",), None)
 
 
+def _cross_references_on() -> bool:
+    """Whether the owner switched TCGTracking on (``updates.sources.tcgtracking``); off by default."""
+    from src.services.sources import UpdateSettings
+
+    try:
+        return bool(UpdateSettings().get()["sources"].get("tcgtracking"))
+    except Exception:
+        return False
+
+
 class PriceBook:
     """``sealed_number``: hook for other sealed product ids (the ledger's ``sp-...``) -> Cardmarket's number, or -1."""
 
@@ -110,6 +120,7 @@ class PriceBook:
                  today: Callable[[], date] = date.today, sealed_number: Optional[Callable[[str], int]] = None):
         self.archive, self.sources, self.history, self.today = archive, sources, history, today
         self.sealed_number = sealed_number or product_number
+        self.use_cross_references: Callable[[], bool] = _cross_references_on
         self.series = PriceSeries(archive)
         self._lock = threading.RLock()
         self._links: Optional[Tuple[Any, Dict[str, Any]]] = None
@@ -191,7 +202,7 @@ class PriceBook:
     def signature(self, catalog: Any) -> str:
         """Changes when the values have to be calculated again."""
         days = {source: self.archive.collected(source) for source in ("cardmarket", "tcgplayer")}
-        parts = [price_rule.RULE, LINKS_VERSION, CURRENT_VERSION, catalog, self._stamp(self.recorded_path),
+        parts = [price_rule.RULE, LINKS_VERSION, CURRENT_VERSION, catalog, self.use_cross_references(), self._stamp(self.recorded_path),
                  self._stamp(self.history().path), self.today().isoformat(),  # prices grow too old without any new file
                  *([len(d), self._stamp(self.archive.path(source, d[-1]))] for source, d in days.items() if d),
                  self._stamp(self.archive.rates_path),
@@ -217,7 +228,8 @@ class PriceBook:
         theirs = self.sources.read("tcgplayer_products") or {"products": [], "sets": {}}
         tcg = market_links.tcgplayer_links(sets, theirs["products"], theirs["sets"])
         only = {p: ids[0] for p, ids in tcg.items() if len(ids) == 1}
-        named = cross_references.links_of(self.sources.read(cross_references.DOCUMENT))
+        # Only when the owner switched the source on; a file from earlier stays on disk but is not used.
+        named = cross_references.links_of(self.sources.read(cross_references.DOCUMENT)) if self.use_cross_references() else {}
         cross = {}
         for printing, ids in tcg.items():
             said = {named[i] for i in ids if i in named}

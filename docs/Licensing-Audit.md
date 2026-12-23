@@ -77,7 +77,7 @@ Sources that were examined and **not** used:
 3. **BabelCDB.** It has no stated licence. Downloading it for local use is what Project Ignis' own clients do, but
    there is no written permission.
 4. **TCGTracking and CardTrader.** They publish no terms. The use is polite (weekly, only changed sets, one request a
-   second, honest User-Agent) and can be switched off (`updates.sources.tcgtracking`). Asking the operator for
+   second, honest User-Agent) and is **opt-in** since 23 December 2026: off unless the owner switches it on (`updates.sources.tcgtracking`). Asking the operator for
    permission would remove the doubt.
 5. **Cardmarket's "private use".** Using the files inside a self-hosted app for one owner's collection matches the
    published purpose. Hosting OpenYuGi for other people (several users of one installation, or a public service)

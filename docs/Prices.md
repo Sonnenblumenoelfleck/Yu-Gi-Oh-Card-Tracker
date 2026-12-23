@@ -51,6 +51,8 @@ from evidence, and every link says how it was made (`link_method`) and how sure 
 | `price order` | inferred | The order of the versions read from US and European prices |
 | `unconfirmed` | estimated | Several products are possible: the range is shown and the lowest counts |
 
+**TCGTracking is opt-in.** Its operator has not published terms of use yet, so the source is off until the owner switches it on (Settings → Data sources, or `updates.sources.tcgtracking: true`). An installation that never chose counts as "off"; an explicit choice is kept. When it is off no request is made and cross references are not used (a file downloaded earlier stays on disk); all other evidence, Cardmarket and TCGplayer prices and stated links work as before.
+
 Rules that keep links honest:
 
 - A CardTrader link that points to a product of another card or set is a **conflict**: it is not used, it is kept in
@@ -67,7 +69,7 @@ Rules that keep links honest:
 - A link can be **blocked** ("this product is wrong"): the printing then has no value until a product is stated.
 
 Measured on the Cardmarket list of 22 December 2026 against the catalog (46,093 English and 39,891 German
-printings): a confirmed product for 90.5 % of the English and 94.0 % of the German printings (verified alone 89.5 %
+printings), with TCGTracking switched on: a confirmed product for 90.5 % of the English and 94.0 % of the German printings (verified alone 89.5 %
 and 93.1 %); before phase 5, 81.1 % and 87.6 % (the older mapping of this fork: 55.8 % and 58.9 %). Checks that do
 not use the method being checked: CardTrader's links agree with `exact` links in 99.9 % of 26,289 cases; in
 6,817 pairs of versions whose US prices differ at least threefold, the Cardmarket prices of cross-referenced products

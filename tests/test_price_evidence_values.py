@@ -24,6 +24,7 @@ def with_cross_reference(world):  # noqa: F811
         [603, 8, "Test Card D", "MIX-EN003", "Secret Rare"]]}
     world.store.write("tcgplayer_products", json.dumps(products).encode())
     world.store.write(cross_references.DOCUMENT, json.dumps({"sets": {"8": {"rows": [[603, 3003, "MIX-EN003", "Secret Rare"]]}}}).encode())
+    world.book.use_cross_references = lambda: True  # the owner switched TCGTracking on (it is opt-in)
 
 
 def test_a_cross_reference_settles_both_versions_and_other_languages_follow(world):  # noqa: F811
@@ -198,3 +199,18 @@ def test_decisions_of_the_review_and_printing_statements_can_be_taken_back_throu
     world.book.record_link(CardRef(5, "MIX-EN005", "Secret Rare").key, {"cardmarket": 3005, "source": "owner"}, "test")
     assert world.api.delete("/api/v1/prices/links", params={"item": "card:5/secret5"}).status_code == 200
     assert world.book.recorded() == {}
+
+
+def test_without_the_owners_consent_cross_references_are_not_used_and_the_file_stays(world):  # noqa: F811
+    import os
+
+    with_cross_reference(world)
+    world.book.use_cross_references = lambda: False  # opt-in source not switched on
+    run(world)
+    secret = world.book.values([SECRET])[0]
+    assert secret.link == "unconfirmed" and certainty(secret) == "estimated"  # Cardmarket prices still work
+    assert secret.price.value == 2.0 and secret.price.high == 50.0
+    assert os.path.exists(world.store.document_path(cross_references.DOCUMENT))  # downloaded data is kept
+    before = world.book.signature("catalog")
+    world.book.use_cross_references = lambda: True
+    assert world.book.signature("catalog") != before  # switching the source on rebuilds the links and values

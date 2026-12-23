@@ -12,7 +12,7 @@ belonged to the printing.
 
 ## What it does
 
-- **Cross references from TCGTracking.** A new weekly source, TCGTracking's open API: no key, ETag, one request per
+- **Cross references from TCGTracking** (opt-in, off by default until its operator's terms are clarified). A new weekly source, TCGTracking's open API: no key, ETag, one request per
   second, only sets whose products changed. It gives CardTrader's Cardmarket number for every TCGplayer product
   (`src/services/cross_references.py`, source `tcgtracking`, job `links_tcgtracking`).
 - **Linking rules** (`market_links`):
@@ -83,8 +83,9 @@ the new marks. The bulk file schema is unchanged; new marks were appended.
 ## Security and licensing
 
 - Requests go through `SourceClient` (allowed host, pause, honest User-Agent, switch `updates.sources.tcgtracking`).
-- TCGTracking publishes **no terms of use**. The use is light and can be switched off; asking the operator would
-  remove the doubt. Until that is decided the source could be made opt-in (see LICENSING-DECISIONS.md, question 4).
+- TCGTracking publishes **no terms of use**. The source is therefore **opt-in**: off on every installation until the owner
+  switches it on in Settings, and an earlier implicit activation does not count. Without it the confirmed share stays
+  at the previous level (81.1 % / 87.6 %); with it, 90.5 % / 94.0 %. A permission request to the operator is drafted.
 - No data is redistributed.
 
 ## Known limitations

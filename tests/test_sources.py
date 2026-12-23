@@ -192,7 +192,8 @@ def test_a_source_that_is_off_is_never_asked(make):
 
 def test_settings_defaults_changes_and_damage():
     values = settings()
-    assert values.get()["enabled"] and all(values.get()["sources"].values())
+    assert values.get()["enabled"] and all(v for k, v in values.get()["sources"].items() if not sources.SOURCES[k].opt_in)
+    assert values.get()["sources"]["tcgtracking"] is False  # opt-in: off until the owner switches it on
     changed = values.update(enabled=False, sources={"konami": False})
     assert not changed["enabled"] and not changed["sources"]["konami"] and changed["sources"]["yugipedia"]
     assert values.manager.saved == 1
@@ -219,3 +220,15 @@ def test_every_fetch_is_logged_without_its_parameters(tmp_path, caplog):
     with caplog.at_level("INFO"):
         asyncio.run(client.json("https://db.ygoprodeck.com/api/v7/cardinfo.php", {"name": "Secret Card"}))
     assert "ygoprodeck: /api/v7/cardinfo.php (HTTP 200" in caplog.text and "Secret" not in caplog.text
+
+
+def test_an_opt_in_source_needs_an_explicit_yes_and_keeps_it():
+    """TCGTracking publishes no terms yet: an installation that never chose is not taken as consent, an explicit
+    choice is kept either way."""
+    assert settings({"updates": {"sources": {}}}).get()["sources"]["tcgtracking"] is False
+    assert settings({"updates": {"sources": {"tcgtracking": True}}}).get()["sources"]["tcgtracking"] is True
+    assert settings({"updates": {"sources": {"tcgtracking": False}}}).get()["sources"]["tcgtracking"] is False
+    assert settings({"updates": {"sources": {"tcgtracking": "yes"}}}).get()["sources"]["tcgtracking"] is False
+    values = settings()
+    assert values.update(sources={"tcgtracking": True})["sources"]["tcgtracking"] is True
+    assert values.get()["sources"]["cardmarket"] is True  # the others are not affected

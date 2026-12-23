@@ -24,7 +24,8 @@ Status 22 December 2026, for the consolidated fork (main = `feature/multi-source
 - **TCGplayer prices are of English printings.** For other languages they are shown, marked as such, and never added
   to euro values.
 - **CardTrader links are someone else's data.** About 690 of them contradict Cardmarket's own list and are left
-  out; they are listed in the price review. TCGTracking publishes no terms of use (see
+  out; they are listed in the price review. TCGTracking publishes no terms of use, so it is off unless the owner switches it on; without it the confirmed share is
+  about 81 % (English) and 88 % (German) (see
   [Licensing-Audit.md](Licensing-Audit.md)).
 - **The first price collection takes time and memory.** It takes about 35 minutes, and upstream's price collection
   briefly needs about 1.4 GB in the server process. Until it has run, the screens use the older mapping and say so.

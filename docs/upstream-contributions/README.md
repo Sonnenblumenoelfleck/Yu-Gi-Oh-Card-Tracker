@@ -73,3 +73,4 @@ the fork is held back for the branches it affects.
 - [03-deck-tools.md](03-deck-tools.md)
 - [04-duel-engine.md](04-duel-engine.md)
 - [LICENSING-DECISIONS.md](LICENSING-DECISIONS.md)
+- [MESSAGES.md](MESSAGES.md): drafts to TCGTracking, the maintainer (AGPL) and Project Ignis (BabelCDB), not sent
