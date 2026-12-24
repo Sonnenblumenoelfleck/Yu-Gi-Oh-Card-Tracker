@@ -2697,7 +2697,7 @@ export interface paths {
         post?: never;
         /**
          * Stop Generation
-         * @description Stop a generation; its worker is gone when this answers.
+         * @description Stop a generation; its worker is gone when this answers. Another account's generation is not found.
          */
         delete: operations["stop_generation_api_v1_generator_jobs__job_id__delete"];
         options?: never;
@@ -7079,6 +7079,68 @@ export interface paths {
         patch: operations["change_profile_api_v1_session_profile_patch"];
         trace?: never;
     };
+    "/api/v1/session/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Own Data
+         * @description The own collections, storages and their pictures, decks, ledger, imports, preferences, values, card scans and duels as one
+         *     file. No shared data, no credentials, no history.
+         */
+        get: operations["export_own_data_api_v1_session_backup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/session/backup/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Own Backup
+         * @description What restoring this backup would write into the own account. Writes nothing.
+         */
+        post: operations["check_own_backup_api_v1_session_backup_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/session/backup/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Own Backup
+         * @description Replace the own personal data with the backup's; the state before is saved in the account's folder first. Never writes
+         *     into another account.
+         */
+        post: operations["restore_own_backup_api_v1_session_backup_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/prices/value": {
         parameters: {
             query?: never;
@@ -8960,6 +9022,36 @@ export interface components {
              * @description Files whose names a restore would refuse, so they are not in it
              */
             left_out: components["schemas"]["LeftOutFile"][];
+        };
+        /** BackupPlan */
+        BackupPlan: {
+            /** Account Id */
+            account_id?: string | null;
+            /** Username */
+            username?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Files */
+            files: number;
+            /** Bytes */
+            bytes: number;
+            /** Parts */
+            parts: string[];
+            /** Collections */
+            collections: string[];
+            /** Decks */
+            decks: number;
+            /**
+             * Replaced
+             * @description After a restore: the personal parts that were replaced
+             * @default []
+             */
+            replaced: string[];
+            /**
+             * Saved Before
+             * @description After a restore: the backup of the state before it, in the account's folder
+             */
+            saved_before?: string | null;
         };
         /** BakedEdit */
         BakedEdit: {
@@ -46743,6 +46835,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_own_data_api_v1_session_backup_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account's own data */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    check_own_backup_api_v1_session_backup_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupPlan"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    restore_own_backup_api_v1_session_backup_restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupPlan"];
                 };
             };
             /** @description The request was refused */

@@ -11772,7 +11772,7 @@
           "generator"
         ],
         "summary": "Stop Generation",
-        "description": "Stop a generation; its worker is gone when this answers.",
+        "description": "Stop a generation; its worker is gone when this answers. Another account's generation is not found.",
         "operationId": "stop_generation_api_v1_generator_jobs__job_id__delete",
         "security": [
           {
@@ -33241,6 +33241,165 @@
         ]
       }
     },
+    "/api/v1/session/backup": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Export Own Data",
+        "description": "The own collections, storages and their pictures, decks, ledger, imports, preferences, values, card scans and duels as one\nfile. No shared data, no credentials, no history.",
+        "operationId": "export_own_data_api_v1_session_backup_get",
+        "responses": {
+          "200": {
+            "description": "The account's own data",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/session/backup/check": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Check Own Backup",
+        "description": "What restoring this backup would write into the own account. Writes nothing.",
+        "operationId": "check_own_backup_api_v1_session_backup_check_post",
+        "requestBody": {
+          "content": {
+            "application/zip": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlan"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/session/backup/restore": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Restore Own Backup",
+        "description": "Replace the own personal data with the backup's; the state before is saved in the account's folder first. Never writes\ninto another account.",
+        "operationId": "restore_own_backup_api_v1_session_backup_restore_post",
+        "requestBody": {
+          "content": {
+            "application/zip": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlan"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/prices/value": {
       "get": {
         "tags": [
@@ -38773,6 +38932,99 @@
         ],
         "title": "BackupCheck",
         "description": "What stands in the way of a backup, before it is made."
+      },
+      "BackupPlan": {
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "files": {
+            "type": "integer",
+            "title": "Files"
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          },
+          "parts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Parts"
+          },
+          "collections": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Collections"
+          },
+          "decks": {
+            "type": "integer",
+            "title": "Decks"
+          },
+          "replaced": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Replaced",
+            "description": "After a restore: the personal parts that were replaced",
+            "default": []
+          },
+          "saved_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Before",
+            "description": "After a restore: the backup of the state before it, in the account's folder"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files",
+          "bytes",
+          "parts",
+          "collections",
+          "decks"
+        ],
+        "title": "BackupPlan"
       },
       "BakedEdit": {
         "properties": {

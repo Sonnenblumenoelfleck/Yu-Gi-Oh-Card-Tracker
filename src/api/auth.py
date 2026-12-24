@@ -114,7 +114,7 @@ SERVER_ADMIN_PREFIXES = (
 # Routes needing ``admin`` that are about the account's own data: every account may, with a credential strong enough.
 PERSONAL_ADMIN_ROUTES = (
     "/api/v1/collections/", "/api/v1/deck-folders", "/api/v1/decks/", "/api/v1/card-scans/", "/api/v1/ledger/",
-    "/api/v1/recovery/",
+    "/api/v1/recovery/", "/api/v1/session/backup",
 )
 
 

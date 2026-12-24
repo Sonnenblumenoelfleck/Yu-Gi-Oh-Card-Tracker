@@ -8,13 +8,18 @@ role or its password ends its sessions; its keys stop working while it is deacti
 
 from __future__ import annotations
 
+import os
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
 from src.api.auth import Principal, get_principal, require_scope
 from src.api.common import ADMIN, _io_bound, make_router
+from src.services import personal_backup
 from src.services.users import MAX_DISPLAY_NAME_LENGTH, MAX_PASSWORD_LENGTH, MAX_USERNAME_LENGTH, AccountError, user_store
 from src.web import live, sessions
 
@@ -150,3 +155,92 @@ async def change_profile(body: ProfileChange, principal: Principal = Depends(get
         raise _refused(error) from None
     return await _io_bound(_account, user)
 
+
+
+# ------------------------------------------------------------------ the own account's backup (multi-user, fork)
+MAX_UPLOAD = 4 * 1024 ** 3
+
+
+class BackupPlan(BaseModel):
+    account_id: Optional[str] = None
+    username: Optional[str] = None
+    created_at: Optional[str] = None
+    files: int
+    bytes: int
+    parts: List[str]
+    collections: List[str]
+    decks: int
+    replaced: List[str] = Field([], description="After a restore: the personal parts that were replaced")
+    saved_before: Optional[str] = Field(None, description="After a restore: the backup of the state before it, in the account's folder")
+
+
+async def _upload(request: Request) -> str:
+    """The request's body in a temporary file (removed by the caller); at most MAX_UPLOAD bytes."""
+    import tempfile
+
+    fd, path = tempfile.mkstemp(prefix=".openyugi-personal-", suffix=".zip")
+    size = 0
+    try:
+        with os.fdopen(fd, "wb") as out:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > MAX_UPLOAD:
+                    raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="The backup is too large")
+                out.write(chunk)
+    except BaseException:
+        os.remove(path)
+        raise
+    return path
+
+
+def _who(principal: Principal) -> Any:
+    if not principal.user_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only an account has its own data")
+    user = user_store.get(principal.user_id)
+    if user is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Not signed in")
+    return user
+
+
+@router.get("/session/backup", response_class=FileResponse, dependencies=[Depends(require_scope("admin"))],
+            responses={200: {"content": {"application/zip": {}}, "description": "The account's own data"}})
+async def export_own_data(principal: Principal = Depends(get_principal)) -> Any:
+    """The own collections, storages and their pictures, decks, ledger, imports, preferences, values, card scans and duels as one
+    file. No shared data, no credentials, no history."""
+    import tempfile
+
+    user = await _io_bound(_who, principal)
+    fd, path = tempfile.mkstemp(prefix=".openyugi-personal-", suffix=".zip")
+    os.close(fd)
+    await _io_bound(personal_backup.export, user.id, user.username, path)
+    name = f"openyugi-{''.join(c for c in user.username if c.isalnum()) or 'account'}-{datetime.now(timezone.utc):%Y%m%d}.zip"
+    return FileResponse(path, media_type="application/zip", filename=name, background=BackgroundTask(os.remove, path))
+
+
+@router.post("/session/backup/check", response_model=BackupPlan, dependencies=[Depends(require_scope("admin"))],
+             openapi_extra={"requestBody": {"required": True, "content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}}}})
+async def check_own_backup(request: Request, principal: Principal = Depends(get_principal)) -> Dict[str, Any]:
+    """What restoring this backup would write into the own account. Writes nothing."""
+    user = await _io_bound(_who, principal)
+    path = await _upload(request)
+    try:
+        return await _io_bound(personal_backup.check, path, user.id)
+    except personal_backup.PersonalBackupError as error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(error)) from None
+    finally:
+        os.remove(path)
+
+
+@router.post("/session/backup/restore", response_model=BackupPlan, dependencies=[Depends(require_scope("admin"))],
+             openapi_extra={"requestBody": {"required": True, "content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}}}})
+async def restore_own_backup(request: Request, principal: Principal = Depends(get_principal)) -> Dict[str, Any]:
+    """Replace the own personal data with the backup's; the state before is saved in the account's folder first. Never writes
+    into another account."""
+    user = await _io_bound(_who, principal)
+    path = await _upload(request)
+    try:
+        return await _io_bound(personal_backup.restore, path, user.id, user.username)
+    except personal_backup.PersonalBackupError as error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(error)) from None
+    finally:
+        os.remove(path)
