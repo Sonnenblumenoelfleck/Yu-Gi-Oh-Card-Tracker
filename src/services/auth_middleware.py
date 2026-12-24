@@ -14,7 +14,7 @@ from src.api.errors import error_body
 from src.core.actor_context import Actor, reset_current_actor, set_current_actor
 from src.core.audit import audit
 from src.services.api_key_service import SUGGEST, ApiKeyRecord, api_key_auth_limiter, api_key_service, scope_allows
-from src.services.auth_service import auth_service
+from src.services.users import capped_scope, highest_scope, owner_of_old_keys, user_store
 from src.web import security, sessions
 from src.web.session_cookie import cookie_header, session_token, sets_session_cookie
 
@@ -107,8 +107,14 @@ async def verify_api_key(connection: HTTPConnection, token: str) -> ApiKeyRecord
                       code='invalid_api_key')
 
 
-def key_principal(record: ApiKeyRecord) -> Principal:
-    return Principal(kind='api_key', name=record.name, scope=record.scope, key_id=record.id)
+def key_principal(record: ApiKeyRecord) -> Principal | None:
+    """The key's principal: it acts for its owner, never with more than the owner's role allows. ``None`` if the owner is
+    gone or deactivated."""
+    owner = user_store.get(record.user_id or owner_of_old_keys(user_store) or '')
+    if owner is None or not owner.active:
+        return None
+    return Principal(kind='api_key', name=record.name, scope=capped_scope(record.scope, owner.role), key_id=record.id,
+                     user_id=owner.id, role=owner.role)
 
 
 async def session_principal(connection: HTTPConnection) -> tuple[Principal | None, bool]:
@@ -118,8 +124,11 @@ async def session_principal(connection: HTTPConnection) -> tuple[Principal | Non
     if verified is None:
         return None, False
     session, renew = verified
-    username = auth_service.config_manager.get_auth_username()
-    return Principal(kind='user', name=username, scope='admin', session_id=session.id), renew
+    user = user_store.get(session.user_id)
+    if user is None or not user.active:
+        return None, False
+    return Principal(kind='user', name=user.username, scope=highest_scope(user.role), session_id=session.id,
+                     user_id=user.id, role=user.role), renew
 
 
 def still_signed_in(principal: Principal) -> bool:
@@ -127,7 +136,10 @@ def still_signed_in(principal: Principal) -> bool:
     if principal.session_id is not None:
         return sessions.session_store.is_live(principal.session_id)
     record = api_key_service.get_key(principal.key_id) if principal.key_id else None
-    return record is not None and record.status == 'active' and record.scope == principal.scope
+    if record is None or record.status != 'active':
+        return False
+    now = key_principal(record)
+    return now is not None and now.scope == principal.scope and now.user_id == principal.user_id
 
 
 class AuthenticationMiddleware:
@@ -190,7 +202,7 @@ class AuthenticationMiddleware:
             await send(message)
 
         source = 'ui' if security.is_web_client(request.headers) else 'api'
-        actor = Actor(kind='user', name=principal.name, source=source)
+        actor = Actor(kind='user', name=principal.name, source=source, user_id=principal.user_id)
         await self._call_as(principal, actor, scope, receive, send_with_cookie if renew else send)
 
     async def _api_key_request(self, request: Request, token: str, scope: Scope, receive: Receive,
@@ -199,6 +211,10 @@ class AuthenticationMiddleware:
         if isinstance(record, JSONResponse):
             await record(scope, receive, send)
             return
+        principal = await asyncio.to_thread(key_principal, record)
+        if principal is None:  # its account is gone or deactivated
+            await json_error(401, 'Invalid API key', {'WWW-Authenticate': 'Bearer error="invalid_token"'}, code='invalid_api_key')(scope, receive, send)
+            return
         reading = request.method.upper() in READ_METHODS
         only_suggests = record.scope == SUGGEST
         if only_suggests and not suggest_may(request):
@@ -206,14 +222,14 @@ class AuthenticationMiddleware:
             return
         # Fail closed: whatever the route declares, a key below ``write`` never
         # reaches a mutating handler (protects routers that forget their scope).
-        if not reading and not only_suggests and not scope_allows(record.scope, 'write'):
+        if not reading and not only_suggests and not scope_allows(principal.scope, 'write'):
             await json_error(403, "Insufficient scope: requires 'write'")(scope, receive, send)
             return
 
         source = 'mcp' if request.headers.get(SOURCE_HEADER, '').strip().lower() == 'mcp' else 'api'
-        actor = Actor(kind='api_key', name=record.name, key_id=record.id, source=source)
+        actor = Actor(kind='api_key', name=record.name, key_id=record.id, source=source, user_id=principal.user_id)
         if reading:
-            await self._call_as(key_principal(record), actor, scope, receive, send)
+            await self._call_as(principal, actor, scope, receive, send)
             return
         proposed = await claim_correlation_id(request.headers.get(CORRELATION_HEADER, '').strip(), record.id)
         with audit.batch(correlation_id=proposed) as correlation_id:
@@ -226,7 +242,7 @@ class AuthenticationMiddleware:
                         headers['X-OpenYuGi-Correlation-Id'] = correlation_id
                 await send(message)
 
-            await self._call_as(key_principal(record), actor, scope, receive, send_with_correlation)
+            await self._call_as(principal, actor, scope, receive, send_with_correlation)
 
     async def _websocket(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Accept a live channel only with a key, or with a session from the OpenYuGi page."""
@@ -244,7 +260,7 @@ class AuthenticationMiddleware:
             await send({'type': 'websocket.close', 'code': 1008, 'reason': 'Not authenticated'})
             return
         actor = Actor(kind=principal.kind, name=principal.name, key_id=principal.key_id,
-                      source='ui' if principal.kind == 'user' else 'api')
+                      source='ui' if principal.kind == 'user' else 'api', user_id=principal.user_id)
         await self._call_as(principal, actor, scope, receive, send)
 
     async def _call_as(self, principal: Principal, actor: Actor, scope: Scope, receive: Receive, send: Send) -> None:

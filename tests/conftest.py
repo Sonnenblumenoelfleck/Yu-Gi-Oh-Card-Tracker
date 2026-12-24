@@ -92,6 +92,18 @@ def nothing_left_by_a_test(request, _memory):
 
 
 @pytest.fixture(autouse=True)
+def own_accounts(tmp_path, monkeypatch):
+    """Multi-user (fork): every test has its own account list, which begins with the configured single account; no
+    test writes data/users.json in the working directory."""
+    from src.services import users
+
+    monkeypatch.setattr(users.user_store, "path", str(tmp_path / "users.json"))
+    monkeypatch.setattr(users.user_store, "_users", {})
+    monkeypatch.setattr(users.user_store, "_signature", None)
+    return users.user_store
+
+
+@pytest.fixture(autouse=True)
 def no_waiting_between_requests(nothing_left_by_a_test, monkeypatch, request):
     """Requests to a source are spaced; tests replace the request and need not wait."""
     if "real_spacing" not in request.fixturenames:

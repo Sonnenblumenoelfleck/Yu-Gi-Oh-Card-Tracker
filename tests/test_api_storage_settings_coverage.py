@@ -434,6 +434,12 @@ ROUTES = [  # (method, path, minimum scope)
     ("POST", "/api/v1/engine-duels/D/surrender", "write"),
     ("GET", "/api/v1/engine-duels/D/names?token=xxxxxxxxxx", "read"),
     ("POST", "/api/v1/advisor/opening-hands", "write"),
+    ("GET", "/api/v1/users", "admin"),
+    ("POST", "/api/v1/users", "admin"),
+    ("PATCH", "/api/v1/users/U", "admin"),
+    ("POST", "/api/v1/users/U/password", "admin"),
+    ("DELETE", "/api/v1/users/U/sessions", "admin"),
+    ("PATCH", "/api/v1/session/profile", "write"),
     ("GET", "/api/v1/settings/pricing", "admin"),
     ("PATCH", "/api/v1/settings/pricing", "admin"),
     ("GET", "/api/v1/prices/certainty?item=card:1/v", "read"),
@@ -574,6 +580,7 @@ def test_all_new_routes_are_listed_in_the_scope_table():
         path = path.replace("/engine-duels/history/D/", "/engine-duels/history/{duel_id}/")
         path = re.sub(r"/engine-duels/D(?=/|$)", "/engine-duels/{duel_id}", path)
         path = re.sub(r"/engine-duels/rooms/R(?=/|$)", "/engine-duels/rooms/{code}", path)
+        path = re.sub(r"/users/U(?=/|$)", "/users/{user_id}", path)
         return re.sub(r"/decks/X(?=/|$)", "/decks/{filename}", path)
 
     listed = {(method, to_template(path)) for method, path, _ in ROUTES}

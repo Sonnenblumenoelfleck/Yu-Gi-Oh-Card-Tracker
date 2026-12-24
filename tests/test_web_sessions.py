@@ -14,6 +14,7 @@ from src.web import sessions
 from src.web.server import server_config
 from src.web.session_cookie import COOKIE_NAME
 from src.web.sessions import LIFETIME, SessionStore, device_label
+from src.services import users
 from tests.web_helpers import ACCOUNT, WEB, server  # noqa: F401  (fixture)
 
 SESSION = "/api/v1/session"
@@ -38,11 +39,11 @@ def clock():
 
 @pytest.fixture
 def store(tmp_path, clock):
-    return SessionStore(tmp_path / "sessions.json", revision=lambda: "r1", now=clock)
+    return SessionStore(tmp_path / "sessions.json", revision=lambda user: "r1", now=clock)
 
 
 def test_the_token_is_never_stored_and_the_file_is_private(store):
-    token = store.create("Test")
+    token = store.create("Test", "u1")
     raw = store.path.read_text()
     assert len(token) >= 43 and token not in raw
     assert stat.S_IMODE(store.path.stat().st_mode) == 0o600
@@ -53,13 +54,13 @@ def test_the_token_is_never_stored_and_the_file_is_private(store):
 
 
 def test_unknown_tokens_are_refused(store):
-    token = store.create("Test")
+    token = store.create("Test", "u1")
     for wrong in ("", "x", token[:-1], token + "x"):
         assert store.verify(wrong) is None
 
 
 def test_a_session_ends_90_days_after_its_last_use(store, clock):
-    token = store.create("Test")
+    token = store.create("Test", "u1")
     clock.now += LIFETIME - timedelta(minutes=1)
     assert store.verify(token)[1] is True  # used: extended
     clock.now += LIFETIME - timedelta(minutes=1)
@@ -69,7 +70,7 @@ def test_a_session_ends_90_days_after_its_last_use(store, clock):
 
 
 def test_use_is_saved_at_most_once_an_hour(store, clock):
-    token = store.create("Test")
+    token = store.create("Test", "u1")
     before = store.path.stat().st_mtime_ns
     clock.now += timedelta(minutes=59)
     assert store.verify(token)[1] is False
@@ -79,17 +80,17 @@ def test_use_is_saved_at_most_once_an_hour(store, clock):
 
 
 def test_sessions_survive_a_restart_but_not_new_credentials(store, clock):
-    token = store.create("Test")
-    assert SessionStore(store.path, revision=lambda: "r1", now=clock).verify(token) is not None
-    assert SessionStore(store.path, revision=lambda: "r2", now=clock).verify(token) is None
+    token = store.create("Test", "u1")
+    assert SessionStore(store.path, revision=lambda user: "r1", now=clock).verify(token) is not None
+    assert SessionStore(store.path, revision=lambda user: "r2", now=clock).verify(token) is None
 
 
 @pytest.mark.parametrize("content", ["{not json", "[]", '{"sessions": [{}]}', '{"sessions": 3}', "\xff"])
 def test_an_unreadable_file_signs_everyone_out_and_does_not_block_signing_in(store, content):
-    token = store.create("Test")
+    token = store.create("Test", "u1")
     store.path.write_bytes(content.encode("latin-1"))
     assert store.verify(token) is None
-    assert store.verify(store.create("Again")) is not None
+    assert store.verify(store.create("Again", "u1")) is not None
 
 
 def test_the_number_of_sessions_is_limited(store, clock, monkeypatch):
@@ -97,7 +98,7 @@ def test_the_number_of_sessions_is_limited(store, clock, monkeypatch):
     tokens = []
     for index in range(5):
         clock.now += timedelta(seconds=1)
-        tokens.append(store.create(str(index)))
+        tokens.append(store.create(str(index), "u1"))
     assert [store.verify(token) is not None for token in tokens] == [False, False, True, True, True]
 
 
@@ -117,11 +118,15 @@ def test_device_label(agent, label):
 
 def test_sign_in_sets_a_strict_cookie_and_opens_the_api(server):
     client = server.browser(signed_in=False)
-    assert client.get(SESSION).json() == {"signed_in": False, "username": None, "default_password": False, "live": None}
+    assert client.get(SESSION).json() == {"signed_in": False, "username": None, "default_password": False, "live": None,
+                                          "user_id": None, "display_name": None, "email": None, "role": None}
     assert client.get(DATA).status_code == 401
 
     response = client.post(SESSION, json=ACCOUNT, headers=WEB)
-    assert response.json() == {"signed_in": True, "username": "admin", "default_password": True, "live": response.json()["live"]}
+    body = response.json()
+    assert {k: body[k] for k in ("signed_in", "username", "default_password", "role")} == {
+        "signed_in": True, "username": "admin", "default_password": True, "role": "admin"}
+    assert body["live"] and body["user_id"] == users.owner_of_old_keys(users.user_store)
     assert set(response.json()["live"]) == {"server_id", "seq"}
     cookie = response.headers["set-cookie"]
     assert cookie.startswith(f"{COOKIE_NAME}=") and "HttpOnly" in cookie and "samesite=strict" in cookie.lower()
@@ -217,7 +222,7 @@ def test_parallel_guesses_cannot_pass_the_limit(monkeypatch):
         checked.append(password)
         return False
 
-    monkeypatch.setattr(sessions.auth_service, "authenticate", slow_check)
+    monkeypatch.setattr(sessions.user_store, "authenticate", slow_check)
 
     def guess(number):
         barrier.wait()
@@ -317,7 +322,8 @@ def test_changing_the_password_signs_out_every_other_device(server):
     response = here.put(f"{SESSION}/account", headers=WEB, json={
         "current_password": "admin", "username": "collector", "new_password": "a-new-password"})
     state = response.json()
-    assert state.pop("live") and state == {"signed_in": True, "username": "collector", "default_password": False}
+    assert state.pop("live") and {k: state[k] for k in ("signed_in", "username", "default_password")} == {
+        "signed_in": True, "username": "collector", "default_password": False}
     assert here.get(DATA).json()["name"] == "collector" and there.get(DATA).status_code == 401
     assert server.store.verify(old) is None
     client = server.browser(signed_in=False)
@@ -333,11 +339,12 @@ def test_changing_the_password_signs_out_every_other_device(server):
 ])
 def test_a_refused_account_change_changes_nothing(server, change, status, code, field):
     client = server.browser()
-    before = auth_service.revision()
+    owner = users.owner_of_old_keys(users.user_store)
+    before = users.user_store.revision(owner)
     response = client.put(f"{SESSION}/account", headers=WEB,
                           json={"current_password": "admin", "username": "admin", **change})
     assert (response.status_code, response.json()["code"], response.json()["field"]) == (status, code, field)
-    assert auth_service.revision() == before and client.get(DATA).status_code == 200
+    assert users.user_store.revision(owner) == before and client.get(DATA).status_code == 200
 
 
 def test_the_current_password_cannot_be_guessed_from_an_open_session(server):

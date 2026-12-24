@@ -64,6 +64,9 @@ class Principal:
     scope: str  # one of ``SCOPES``
     key_id: str | None = None
     session_id: str | None = None
+    # Multi-user: the account behind the session or key (immutable id) and its role (``admin`` or ``user``).
+    user_id: str | None = None
+    role: str | None = None
 
 
 def unauthenticated_error(detail: str = "Not authenticated") -> HTTPException:
