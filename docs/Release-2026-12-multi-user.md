@@ -58,7 +58,7 @@ upgrade are not reachable with the older version: download their data first (Set
 
 ## Tests and measurements
 
-- pytest: RESULT_PYTEST
-- Browser (Chromium 1440 and 390 px): RESULT_BROWSER
+- pytest (`877443ef`): 6622 passed, 7 failed, 9 skipped. Of the 7, three fail on the unchanged original project as well (`test_interrupted_rename` ×2, `test_scan_filing`); four `test_scanner_engine` tests need 18 GB of free disk space for the better reader, which the test machine did not have at that moment; with enough space all 73 pass (also on the React release).
+- Browser (Chromium 1440 and 390 px, `b5bdf95a`): 1738 passed, 18 failed, 80 skipped. 14 of the 18 fail on the React release as well under the same conditions (13 there in the same run); the other 4 (`search.spec.ts` ×3, `defaultPassword.spec.ts`, a contrast check during an animation) pass when run alone, repeatedly, and `search.spec.ts` fails on the React release too.
 - Web: types, lint, 822 unit tests, build within its size limits.
 - Memory, 2 CPUs, 4 GB, no swap: 538 MB with 1 account and with 20 (latency p50 1.6 ms, p95 under 7 ms).
