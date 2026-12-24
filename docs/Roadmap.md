@@ -14,8 +14,19 @@ Progress on `feature/multi-user-support`:
 | --- | --- |
 | B1 accounts | done: users store, per-account sessions and keys, admin routes, profile (`f8d12c57`) |
 | B2 roles | done: scope against role, central server-route list, classification test |
-| C isolation | per account: collections, decks, UI state, ledger, purchases, sales, sealed products, openings, imports, operations, undo logs, history (audit) and its indexes, live news, storage pictures, preferences, collection values, own card scans; server-only: prices that change everybody's values. **Open:** scanner session lent per account (administrators only until then), duel history and replays, advisor and generator state and jobs, personal backups, recovery files, personal price overrides, personal pricing mode and scanner settings |
+| C isolation | per account: collections, decks, UI state, ledger, purchases, sales, sealed products, openings, imports, operations, undo logs, history (audit) and its indexes, live news, storage pictures, preferences, collection values, own card scans, recovery files, duel history and replays, playtest duels (by account id); server-only: prices that change everybody's values. **Open:** scanner session lent per account (administrators only until then), personal price overrides, personal pricing mode and scanner settings |
+| F advisor and generator | per account: availability index, set-aside cards, recommendation cache, generation jobs (owner, 404 for others, per-account retention); shared: synergy and edition indexes |
+| G duels | per account: history and replays (rooms: the host's); shared room decks read from the host's decks |
 | B3, D–L | open |
+
+Checkpoints: `f8d12c57` (B1), `ecc2e6ae` (B2, C start), `0de5a295` (ledger family, history), `c611840a` (live,
+storage pictures, preferences), `6a12faec` (values), `af2e15fc` (server-only price changes), `97fe2518` (role check on
+the matched path, scanner held back), `796aa738` (duels), `e9a57da3` (advisor, generator), `58a5cce6` (playtest,
+recovery). Tests: `tests/test_users.py`, `tests/test_user_isolation.py`, `tests/test_user_values.py`.
+
+Next steps, in order: scanner lent per account; personal backup and restore (J); B3 invitations and registration;
+D migration checks on copies of real installations; E account menu and Settings → Users; H concurrency limits per
+account; K measurements with 1–20 accounts; I audit of every route with two sentinel accounts.
 
 **Not releasable yet.** Until every personal service is kept per account, a standard user's `write` routes still reach
 the taken-over account's ledger, purchases, scans and the other services not yet isolated. Nothing of this branch is
