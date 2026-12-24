@@ -155,6 +155,9 @@ def _finish(journal: Dict[str, Any]) -> Dict[str, Any]:
         from src.services.sharing import sharing
 
         sharing.forget(user_id)
+        from src.services.trading import trading
+
+        trading.forget(user_id)
         mark("revoked")
     if step("stopped"):
         stop_services(user_id)

@@ -34116,6 +34116,514 @@
         }
       }
     },
+    "/api/v1/social/trades/offers": {
+      "get": {
+        "tags": [
+          "social"
+        ],
+        "summary": "My Offers",
+        "operationId": "my_offers_api_v1_social_trades_offers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Offer"
+                  },
+                  "type": "array",
+                  "title": "Response My Offers Api V1 Social Trades Offers Get"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Set Offers",
+        "description": "Your whole list of copies for trade: each owned, as many as you have.",
+        "operationId": "set_offers_api_v1_social_trades_offers_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OffersAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Offer"
+                  },
+                  "type": "array",
+                  "title": "Response Set Offers Api V1 Social Trades Offers Put"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/social/trades/friends/{friend_id}": {
+      "get": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Friend Offers",
+        "operationId": "friend_offers_api_v1_social_trades_friends__friend_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "friend_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Friend Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FriendOffer"
+                  },
+                  "title": "Response Friend Offers Api V1 Social Trades Friends  Friend Id  Get"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/social/trades/matches": {
+      "get": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Matches",
+        "description": "For every friend: what they offer that your decks miss, and what you offer that theirs miss.",
+        "operationId": "matches_api_v1_social_trades_matches_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Match"
+                  },
+                  "type": "array",
+                  "title": "Response Matches Api V1 Social Trades Matches Get"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/social/trades/proposals": {
+      "get": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Proposals",
+        "operationId": "proposals_api_v1_social_trades_proposals_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/src__api__routes_social__Proposal"
+                  },
+                  "type": "array",
+                  "title": "Response Proposals Api V1 Social Trades Proposals Get"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Propose",
+        "description": "Propose a trade to a friend; proposing is your confirmation. Nothing changes until the friend accepts.",
+        "operationId": "propose_api_v1_social_trades_proposals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/src__api__routes_social__Proposal"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/social/trades/proposals/{proposal_id}/accept": {
+      "post": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Accept",
+        "description": "The second confirmation: both collections change now, once, each side undoable on its own.",
+        "operationId": "accept_api_v1_social_trades_proposals__proposal_id__accept_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/src__api__routes_social__Proposal"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/social/trades/proposals/{proposal_id}/decline": {
+      "post": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Decline",
+        "operationId": "decline_api_v1_social_trades_proposals__proposal_id__decline_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/src__api__routes_social__Proposal"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/social/trades/proposals/{proposal_id}": {
+      "delete": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Cancel",
+        "operationId": "cancel_api_v1_social_trades_proposals__proposal_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/src__api__routes_social__Proposal"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users": {
       "get": {
         "tags": [
@@ -37689,6 +38197,22 @@
   },
   "components": {
     "schemas": {
+      "AcceptAsk": {
+        "properties": {
+          "collection": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Collection",
+            "description": "Your collection the received cards go to"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "collection"
+        ],
+        "title": "AcceptAsk"
+      },
       "AcceptMissingInput": {
         "properties": {
           "token": {
@@ -58030,6 +58554,94 @@
         ],
         "title": "Friend"
       },
+      "FriendOffer": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "card_id": {
+            "type": "integer",
+            "title": "Card Id"
+          },
+          "set_code": {
+            "type": "string",
+            "title": "Set Code"
+          },
+          "rarity": {
+            "type": "string",
+            "title": "Rarity"
+          },
+          "image_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Id"
+          },
+          "variant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Id"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "condition": {
+            "type": "string",
+            "title": "Condition"
+          },
+          "first_edition": {
+            "type": "boolean",
+            "title": "First Edition",
+            "default": false
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value",
+            "description": "One copy, in your own pricing (EUR); a reference, not a price to pay"
+          },
+          "wanted": {
+            "type": "boolean",
+            "title": "Wanted",
+            "description": "Your decks miss this card",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "card_id",
+          "set_code",
+          "rarity",
+          "language",
+          "condition",
+          "quantity"
+        ],
+        "title": "FriendOffer"
+      },
       "GeneratorAsk": {
         "properties": {
           "collections": {
@@ -58667,7 +59279,7 @@
         "properties": {
           "decks": {
             "items": {
-              "$ref": "#/components/schemas/Proposal"
+              "$ref": "#/components/schemas/src__api__models_generator__Proposal"
             },
             "type": "array",
             "title": "Decks",
@@ -65294,6 +65906,34 @@
         ],
         "title": "Marked"
       },
+      "Match": {
+        "properties": {
+          "friend": {
+            "$ref": "#/components/schemas/Someone"
+          },
+          "they_offer": {
+            "items": {
+              "$ref": "#/components/schemas/FriendOffer"
+            },
+            "type": "array",
+            "title": "They Offer"
+          },
+          "you_offer": {
+            "items": {
+              "$ref": "#/components/schemas/MyOffer"
+            },
+            "type": "array",
+            "title": "You Offer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "friend",
+          "they_offer",
+          "you_offer"
+        ],
+        "title": "Match"
+      },
       "MechanicChoice": {
         "properties": {
           "key": {
@@ -66252,6 +66892,101 @@
         ],
         "title": "MutationResponse"
       },
+      "MyOffer": {
+        "properties": {
+          "collection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection",
+            "description": "Your collection the copies are in (only in your own items)"
+          },
+          "card_id": {
+            "type": "integer",
+            "title": "Card Id"
+          },
+          "set_code": {
+            "type": "string",
+            "title": "Set Code"
+          },
+          "rarity": {
+            "type": "string",
+            "title": "Rarity"
+          },
+          "image_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Id"
+          },
+          "variant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Id"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "condition": {
+            "type": "string",
+            "title": "Condition"
+          },
+          "first_edition": {
+            "type": "boolean",
+            "title": "First Edition",
+            "default": false
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Quantity"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value",
+            "description": "One copy, in your own pricing (EUR)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id",
+          "set_code",
+          "rarity",
+          "language",
+          "condition",
+          "quantity",
+          "id"
+        ],
+        "title": "MyOffer"
+      },
       "NamedCopies": {
         "properties": {
           "card_id": {
@@ -66717,6 +67452,89 @@
         ],
         "title": "OfSide"
       },
+      "Offer": {
+        "properties": {
+          "collection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection",
+            "description": "Your collection the copies are in (only in your own items)"
+          },
+          "card_id": {
+            "type": "integer",
+            "title": "Card Id"
+          },
+          "set_code": {
+            "type": "string",
+            "title": "Set Code"
+          },
+          "rarity": {
+            "type": "string",
+            "title": "Rarity"
+          },
+          "image_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Id"
+          },
+          "variant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Id"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "condition": {
+            "type": "string",
+            "title": "Condition"
+          },
+          "first_edition": {
+            "type": "boolean",
+            "title": "First Edition",
+            "default": false
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Quantity"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id",
+          "set_code",
+          "rarity",
+          "language",
+          "condition",
+          "quantity",
+          "id"
+        ],
+        "title": "Offer"
+      },
       "OfferOut": {
         "properties": {
           "amount": {
@@ -66746,6 +67564,24 @@
           "date"
         ],
         "title": "OfferOut"
+      },
+      "OffersAsk": {
+        "properties": {
+          "offers": {
+            "items": {
+              "$ref": "#/components/schemas/TradeItem"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Offers"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "offers"
+        ],
+        "title": "OffersAsk"
       },
       "OfflinePictures": {
         "properties": {
@@ -70847,7 +71683,27 @@
         ],
         "title": "PendingOperation"
       },
-      "Pick": {
+      "Pick-Input": {
+        "properties": {
+          "offer": {
+            "type": "string",
+            "title": "Offer"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Quantity"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "offer",
+          "quantity"
+        ],
+        "title": "Pick"
+      },
+      "Pick-Output": {
         "properties": {
           "cards": {
             "items": {
@@ -74363,7 +75219,7 @@
           "pick": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Pick"
+                "$ref": "#/components/schemas/Pick-Output"
               },
               {
                 "type": "null"
@@ -74397,205 +75253,6 @@
         ],
         "title": "Prompt"
       },
-      "Proposal": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "strategy": {
-            "type": "string",
-            "title": "Strategy",
-            "default": ""
-          },
-          "strategy_key": {
-            "type": "string",
-            "title": "Strategy Key",
-            "default": ""
-          },
-          "strategy_kind": {
-            "type": "string",
-            "title": "Strategy Kind",
-            "default": ""
-          },
-          "primary_archetype": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Primary Archetype"
-          },
-          "secondary": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Secondary",
-            "default": []
-          },
-          "goal": {
-            "type": "string",
-            "title": "Goal",
-            "default": ""
-          },
-          "goal_key": {
-            "type": "string",
-            "title": "Goal Key",
-            "default": ""
-          },
-          "main": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array",
-            "title": "Main"
-          },
-          "extra": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array",
-            "title": "Extra",
-            "default": []
-          },
-          "side": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array",
-            "title": "Side",
-            "default": []
-          },
-          "sizes": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "type": "object",
-            "title": "Sizes",
-            "default": {}
-          },
-          "mechanics": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Mechanics",
-            "default": []
-          },
-          "quality": {
-            "$ref": "#/components/schemas/Quality"
-          },
-          "explanation": {
-            "$ref": "#/components/schemas/Explanation",
-            "default": {
-              "cards": []
-            }
-          },
-          "strengths": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Strengths",
-            "default": []
-          },
-          "weaknesses": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Weaknesses",
-            "default": []
-          },
-          "composition": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "type": "object",
-            "title": "Composition",
-            "default": {}
-          },
-          "card_relevance": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object",
-            "title": "Card Relevance",
-            "default": {}
-          },
-          "engine_graph": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "type": "object",
-            "title": "Engine Graph",
-            "default": {}
-          },
-          "static_routes": {
-            "items": {
-              "$ref": "#/components/schemas/StaticRoute"
-            },
-            "type": "array",
-            "title": "Static Routes",
-            "default": []
-          },
-          "incomplete": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Incomplete",
-            "default": []
-          },
-          "unmet_requirements": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Unmet Requirements",
-            "default": []
-          },
-          "missing": {
-            "items": {
-              "$ref": "#/components/schemas/src__api__models_generator__MissingCard"
-            },
-            "type": "array",
-            "title": "Missing",
-            "default": []
-          },
-          "score": {
-            "type": "number",
-            "title": "Score",
-            "default": 0
-          },
-          "validation": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Validation"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "main",
-          "quality"
-        ],
-        "title": "Proposal"
-      },
       "ProposalApplyRequest": {
         "properties": {
           "name": {
@@ -74621,6 +75278,132 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ProposalApplyRequest"
+      },
+      "ProposalAsk": {
+        "properties": {
+          "to": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 32,
+            "title": "To",
+            "description": "The friend's account id"
+          },
+          "give": {
+            "items": {
+              "$ref": "#/components/schemas/Pick-Input"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Give",
+            "description": "From your offers"
+          },
+          "take": {
+            "items": {
+              "$ref": "#/components/schemas/Pick-Input"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Take",
+            "description": "From the friend's offers"
+          },
+          "collection": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Collection",
+            "description": "Your collection the received cards go to"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "to",
+          "collection"
+        ],
+        "title": "ProposalAsk"
+      },
+      "ProposalItem": {
+        "properties": {
+          "collection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection",
+            "description": "Your collection the copies are in (only in your own items)"
+          },
+          "card_id": {
+            "type": "integer",
+            "title": "Card Id"
+          },
+          "set_code": {
+            "type": "string",
+            "title": "Set Code"
+          },
+          "rarity": {
+            "type": "string",
+            "title": "Rarity"
+          },
+          "image_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Id"
+          },
+          "variant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Id"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "condition": {
+            "type": "string",
+            "title": "Condition"
+          },
+          "first_edition": {
+            "type": "boolean",
+            "title": "First Edition",
+            "default": false
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Quantity"
+          },
+          "offer": {
+            "type": "string",
+            "title": "Offer",
+            "description": "The offer the copies come from"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id",
+          "set_code",
+          "rarity",
+          "language",
+          "condition",
+          "quantity",
+          "offer"
+        ],
+        "title": "ProposalItem"
       },
       "PullEntry": {
         "properties": {
@@ -90292,6 +91075,84 @@
         ],
         "title": "TotalsOut"
       },
+      "TradeItem": {
+        "properties": {
+          "collection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection",
+            "description": "Your collection the copies are in (only in your own items)"
+          },
+          "card_id": {
+            "type": "integer",
+            "title": "Card Id"
+          },
+          "set_code": {
+            "type": "string",
+            "title": "Set Code"
+          },
+          "rarity": {
+            "type": "string",
+            "title": "Rarity"
+          },
+          "image_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Id"
+          },
+          "variant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Id"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "condition": {
+            "type": "string",
+            "title": "Condition"
+          },
+          "first_edition": {
+            "type": "boolean",
+            "title": "First Edition",
+            "default": false
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Quantity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id",
+          "set_code",
+          "rarity",
+          "language",
+          "condition",
+          "quantity"
+        ],
+        "title": "TradeItem"
+      },
       "TransactionChange": {
         "properties": {
           "operation_id": {
@@ -92628,6 +93489,205 @@
         ],
         "title": "MissingCard"
       },
+      "src__api__models_generator__Proposal": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "strategy": {
+            "type": "string",
+            "title": "Strategy",
+            "default": ""
+          },
+          "strategy_key": {
+            "type": "string",
+            "title": "Strategy Key",
+            "default": ""
+          },
+          "strategy_kind": {
+            "type": "string",
+            "title": "Strategy Kind",
+            "default": ""
+          },
+          "primary_archetype": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Archetype"
+          },
+          "secondary": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Secondary",
+            "default": []
+          },
+          "goal": {
+            "type": "string",
+            "title": "Goal",
+            "default": ""
+          },
+          "goal_key": {
+            "type": "string",
+            "title": "Goal Key",
+            "default": ""
+          },
+          "main": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Main"
+          },
+          "extra": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Extra",
+            "default": []
+          },
+          "side": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Side",
+            "default": []
+          },
+          "sizes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Sizes",
+            "default": {}
+          },
+          "mechanics": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Mechanics",
+            "default": []
+          },
+          "quality": {
+            "$ref": "#/components/schemas/Quality"
+          },
+          "explanation": {
+            "$ref": "#/components/schemas/Explanation",
+            "default": {
+              "cards": []
+            }
+          },
+          "strengths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Strengths",
+            "default": []
+          },
+          "weaknesses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Weaknesses",
+            "default": []
+          },
+          "composition": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Composition",
+            "default": {}
+          },
+          "card_relevance": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Card Relevance",
+            "default": {}
+          },
+          "engine_graph": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Engine Graph",
+            "default": {}
+          },
+          "static_routes": {
+            "items": {
+              "$ref": "#/components/schemas/StaticRoute"
+            },
+            "type": "array",
+            "title": "Static Routes",
+            "default": []
+          },
+          "incomplete": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Incomplete",
+            "default": []
+          },
+          "unmet_requirements": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unmet Requirements",
+            "default": []
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/src__api__models_generator__MissingCard"
+            },
+            "type": "array",
+            "title": "Missing",
+            "default": []
+          },
+          "score": {
+            "type": "number",
+            "title": "Score",
+            "default": 0
+          },
+          "validation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Validation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "main",
+          "quality"
+        ],
+        "title": "Proposal"
+      },
       "src__api__models_merge__RestoreRequest": {
         "properties": {
           "name": {
@@ -92962,6 +94022,67 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RestoreRequest"
+      },
+      "src__api__routes_social__Proposal": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "from": {
+            "$ref": "#/components/schemas/Someone"
+          },
+          "to": {
+            "$ref": "#/components/schemas/Someone"
+          },
+          "state": {
+            "type": "string",
+            "title": "State",
+            "description": "open, executing, done, failed, declined, cancelled"
+          },
+          "at": {
+            "type": "string",
+            "title": "At"
+          },
+          "you_give": {
+            "items": {
+              "$ref": "#/components/schemas/ProposalItem"
+            },
+            "type": "array",
+            "title": "You Give",
+            "description": "Your copies, with your collection"
+          },
+          "you_get": {
+            "items": {
+              "$ref": "#/components/schemas/ProposalItem"
+            },
+            "type": "array",
+            "title": "You Get",
+            "description": "The friend's copies, without the friend's collection"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "from",
+          "to",
+          "state",
+          "at",
+          "you_give",
+          "you_get"
+        ],
+        "title": "Proposal"
       },
       "src__api__routes_social__ShareOut": {
         "properties": {

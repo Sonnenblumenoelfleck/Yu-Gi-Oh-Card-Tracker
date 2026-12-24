@@ -153,6 +153,7 @@ SHARED_WRITES = {
     "social/relations.json": "relations between accounts (docs/Social.md): the writer's own requests; that nobody changes "
                              "another account's relations is in tests/test_social.py",
     "social/shares.json": "shares between accounts: the writer's own; read and revoke checks in tests/test_sharing.py",
+    "social/trades.json": "offers and proposals between accounts: the writer's own; checks in tests/test_trading.py",
 }
 
 

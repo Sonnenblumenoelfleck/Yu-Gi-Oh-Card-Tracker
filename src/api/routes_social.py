@@ -297,3 +297,163 @@ async def open_share(share_id: str, principal: Principal = Depends(get_principal
 
     me = _me(principal)
     return await _run(lambda: sharing.open(me, share_id))
+
+
+# ------------------------------------------------------------------ trading (stage 4)
+class TradeItem(BaseModel):
+    collection: Optional[str] = Field(None, description="Your collection the copies are in (only in your own items)")
+    card_id: int
+    set_code: str
+    rarity: str
+    image_id: Optional[int] = None
+    variant_id: Optional[str] = None
+    language: str
+    condition: str
+    first_edition: bool = False
+    quantity: int = Field(..., ge=1)
+
+
+class Offer(TradeItem):
+    id: str
+
+
+class FriendOffer(BaseModel):
+    id: str
+    card_id: int
+    set_code: str
+    rarity: str
+    image_id: Optional[int] = None
+    variant_id: Optional[str] = None
+    language: str
+    condition: str
+    first_edition: bool = False
+    quantity: int
+    value: Optional[float] = Field(None, description="One copy, in your own pricing (EUR); a reference, not a price to pay")
+    wanted: bool = Field(False, description="Your decks miss this card")
+
+
+class OffersAsk(BaseModel):
+    model_config = {"extra": "forbid"}
+    offers: List[TradeItem] = Field(..., max_length=1000)
+
+
+class MyOffer(Offer):
+    value: Optional[float] = Field(None, description="One copy, in your own pricing (EUR)")
+
+
+class Match(BaseModel):
+    friend: Someone
+    they_offer: List[FriendOffer]
+    you_offer: List[MyOffer]
+
+
+class ProposalItem(TradeItem):
+    offer: str = Field(..., description="The offer the copies come from")
+
+
+class Pick(BaseModel):
+    model_config = {"extra": "forbid"}
+    offer: str
+    quantity: int = Field(..., ge=1)
+
+
+class ProposalAsk(BaseModel):
+    model_config = {"extra": "forbid"}
+    to: str = Field(..., min_length=32, max_length=32, description="The friend's account id")
+    give: List[Pick] = Field(default_factory=list, max_length=100, description="From your offers")
+    take: List[Pick] = Field(default_factory=list, max_length=100, description="From the friend's offers")
+    collection: str = Field(..., max_length=300, description="Your collection the received cards go to")
+
+
+class AcceptAsk(BaseModel):
+    model_config = {"extra": "forbid"}
+    collection: str = Field(..., max_length=300, description="Your collection the received cards go to")
+
+
+class Proposal(BaseModel):
+    id: str
+    from_: Someone = Field(..., alias="from")
+    to: Someone
+    state: str = Field(..., description="open, executing, done, failed, declined, cancelled")
+    at: str
+    you_give: List[ProposalItem] = Field(..., description="Your copies, with your collection")
+    you_get: List[ProposalItem] = Field(..., description="The friend's copies, without the friend's collection")
+    problem: Optional[str] = None
+
+    model_config = {"populate_by_name": True}
+
+
+@router.get("/social/trades/offers", response_model=List[Offer])
+async def my_offers(principal: Principal = Depends(get_principal)) -> List[Dict[str, Any]]:
+    from src.services.trading import trading
+
+    me = _me(principal)
+    return await _run(lambda: trading.offers_of(me))
+
+
+@router.put("/social/trades/offers", response_model=List[Offer])
+async def set_offers(body: OffersAsk, principal: Principal = Depends(get_principal)) -> List[Dict[str, Any]]:
+    """Your whole list of copies for trade: each owned, as many as you have."""
+    from src.services.trading import trading
+
+    me = _me(principal)
+    return await _run(lambda: trading.set_offers(me, [item.model_dump() for item in body.offers]))
+
+
+@router.get("/social/trades/friends/{friend_id}", response_model=List[FriendOffer])
+async def friend_offers(friend_id: str, principal: Principal = Depends(get_principal)) -> List[Dict[str, Any]]:
+    from src.services.trading import trading
+
+    me = _me(principal)
+    return await _run(lambda: trading.friend_offers(me, friend_id))
+
+
+@router.get("/social/trades/matches", response_model=List[Match])
+async def matches(principal: Principal = Depends(get_principal)) -> List[Dict[str, Any]]:
+    """For every friend: what they offer that your decks miss, and what you offer that theirs miss."""
+    from src.services.trading import trading
+
+    me = _me(principal)
+    return await _run(lambda: trading.matches(me))
+
+
+@router.get("/social/trades/proposals", response_model=List[Proposal])
+async def proposals(principal: Principal = Depends(get_principal)) -> List[Dict[str, Any]]:
+    from src.services.trading import trading
+
+    me = _me(principal)
+    return await _run(lambda: trading.proposals(me))
+
+
+@router.post("/social/trades/proposals", response_model=Proposal, status_code=201)
+async def propose(body: ProposalAsk, principal: Principal = Depends(get_principal)) -> Dict[str, Any]:
+    """Propose a trade to a friend; proposing is your confirmation. Nothing changes until the friend accepts."""
+    from src.services.trading import trading
+
+    me = _me(principal)
+    return await _run(lambda: trading.propose(me, body.to, [p.model_dump() for p in body.give], [p.model_dump() for p in body.take], body.collection))
+
+
+@router.post("/social/trades/proposals/{proposal_id}/accept", response_model=Proposal)
+async def accept(proposal_id: str, body: AcceptAsk, principal: Principal = Depends(get_principal)) -> Dict[str, Any]:
+    """The second confirmation: both collections change now, once, each side undoable on its own."""
+    from src.services.trading import trading
+
+    me = _me(principal)
+    return await _run(lambda: trading.accept(me, proposal_id, body.collection))
+
+
+@router.post("/social/trades/proposals/{proposal_id}/decline", response_model=Proposal)
+async def decline(proposal_id: str, principal: Principal = Depends(get_principal)) -> Dict[str, Any]:
+    from src.services.trading import trading
+
+    me = _me(principal)
+    return await _run(lambda: trading.decline(me, proposal_id))
+
+
+@router.delete("/social/trades/proposals/{proposal_id}", response_model=Proposal)
+async def cancel(proposal_id: str, principal: Principal = Depends(get_principal)) -> Dict[str, Any]:
+    from src.services.trading import trading
+
+    me = _me(principal)
+    return await _run(lambda: trading.cancel(me, proposal_id))

@@ -476,6 +476,15 @@ ROUTES = [  # (method, path, minimum scope)
     ("DELETE", "/api/v1/social/shares/SH", "write"),
     ("GET", "/api/v1/social/shared-with-me", "read"),
     ("GET", "/api/v1/social/shared-with-me/SH", "read"),
+    ("GET", "/api/v1/social/trades/offers", "read"),
+    ("PUT", "/api/v1/social/trades/offers", "write"),
+    ("GET", "/api/v1/social/trades/friends/U", "read"),
+    ("GET", "/api/v1/social/trades/matches", "read"),
+    ("GET", "/api/v1/social/trades/proposals", "read"),
+    ("POST", "/api/v1/social/trades/proposals", "write"),
+    ("POST", "/api/v1/social/trades/proposals/TP/accept", "write"),
+    ("POST", "/api/v1/social/trades/proposals/TP/decline", "write"),
+    ("DELETE", "/api/v1/social/trades/proposals/TP", "write"),
     ("GET", "/api/v1/prices/rule", "read"),  # multi-user (fork): an account's own price decisions
     ("PATCH", "/api/v1/prices/rule", "write"),
     ("DELETE", "/api/v1/prices/rule", "write"),
@@ -624,6 +633,8 @@ def test_all_new_routes_are_listed_in_the_scope_table():
         path = re.sub(r"/users/deleted/Q(?=/|$)", "/users/deleted/{entry}", path)
         path = re.sub(r"/friend-requests/FR(?=/|$)", "/friend-requests/{request_id}", path)
         path = re.sub(r"/(shares|shared-with-me)/SH$", r"/\1/{share_id}", path)
+        path = path.replace("/trades/friends/U", "/trades/friends/{friend_id}")
+        path = re.sub(r"/trades/proposals/TP(?=/|$)", "/trades/proposals/{proposal_id}", path)
         path = re.sub(r"/social/friends/U$", "/social/friends/{friend_id}", path).replace("/social/blocks/U", "/social/blocks/{user_id}")
         path = re.sub(r"/invitations/I$", "/invitations/{invitation_id}", path)
         return re.sub(r"/decks/X(?=/|$)", "/decks/{filename}", path)
