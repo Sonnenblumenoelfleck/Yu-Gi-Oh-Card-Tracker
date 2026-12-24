@@ -16,7 +16,7 @@ import logging
 import os
 from collections import defaultdict
 from datetime import date
-from typing import Any, Callable, Container, Dict, List, Mapping
+from typing import Any, Callable, Container, Dict, List, Mapping, Optional
 
 from src.core.audit import audit
 from src.core.file_locks import lock_across_processes

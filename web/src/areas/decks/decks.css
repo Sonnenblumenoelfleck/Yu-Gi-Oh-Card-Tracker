@@ -310,7 +310,7 @@
 .decks-generator-run { display: grid; gap: var(--s2); justify-items: start; }
 .decks-generator-run .progress { justify-self: stretch; }
 .decks-generator-small { margin: 0; color: var(--mute); font-size: var(--t-small); }
-.decks-generator-results { display: grid; gap: var(--s3); min-width: 0; }
+.decks-generator-results { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); min-width: 0; }
 .decks-generator-score { font-variant-numeric: tabular-nums; font-weight: 600; }
 .decks-generator-detail { list-style: none; padding: var(--s3) var(--s4); }
 .decks-generator-proposal { display: grid; gap: var(--s3); min-width: 0; }
