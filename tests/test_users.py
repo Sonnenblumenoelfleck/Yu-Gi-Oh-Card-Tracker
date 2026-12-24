@@ -148,3 +148,13 @@ def test_what_changes_every_accounts_values_is_for_administrators(server, two): 
         assert answer.status_code == 403 and answer.json()["detail"] == "Only an administrator of the server can do this", (method, path)
         assert admin.request(method, path, json=body, headers=WEB).status_code != 403, (method, path)
     assert alex.get("/api/v1/prices/links", params={"item": "card:1/v"}).status_code != 403  # reading stays open
+
+
+def test_the_scanner_waits_for_its_per_account_session(server, two):  # noqa: F811
+    """Until the scanner's session is kept per account, a standard user cannot reach anybody's scans (docs/MultiUser.md)."""
+    admin, alex, _made = two
+    for method, path in (("GET", "/api/v1/scan/session"), ("GET", "/api/v1/review/items"), ("POST", "/api/v1/scan/session/commit"),
+                         ("GET", "/api/v1/scan/status")):
+        answer = alex.request(method, path, json={}, headers=WEB)
+        assert answer.status_code == 403, (method, path)
+    assert admin.get("/api/v1/scan/status").status_code != 403

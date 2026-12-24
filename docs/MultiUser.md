@@ -89,6 +89,16 @@ names a folder; no migration of formats, only of places.
   every route needing `admin` classified as server or personal. Routes whose data is not yet kept per account are on
   the server list until they are.
 
+- **The scanner is lent to one account at a time.** Its recognition engine (OCR and picture models) exists once; a
+  scan session binds itself to it (`core.on_item`, `core.on_status`). An engine per account would multiply the models
+  (out of memory with 4 GB); one session for all would show one account's scans to another. Plan: one engine, a session
+  per account (its folder, queue and review), the engine lent to the account that reads and returned when it is idle;
+  another account meanwhile hears "the scanner is in use by another account". Until this is built, the scanner and the
+  scan review are for administrators only (`SERVER_ADMIN_ANY_METHOD`). Own card scans (`/api/v1/card-scans`) are
+  already kept per account.
+- **Roles are checked on the path the router matched** (`scope["path"]`): the route object of an included router knows
+  only its own part of the path, so a check on it missed every route of such a router (found by a test).
+
 ## 4. Migration of an existing installation
 
 At the first start of this version (a new data version, so the original project's automatic backup

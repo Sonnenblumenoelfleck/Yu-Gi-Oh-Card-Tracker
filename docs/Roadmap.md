@@ -14,7 +14,7 @@ Progress on `feature/multi-user-support`:
 | --- | --- |
 | B1 accounts | done: users store, per-account sessions and keys, admin routes, profile (`f8d12c57`) |
 | B2 roles | done: scope against role, central server-route list, classification test |
-| C isolation | started: collections, decks, UI state per account (`persistence` through `UserScoped`); next: ledger, purchases, sales, sealed, storage pictures, operations, preferences, scans, imports, history, totals, advisor and generator state, duels, jobs, backups |
+| C isolation | per account: collections, decks, UI state, ledger, purchases, sales, sealed products, openings, imports, operations, undo logs, history (audit) and its indexes, live news, storage pictures, preferences, collection values, own card scans; server-only: prices that change everybody's values. **Open:** scanner session lent per account (administrators only until then), duel history and replays, advisor and generator state and jobs, personal backups, recovery files, personal price overrides, personal pricing mode and scanner settings |
 | B3, D–L | open |
 
 **Not releasable yet.** Until every personal service is kept per account, a standard user's `write` routes still reach
