@@ -48,8 +48,8 @@ Status: **open** (not yet ported; in the browser not reachable), **API** (endpoi
 
 They tested code of the removed pages. Each returns as an API or browser test with its function:
 
-- `tests/test_dashboard_charts.py` (dashboard charts) → with the collection value row above
+- `tests/test_dashboard_charts.py` (dashboard charts) → replaced by upstream's totals and history (owner's decision); upstream tests them
 - `tests/test_theme_layout.py` (navigation and theme of the old pages) → upstream's `web/e2e`
-- `tests/test_variant_pricing_fallback.py` (price shown in the old collection list) → with the pricing mode row
-- `tests/test_unpriced_fallback.py::test_dashboard_generation_changes_with_fallback_settings` → with the pricing mode row
-- `tests/test_pricing_valuation.py::test_dashboard_has_no_fake_default_price` (read the old dashboard's source) → with the pricing mode row
+- `tests/test_variant_pricing_fallback.py` (price shown in the old collection list) → `web/src/data/money.test.ts`, `web/e2e/home/valueRule.spec.ts`
+- `tests/test_unpriced_fallback.py::test_dashboard_generation_changes_with_fallback_settings` → `tests/test_api_price_review.py::test_the_prices_for_the_browser_carry_certainty_and_the_rule` (a change of the settings makes new prices for the browser) and `web/e2e/home/valueRule.spec.ts`
+- `tests/test_pricing_valuation.py::test_dashboard_has_no_fake_default_price` (read the old dashboard's source) → `web/e2e/home/valueRule.spec.ts` ("unknown is never 0")
