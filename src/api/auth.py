@@ -126,7 +126,7 @@ def _check(request: HTTPConnection, principal: Principal, scope: str) -> Princip
     allowed = scope != "admin" and suggest_may(request) if principal.scope == SUGGEST else scope_allows(principal.scope, scope)
     if not allowed:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Insufficient scope: requires '{scope}'")
-    if scope == "admin" and principal.role not in (None, "admin"):  # reading the shared catalog stays open to all
+    if scope == "admin" and getattr(principal, "role", None) not in (None, "admin"):  # reading the shared catalog stays open to all
         route = request.scope.get("route")
         path = getattr(route, "path", None) or request.url.path
         if server_admin_only(path):

@@ -18,15 +18,17 @@ from __future__ import annotations
 import os
 import re
 import threading
+import weakref
 from collections import OrderedDict
 from typing import Any, Callable, Dict, Iterable, Optional
 
-from src.core.actor_context import get_current_actor
+from src.core.actor_context import Actor, acting_as, get_current_actor
 
 DATA_ROOT = "data"
 USERS_DIR = os.path.join(DATA_ROOT, "users")
 _ID = re.compile(r"^[0-9a-f]{32}$")
 _owner_lookup: Optional[Callable[[], Optional[str]]] = None
+_every: "weakref.WeakSet[UserScoped]" = weakref.WeakSet()
 
 
 def set_owner_lookup(lookup: Callable[[], Optional[str]]) -> None:
@@ -57,6 +59,14 @@ def current_root() -> str:
     return user_root(current_user_id())
 
 
+def _built_as(root: str, factory: Callable[[str], Any]) -> Any:
+    """Make an account's instance in that account's context, whatever request asks first: a constructor that registers
+    something through another ``UserScoped`` then reaches the same account."""
+    user_id = None if root == DATA_ROOT else os.path.basename(root)
+    with acting_as(Actor(kind="system", name="system", source="system", user_id=user_id)):
+        return factory(root)
+
+
 class UserScoped:
     """Stands for one service per account: every attribute and call goes to the instance of the current account.
 
@@ -72,6 +82,7 @@ class UserScoped:
         object.__setattr__(self, "_lock", threading.RLock())
         object.__setattr__(self, "_base", None)
         object.__setattr__(self, "_instances", OrderedDict())
+        _every.add(self)
 
     def _base_instance(self) -> Any:
         base = object.__getattribute__(self, "_base")
@@ -79,7 +90,7 @@ class UserScoped:
             with object.__getattribute__(self, "_lock"):
                 base = object.__getattribute__(self, "_base")
                 if base is None:
-                    base = object.__getattribute__(self, "_factory")(DATA_ROOT)
+                    base = _built_as(DATA_ROOT, object.__getattribute__(self, "_factory"))
                     object.__setattr__(self, "_base", base)
         return base
 
@@ -92,7 +103,7 @@ class UserScoped:
         with object.__getattribute__(self, "_lock"):
             found = instances.get(root)
             if found is None:
-                found = object.__getattribute__(self, "_factory")(root)
+                found = _built_as(root, object.__getattribute__(self, "_factory"))
                 for name in object.__getattribute__(self, "_shared"):
                     setattr(found, name, getattr(base, name))
                 instances[root] = found
@@ -116,6 +127,14 @@ class UserScoped:
 
     def __repr__(self) -> str:
         return f"<UserScoped {self.current()!r}>"
+
+
+def forget_instances() -> None:
+    """Every ``UserScoped`` makes its instances again (tests that change the working directory or the accounts)."""
+    for scoped in list(_every):
+        with object.__getattribute__(scoped, "_lock"):
+            object.__setattr__(scoped, "_base", None)
+            object.__getattribute__(scoped, "_instances").clear()
 
 
 def instances_of(scoped: Any) -> Dict[str, Any]:

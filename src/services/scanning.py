@@ -14,7 +14,7 @@ from src.core.persistence import persistence
 from src.core.utils import generate_variant_id
 from src.services import background, lab_camera, preferences
 from src.services.async_utils import io_bound
-from src.services.operations import operations
+from src.services.operations import for_every_account, operations  # noqa: F401
 from src.services.review_desk import ReviewDesk
 from src.services.review_queue import ReviewQueueService
 from src.services.scan_core import ScanCore
@@ -100,7 +100,7 @@ def _storage_follows(data: Dict[str, Any]) -> None:
         preferences.note_moved(data["operation_id"], file, new)
 
 
-operations.add_store(STORAGES, _storage_follows, lock=lambda: scan_session.lock)
+for_every_account(lambda ops: ops.add_store(STORAGES, _storage_follows, lock=lambda: scan_session.lock))
 persistence.rename_listeners.append(_collection_renamed)
 persistence.storage_listeners.append(_storages_renamed)
 persistence.merge_listeners.append(_merged)

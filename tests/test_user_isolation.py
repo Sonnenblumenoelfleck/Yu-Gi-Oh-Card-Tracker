@@ -17,11 +17,11 @@ SENTINEL_A, SENTINEL_B = "Sentinel Admin Vault", "Sentinel Alex Binder"
 
 
 @pytest.fixture
-def two(server, tmp_path, monkeypatch):  # noqa: F811
+def two(server, tmp_path, monkeypatch, request):  # noqa: F811
     monkeypatch.chdir(tmp_path)  # data/ of this test only
-    scoped = user_scope.UserScoped(persistence_module._for_account, shared=persistence_module.SHARED_LISTENERS)
-    monkeypatch.setattr(common, "persistence", scoped)
-    monkeypatch.setattr(persistence_module, "persistence", scoped)
+    user_scope.forget_instances()  # every per-account service begins anew in this directory
+    request.addfinalizer(user_scope.forget_instances)
+    monkeypatch.setattr(common, "persistence", persistence_module.persistence)
 
     async def catalog(language: str = "en"):
         return CARDS
@@ -78,3 +78,25 @@ def test_a_folder_is_named_by_an_account_id_only():
     for wrong in ("../etc", "alex", "A" * 32, "0" * 31, "../../" + "0" * 32):
         with pytest.raises(ValueError):
             user_scope.user_root(wrong)
+
+
+def _buy(client, label):
+    answer = client.post("/api/v1/ledger/transactions", headers=WEB, json={"type": "buy", "date": "2026-12-01", "lines": [
+        {"item": {"kind": "card", "key": f"1/{label}", "label": label, "facets": {}}, "quantity": 1, "amount": "7.00"}]})
+    assert answer.status_code == 201, answer.text
+    return answer.json()["transaction"]["id"]
+
+
+def test_the_ledger_is_per_account(two, tmp_path):
+    admin, alex, alex_id = two
+    mine, theirs = _buy(admin, SENTINEL_A), _buy(alex, SENTINEL_B)
+    assert SENTINEL_B not in admin.get("/api/v1/ledger/transactions").text
+    assert SENTINEL_A not in alex.get("/api/v1/ledger/transactions").text
+    assert alex.get(f"/api/v1/ledger/transactions/{mine}").status_code == 404
+    assert admin.get(f"/api/v1/ledger/transactions/{theirs}").status_code == 404
+    assert alex.delete(f"/api/v1/ledger/transactions/{mine}", headers=WEB).status_code == 404
+    assert admin.get(f"/api/v1/ledger/transactions/{mine}").status_code == 200  # untouched
+    for client, other in ((admin, SENTINEL_B), (alex, SENTINEL_A)):
+        for path in ("/api/v1/ledger/lots", "/api/v1/ledger/status", "/api/v1/ledger/balance", "/api/v1/ledger/operations", "/api/v1/purchases"):
+            assert other not in client.get(path).text, path
+    assert os.path.exists(tmp_path / "data" / "users" / alex_id / "ledger" / "journal.jsonl")
