@@ -61,3 +61,13 @@ def test_one_account_plays_a_bounded_number_of_engine_duels(monkeypatch):
         with pytest.raises(SessionError) as other:  # another account passes this check (and stops later without an engine)
             asyncio.run(mgr.create_session(mode="solo", format_key="tcg", seats=[], decks=[], bundle_dir=None))
         assert "already play" not in str(other.value)
+
+
+def test_saving_scans_finds_the_operations_module_through_the_per_account_stand_in():
+    """scan_saving reads Parts from the module of the operations it is given; the stand-in's own module has none."""
+    import importlib
+
+    from src.services import operations as module
+
+    own = module.operations.current() if hasattr(module.operations, "current") else module.operations
+    assert importlib.import_module(type(own).__module__).Parts is module.Parts
