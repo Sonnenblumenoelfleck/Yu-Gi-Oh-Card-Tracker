@@ -205,6 +205,16 @@ def directory(ids: Iterable[int]) -> Dict[str, Dict[str, Any]]:
     return out
 
 
+
+def _price_signature() -> Any:
+    """The market's prices and the current account's own decisions (multi-user, fork)."""
+    from src.services import value_rule
+    from src.services.data_services import valuation_service
+    from src.services.personal_prices import personal_prices
+
+    return valuation_service.price_signature(), value_rule.stamp(), personal_prices.revision()
+
+
 async def status() -> Dict[str, Any]:
     from src.services.advisor.runtime import index_sync
 
@@ -220,7 +230,7 @@ async def recommend(ask: Ask) -> Dict[str, Any]:
 
     options, filters, context = await asyncio.to_thread(_setup, ask)
     try:
-        advisor_service.reset_prices(await asyncio.to_thread(valuation_service.price_signature))
+        advisor_service.reset_prices(await asyncio.to_thread(_price_signature))
     except Exception:
         pass
     found = await advisor_service.recommend(ask.main, ask.extra, ask.side, options, filters, _card, price_lookup)

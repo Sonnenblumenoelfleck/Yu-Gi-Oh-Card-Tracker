@@ -53,3 +53,6 @@
 .card-bought h3 small, .card-bought-not-here { color: var(--mute); font-weight: 400; }
 .card-bought-not-here { margin: 8px 0 4px; }
 .card-limit { padding: 2px 7px; border-radius: 6px; background: var(--warn); color: var(--on-status); font-weight: 700; }
+/* Multi-user (fork): the account's own price of a printing */
+.card-own-price { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s2); }
+.card-own-price > :first-child { flex: 1 1 12rem; min-width: 0; }

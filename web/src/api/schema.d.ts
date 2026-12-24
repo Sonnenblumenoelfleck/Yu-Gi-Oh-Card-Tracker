@@ -4653,7 +4653,8 @@ export interface paths {
         };
         /**
          * Pricing Settings
-         * @description Which values the sums of the app count, and the price of a copy without one. The values do not change.
+         * @description The server's pricing mode and price of a copy without one: what accounts without a choice of their own follow.
+         *     The values do not change. Multi-user (fork): each account may choose its own (``/prices/rule``).
          */
         get: operations["pricing_settings_api_v1_settings_pricing_get"];
         put?: never;
@@ -4663,6 +4664,70 @@ export interface paths {
         head?: never;
         /** Change Pricing */
         patch: operations["change_pricing_api_v1_settings_pricing_patch"];
+        trace?: never;
+    };
+    "/api/v1/prices/rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Own Pricing Rule
+         * @description This account's pricing mode and price of a copy without one: its own choices, the server's for the rest. They
+         *     decide this account's sums only.
+         */
+        get: operations["own_pricing_rule_api_v1_prices_rule_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Follow Server Pricing Rule
+         * @description Follow the server's settings again.
+         */
+        delete: operations["follow_server_pricing_rule_api_v1_prices_rule_delete"];
+        options?: never;
+        head?: never;
+        /** Change Own Pricing Rule */
+        patch: operations["change_own_pricing_rule_api_v1_prices_rule_patch"];
+        trace?: never;
+    };
+    "/api/v1/prices/own": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Own Prices
+         * @description This account's own prices. They come before the market's value in this account's sums, and in nobody else's.
+         */
+        get: operations["own_prices_api_v1_prices_own_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/prices/own/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Own Price */
+        put: operations["set_own_price_api_v1_prices_own__key__put"];
+        post?: never;
+        /** Remove Own Price */
+        delete: operations["remove_own_price_api_v1_prices_own__key__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/prices/certainty": {
@@ -19808,6 +19873,76 @@ export interface components {
              * @description The file cannot be used at all
              */
             damaged: boolean;
+        };
+        /** OwnPrice */
+        OwnPrice: {
+            /**
+             * Key
+             * @description card/<card id>/<printing id> or sealed/<product id>
+             */
+            key: string;
+            /**
+             * Price
+             * @description EUR
+             */
+            price: number;
+            /**
+             * Currency
+             * @default EUR
+             * @constant
+             */
+            currency: "EUR";
+            /** At */
+            at: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** OwnPriceChange */
+        OwnPriceChange: {
+            /**
+             * Price
+             * @description EUR
+             */
+            price: number;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** OwnPrices */
+        OwnPrices: {
+            /** Prices */
+            prices: components["schemas"]["OwnPrice"][];
+        };
+        /** OwnRule */
+        OwnRule: {
+            /**
+             * Mode
+             * @description strict: verified and recorded by hand; balanced: also inferred; estimated: also estimated
+             * @enum {string}
+             */
+            mode: "strict" | "balanced" | "estimated";
+            /**
+             * Fallback Enabled
+             * @description Count each copy without a price at fallback_price
+             */
+            fallback_enabled: boolean;
+            /**
+             * Fallback Price
+             * @description EUR
+             */
+            fallback_price: number;
+            /** Counted */
+            counted: ("verified" | "manual" | "inferred" | "estimated" | "unknown")[];
+            /**
+             * Own
+             * @description What this account chose itself; the rest follows the server
+             */
+            own: ("mode" | "fallback_enabled" | "fallback_price")[];
         };
         /** OwnSet */
         OwnSet: {
@@ -40777,6 +40912,244 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PricingSettings"];
                 };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    own_pricing_rule_api_v1_prices_rule_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnRule"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    follow_server_pricing_rule_api_v1_prices_rule_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnRule"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    change_own_pricing_rule_api_v1_prices_rule_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PricingChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnRule"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    own_prices_api_v1_prices_own_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnPrices"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_own_price_api_v1_prices_own__key__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnPriceChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnPrice"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_own_price_api_v1_prices_own__key__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request was refused */
             "4XX": {

@@ -26,7 +26,10 @@ logger = logging.getLogger(__name__)
 
 
 def _config_get(key, default=None):
-    return config_manager.config.get(key, default)
+    """config.json, with the current account's own pricing rule over it (multi-user, fork: src/services/personal_prices.py)."""
+    from src.services.personal_prices import config_get
+
+    return config_get(key, default)
 
 
 def _card_lookup(card_id: int):

@@ -26,6 +26,13 @@ def _fill(admin):
     values = {"filename": f"{SENTINEL_A}.json", "collection": f"{SENTINEL_A}.json", "transaction_id": transaction,
               "duel_id": "sentineladminduel", "name": "Sentinel Admin Box", "deck": DECK, "folder": "main", "card_id": "1",
               "entry_id": transaction, "ref": f"card/1/{SENTINEL_A}"}
+    # Its own price decisions (multi-user, fork): a pricing rule and an own price, under the key the other account tries.
+    from tests.api_coverage_helpers import CARDS
+
+    card = CARDS[0]
+    values["key"] = f"card/{card.id}/{card.card_sets[0].variant_id}"
+    assert admin.put(f"/api/v1/prices/own/{values['key']}", json={"price": 987.65, "note": SENTINEL_A}, headers=WEB).status_code == 200
+    assert admin.patch("/api/v1/prices/rule", json={"mode": "strict"}, headers=WEB).status_code == 200
     # The first account's own ids, taken from its own lists, to be asked for by the other account.
     found = admin.get("/api/v1/history").json()
     entries = found.get("entries") or found.get("items") or [] if isinstance(found, dict) else found

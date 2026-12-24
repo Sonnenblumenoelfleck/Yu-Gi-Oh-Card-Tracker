@@ -34,3 +34,5 @@
 .settings-users-new h3 { margin: 0; }
 .settings-users-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: var(--s3) var(--s4); align-items: start; }
 .settings-users-file { display: grid; gap: var(--s1); max-width: 480px; }
+/* Multi-user (fork): the server's pricing rule below the account's own */
+.settings-sub { margin: var(--s4) 0 0; font-size: var(--t-body, 1rem); }

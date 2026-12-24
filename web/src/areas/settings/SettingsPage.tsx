@@ -43,7 +43,7 @@ const ALL_PARTS: Part[] = [
 
 /** The open part stands in the address. On a small screen the parts fold open below each other. */
 // Multi-user (fork): what a standard user sees; the rest administers the server.
-const OWN_PARTS = new Set(["account", "keys", "about"]);
+const OWN_PARTS = new Set(["account", "keys", "prices", "about"]);
 
 export function Component() {
   const role = useSession().data?.role;

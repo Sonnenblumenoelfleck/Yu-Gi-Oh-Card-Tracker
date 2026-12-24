@@ -210,7 +210,34 @@ class ValuationService:
             if euro is not None and kind in counted and (card_id not in found or euro < found[card_id][0]):
                 found[card_id] = (euro, index.get("price_date") or "")
         self._cheapest = (key, found)
-        return found
+        return self._with_own_prices(found, index, counted)
+
+    def _with_own_prices(self, found: Dict[int, Tuple[float, str]], index: Dict[str, Any], counted: Any) -> Dict[int, Tuple[float, str]]:
+        """Multi-user (fork): the current account's own prices instead of the market's value of exactly those printings;
+        the cheapest of each such card again. Without own prices the shared answer, unchanged."""
+        try:
+            from src.services.personal_prices import personal_prices
+
+            own = personal_prices.prices()
+        except Exception:
+            return found
+        mine: Dict[int, Dict[str, Tuple[float, str]]] = {}
+        for key, entry in own.items():
+            parts = key.split("/", 2)
+            if len(parts) == 3 and parts[0] == "card" and parts[1].isdigit():
+                mine.setdefault(int(parts[1]), {})[parts[2]] = (float(entry["price"]), str(entry.get("at", ""))[:10])
+        if not mine:
+            return found
+        out = dict(found)
+        for card_id, printings in mine.items():
+            card = self._card_lookup(card_id) if self._card_lookup else None
+            named = {(p.set_code, p.set_rarity): p.variant_id for p in (getattr(card, "card_sets", None) or [])}
+            candidates = [own_price for own_price in printings.values()]
+            for (cid, set_code, rarity), (euro, kind) in index["exact"].items():
+                if cid == card_id and euro is not None and kind in counted and named.get((set_code, rarity)) not in printings:
+                    candidates.append((euro, index.get("price_date") or ""))
+            out[card_id] = min(candidates)
+        return out
 
     @staticmethod
     def _ref(card_id: int, set_code: str, rarity: str, variant_id: Optional[str], image_id: Optional[int] = None):

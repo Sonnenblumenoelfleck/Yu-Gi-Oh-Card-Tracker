@@ -165,8 +165,8 @@ def build_catalog(cards: List[ApiCard], set_list: List[Dict[str, Any]], products
         printing_refs=tuple(references(cards)), card_prices=card_prices(cards))
 
 
-def build_prices(catalog: CatalogData, prices: ShownPrices) -> PriceData:
-    """One price per printing, in the order of the catalog."""
+def price_columns(catalog: CatalogData, prices: ShownPrices) -> Dict[str, Any]:
+    """One price per printing, in the order of the catalog: the market's, the same for every account."""
     dates, table = Words[str](), prices.table(catalog.card_prices)
     columns: Dict[str, List[Any]] = {name: [] for name in ("cents", "state", "low", "high", "date", "certainty")}
     for ref in catalog.printing_refs:
@@ -177,12 +177,39 @@ def build_prices(catalog: CatalogData, prices: ShownPrices) -> PriceData:
         columns["high"].append(shown.high)
         columns["date"].append(dates.number_or_none(shown.date))
         columns["certainty"].append(value_rule.CERTAINTIES.index(shown.certainty))
-    rule = value_rule.settings()  # fork: which of them the sums count, and the price of a copy without one
-    content = {"catalog": catalog.version, "currency": "EUR", "states": list(STATES), "dates": dates.list, **columns,
-               "certainties": list(value_rule.CERTAINTIES), "mode": rule["mode"], "counted": list(value_rule.counted(rule["mode"])),
-               "fallback": value_rule.fallback_cents()}
+    return {"dates": dates.list, **columns}
+
+
+def finish_prices(catalog: CatalogData, columns: Dict[str, Any], rule: Mapping[str, Any], own: Mapping[str, Mapping[str, Any]]) -> PriceData:
+    """The prices for one account's pages (multi-user, fork): its own prices over the market's, and its pricing rule
+    (which values its sums count, the price of a copy without one)."""
+    content: Dict[str, Any] = {"catalog": catalog.version, "currency": "EUR", "states": list(STATES), **columns}
+    if own:
+        content = {**content, **{name: list(columns[name]) for name in ("cents", "state", "low", "high", "date", "certainty")}}
+        dates = list(columns["dates"])
+        manual, priced = value_rule.CERTAINTIES.index("manual"), STATES.index("normal")  # an ordinary value, recorded by hand
+        for place, ref in enumerate(catalog.printing_refs):
+            found = own.get(f"card/{ref.card_id}/{ref.variant_id}")
+            if found:
+                amount = max(1, round(float(found["price"]) * 100))
+                day = str(found.get("at", ""))[:10] or None
+                if day and day not in dates:
+                    dates.append(day)
+                content["cents"][place] = content["low"][place] = content["high"][place] = amount
+                content["state"][place], content["certainty"][place] = priced, manual
+                content["date"][place] = dates.index(day) if day else None
+        content["dates"] = dates
+    content.update({"certainties": list(value_rule.CERTAINTIES), "mode": rule["mode"], "counted": list(value_rule.counted(rule["mode"])),
+                    "fallback": max(1, round(rule["fallback_price"] * 100)) if rule["fallback_enabled"] and rule["fallback_price"] > 0 else None})
     version = _versioned(content)
     return PriceData(version, to_json({"version": version, **content}))
+
+
+def build_prices(catalog: CatalogData, prices: ShownPrices) -> PriceData:
+    """The prices for the current account's pages."""
+    from src.services.personal_prices import personal_prices
+
+    return finish_prices(catalog, price_columns(catalog, prices), value_rule.settings(), personal_prices.prices())
 
 
 def collection_columns(filename: str, collection: Collection, revision: str) -> Dict[str, Any]:
@@ -221,7 +248,9 @@ class AppData:
     def __init__(self, ygo_service: Any, prices: ShownPrices) -> None:
         self._ygo, self._shown = ygo_service, prices
         self._catalog: _Kept[CatalogData] = _Kept()
-        self._prices: _Kept[PriceData] = _Kept()
+        self._prices: _Kept[PriceData] = _Kept()  # its lock guards the shared columns
+        self._columns: _Kept[Dict[str, Any]] = _Kept()
+        self._finished: Dict[Any, PriceData] = {}  # by account's rule and own prices
         self._set_list_failed_at: Optional[float] = None
 
     async def catalog(self) -> CatalogData:
@@ -258,12 +287,25 @@ class AppData:
 
     async def prices(self) -> PriceData:
         catalog = await self.catalog()
+        from src.services.personal_prices import personal_prices
+
         async with self._prices.lock:
-            stamp = (catalog.version, catalog.card_prices, *self._shown.stamp(), value_rule.stamp())
-            if self._prices.value is None or self._prices.stamp != stamp:
-                self._prices.value = await io_bound(build_prices, catalog, self._shown)
-                self._prices.stamp = stamp
-            return self._prices.value
+            stamp = (catalog.version, catalog.card_prices, *self._shown.stamp())
+            if self._columns.value is None or self._columns.stamp != stamp:
+                self._columns.value = await io_bound(price_columns, catalog, self._shown)
+                self._columns.stamp = stamp
+                self._finished.clear()
+            columns = self._columns.value
+        # Multi-user (fork): finished per account, from the shared columns; a few accounts are kept.
+        rule, own = await io_bound(value_rule.settings), await io_bound(personal_prices.prices)
+        mark = (catalog.version, id(columns), tuple(sorted(rule.items())), tuple(sorted((key, value.get("price"), value.get("at")) for key, value in own.items())))
+        found = self._finished.get(mark)
+        if found is None:
+            found = await io_bound(finish_prices, catalog, columns, rule, own)
+            self._finished[mark] = found
+            while len(self._finished) > 8:
+                self._finished.pop(next(iter(self._finished)))
+        return found
 
     def text_languages(self) -> List[str]:
         return [name for name in TEXT_LANGUAGES if os.path.exists(self._ygo._get_db_file(name))]

@@ -86,6 +86,21 @@ def with_offers(stored: Mapping[str, Any]) -> Dict[str, Any]:
             "states": {**states, **({"offer_only": {"copies": copies, "value": offers}} if copies else {})}}
 
 
+def _own_decisions() -> str:
+    """The current account's own prices and pricing rule, as a mark; empty while it has none (as before)."""
+    try:
+        from src.services.personal_prices import personal_prices
+
+        rule, prices = personal_prices.rule(), personal_prices.prices()
+    except Exception:
+        return ""
+    if not rule and not prices:
+        return ""
+    import hashlib
+
+    return ":own:" + hashlib.sha256(repr((sorted(rule.items()), sorted((k, v.get("price")) for k, v in prices.items()))).encode()).hexdigest()[:16]
+
+
 class CollectionTotals:
     def __init__(self, book: PriceBook, persistence: Callable[[], PersistenceManager], today: Callable[[], date] = date.today):
         self.book, self.persistence, self.today = book, persistence, today
@@ -147,7 +162,8 @@ class CollectionTotals:
     def stamps(self) -> Dict[str, str]:
         """Changes with every change of a collection, so that the day's total can be brought up to date."""
         manager = self.persistence()
-        return {name: str(self.book.changed_at(os.path.join(manager.data_dir, name))) for name in manager.list_collections()}
+        own = _own_decisions()  # multi-user (fork): an own price or pricing rule changes this account's totals
+        return {name: f"{self.book.changed_at(os.path.join(manager.data_dir, name))}{own}" for name in manager.list_collections()}
 
     def record(self, check: Check = never) -> Dict[str, Any]:
         """Write today's totals (again, if they are there: the last run of a day counts)."""

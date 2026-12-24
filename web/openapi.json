@@ -21809,7 +21809,7 @@
           "prices (fork)"
         ],
         "summary": "Pricing Settings",
-        "description": "Which values the sums of the app count, and the price of a copy without one. The values do not change.",
+        "description": "The server's pricing mode and price of a copy without one: what accounts without a choice of their own follow.\nThe values do not change. Multi-user (fork): each account may choose its own (``/prices/rule``).",
         "operationId": "pricing_settings_api_v1_settings_pricing_get",
         "responses": {
           "200": {
@@ -21902,6 +21902,314 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/prices/rule": {
+      "get": {
+        "tags": [
+          "prices (fork)"
+        ],
+        "summary": "Own Pricing Rule",
+        "description": "This account's pricing mode and price of a copy without one: its own choices, the server's for the rest. They\ndecide this account's sums only.",
+        "operationId": "own_pricing_rule_api_v1_prices_rule_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnRule"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "prices (fork)"
+        ],
+        "summary": "Follow Server Pricing Rule",
+        "description": "Follow the server's settings again.",
+        "operationId": "follow_server_pricing_rule_api_v1_prices_rule_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnRule"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "prices (fork)"
+        ],
+        "summary": "Change Own Pricing Rule",
+        "operationId": "change_own_pricing_rule_api_v1_prices_rule_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PricingChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnRule"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/prices/own": {
+      "get": {
+        "tags": [
+          "prices (fork)"
+        ],
+        "summary": "Own Prices",
+        "description": "This account's own prices. They come before the market's value in this account's sums, and in nobody else's.",
+        "operationId": "own_prices_api_v1_prices_own_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnPrices"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/prices/own/{key}": {
+      "put": {
+        "tags": [
+          "prices (fork)"
+        ],
+        "summary": "Set Own Price",
+        "operationId": "set_own_price_api_v1_prices_own__key__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnPriceChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnPrice"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "prices (fork)"
+        ],
+        "summary": "Remove Own Price",
+        "operationId": "remove_own_price_api_v1_prices_own__key__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/prices/certainty": {
@@ -67894,6 +68202,142 @@
         ],
         "title": "OwnChangesOpen",
         "description": "Whether the file with the own card changes needs a decision; ``/api/v1/db/overlay/migration`` has the details."
+      },
+      "OwnPrice": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "card/<card id>/<printing id> or sealed/<product id>"
+          },
+          "price": {
+            "type": "number",
+            "title": "Price",
+            "description": "EUR"
+          },
+          "currency": {
+            "type": "string",
+            "const": "EUR",
+            "title": "Currency",
+            "default": "EUR"
+          },
+          "at": {
+            "type": "string",
+            "title": "At"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "price",
+          "at"
+        ],
+        "title": "OwnPrice"
+      },
+      "OwnPriceChange": {
+        "properties": {
+          "price": {
+            "type": "number",
+            "maximum": 1000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Price",
+            "description": "EUR"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "price"
+        ],
+        "title": "OwnPriceChange"
+      },
+      "OwnPrices": {
+        "properties": {
+          "prices": {
+            "items": {
+              "$ref": "#/components/schemas/OwnPrice"
+            },
+            "type": "array",
+            "title": "Prices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prices"
+        ],
+        "title": "OwnPrices"
+      },
+      "OwnRule": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "balanced",
+              "estimated"
+            ],
+            "title": "Mode",
+            "description": "strict: verified and recorded by hand; balanced: also inferred; estimated: also estimated"
+          },
+          "fallback_enabled": {
+            "type": "boolean",
+            "title": "Fallback Enabled",
+            "description": "Count each copy without a price at fallback_price"
+          },
+          "fallback_price": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Fallback Price",
+            "description": "EUR"
+          },
+          "counted": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "verified",
+                "manual",
+                "inferred",
+                "estimated",
+                "unknown"
+              ]
+            },
+            "type": "array",
+            "title": "Counted"
+          },
+          "own": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "mode",
+                "fallback_enabled",
+                "fallback_price"
+              ]
+            },
+            "type": "array",
+            "title": "Own",
+            "description": "What this account chose itself; the rest follows the server"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "fallback_enabled",
+          "fallback_price",
+          "counted",
+          "own"
+        ],
+        "title": "OwnRule"
       },
       "OwnSet": {
         "properties": {
