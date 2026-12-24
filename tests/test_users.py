@@ -158,3 +158,20 @@ def test_the_scanner_waits_for_its_per_account_session(server, two):  # noqa: F8
         answer = alex.request(method, path, json={}, headers=WEB)
         assert answer.status_code == 403, (method, path)
     assert admin.get("/api/v1/scan/status").status_code != 403
+
+
+def test_a_locked_out_administrator_gets_back_in_from_the_command_line(server, monkeypatch, capsys):  # noqa: F811
+    import io
+
+    from src import cli
+
+    admin = server.browser()
+    admin.post("/api/v1/users", json={"username": "deputy", "password": "deputy-password"}, headers=WEB)
+    monkeypatch.setattr("sys.stdin", io.StringIO("recovered-password\n"))
+    assert cli.main(["users", "reset-password", "admin"]) == 0
+    assert cli.main(["users", "make-admin", "deputy"]) == 0
+    assert sign_in(server, "admin", "recovered-password")[1].status_code == 200
+    assert sign_in(server, "admin", "admin")[1].status_code == 403
+    assert cli.main(["users", "list"]) == 0
+    assert "deputy\tadmin\tactive" in capsys.readouterr().out
+    assert cli.main(["users", "activate", "nobody"]) == 1

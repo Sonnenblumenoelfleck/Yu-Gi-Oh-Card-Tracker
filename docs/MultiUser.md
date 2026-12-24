@@ -132,3 +132,35 @@ reachable with the older version (export them first: their personal backups).
 | E | account menu, Settings → Users, invitations, personal dashboard | browser tests at 390 and 1440 px |
 | F, G | advisor, generator and duels per user | job and replay isolation tests |
 | H–L | resource limits, security audit, backups per user, measurements with 1–20 accounts, release | see the brief |
+
+## Administrator recovery
+
+If no administrator can sign in, whoever can run commands on the server gets back in:
+
+```bash
+python -m src.cli users list
+python -m src.cli users reset-password <name>     # asks for the password (or reads it from standard input)
+python -m src.cli users make-admin <name>
+python -m src.cli users activate <name>
+```
+
+`OPENYUGI_ADMIN_USERNAME` / `OPENYUGI_ADMIN_PASSWORD_HASH` still set the taken-over account's name and password.
+
+## Measured (24 December 2026)
+
+Debian 12 container, 2 CPUs, 4 GB, no swap, data of a real older installation, automatic updates off; every account
+signs in, makes a collection and opens its pages twice (`~/oy-memtest/run_accounts.sh`):
+
+| Accounts | Server (RSS) | Processes (anon) | File cache | Latency p50 / p95 |
+| --- | --- | --- | --- | --- |
+| 0 (started) | 503 MB | 451 MB | 93 MB | – |
+| 1 | 538 MB | 487 MB | 93 MB | 1.7 / 798 ms (first, cold) |
+| 2 | 538 MB | 487 MB | 93 MB | 1.7 / 7.0 ms |
+| 5 | 538 MB | 487 MB | 93 MB | 1.6 / 6.2 ms |
+| 10 | 538 MB | 487 MB | 93 MB | 1.6 / 6.3 ms |
+| 20 | 538 MB | 487 MB | 93 MB | 1.6 / 6.7 ms |
+
+An account costs next to nothing by itself: the card database, prices and indexes exist once. The accounts measured
+had small collections; a large collection costs memory while it is open, as with one account. Heavy work is bounded
+per account (2 generations, 3 engine duels) on top of the server's limits; twenty accounts doing heavy work at once
+was not measured and is not claimed.
