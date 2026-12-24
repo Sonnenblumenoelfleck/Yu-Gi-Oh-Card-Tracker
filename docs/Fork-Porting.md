@@ -26,7 +26,7 @@ Status: **open** (not yet ported; in the browser not reachable), **API** (endpoi
 | --- | --- | --- | --- |
 | Low Memory mode (Auto, On, Off), detected limits, running jobs | Settings → Performance and memory | Settings → Performance (`/api/v1/settings/memory`) | done |
 | TCGTracking switch with its explanation | Settings → Data sources | Updates → Sources (a source that is off shows its note) and Switches | done |
-| Pricing mode (strict, balanced, estimated), fallback price for unpriced cards | Settings → Data sources; collection, dashboard | Settings; totals | open / owner |
+| Pricing mode (strict, balanced, estimated), fallback price for unpriced cards | Settings → Data sources; collection, dashboard | Settings → Prices (`/api/v1/settings/pricing`); every sum of the app (`ValueSum`), what is left out named beside it; owner's decision 2026-12-24 | done |
 | Deck Advisor: recommendations with reasons and warnings, owned copies and prices, add, set aside, deck analysis (roles, opening hand chances, problems, swaps), mode, ownership, price, kind, placement, count | Deck Builder → Advisor tab | Decks → a deck → Advisor (`/api/v1/advisor`) | done |
 | Deck Advisor: criterion weights, budget, edition and rarity filters, prefer cheaper, set-aside cards one by one, evidence with criterion and card text, compare and replace a swap, starting suggestions for an empty deck | Deck Builder → Advisor tab | Decks → Advisor | done |
 | Deck Advisor: the engine check of opening hands, also against a suggested swap on the same seeds | Deck Builder → Advisor tab | Decks → Advisor → The deck as a whole (`POST /api/v1/advisor/opening-hands`) | done |
@@ -34,10 +34,10 @@ Status: **open** (not yet ported; in the browser not reachable), **API** (endpoi
 | Deck Generator: collections, ownership, budget, ban list, goal, archetype, sizes, how many, variety, effort, simultaneous allocation, monster kinds and summoning focus; progress and stop; proposals with quality, strengths, weaknesses, card reasons, routes, missing cards; compare; save as a deck (upstream's decks) and open; YDK file; check ownership; missing-card suggestions; optimise further; something different | Deck Builder → Generator | Decks → Generator (`/generator`, `/api/v1/generator`) | done |
 | Deck Generator: keeping back the cards of existing decks | Deck Builder → Generator | Decks → Generator | done |
 | Deck Generator: engine opening hands and first turns per proposal; a duel with a deck | Deck Builder → Generator, the Duel button | Generator → Test opening hands (`POST /api/v1/generator/opening-hands`); Engine duel in a deck's menu and on the list of decks (a proposal: save it first) | done |
-| Printing price panel on the card | Card view | Card page | owner (upstream: `Cardmarket.tsx`, `CardmarketVersions.tsx`) |
-| Price review (unverified owned printings, conflicts, confirm several at once) | `/prices/review` | Review or Prices | open / owner |
-| Manual Cardmarket product assignment | Catalog editor | Card page (`PUT /prices/links`, upstream's) | owner |
-| Collection value with certainty, daily valuation snapshots | Collection, Dashboard | Home, Money | owner (upstream: totals, history) |
+| Printing price panel on the card | Card view | upstream's card page, extended: "How sure" under Prices today (`/api/v1/prices/certainty`); owner's decision 2026-12-24 | done |
+| Price review (unverified owned printings, conflicts, confirm several at once) | `/prices/review` | Money → Price review (`/money/prices`, `/api/v1/prices/review`) | done |
+| Manual Cardmarket product assignment | Catalog editor | upstream's version choice on the card page (`PUT /prices/links`); the fork's dialog goes (owner's decision 2026-12-24) | replaced |
+| Collection value with certainty, daily valuation snapshots | Collection, Dashboard | upstream's totals and history; certainty through the pricing mode; the fork's snapshots go (owner's decision 2026-12-24) | replaced |
 | Cross-language card search | Collection, Bulk add, Sets, Scan | upstream's server search (`/api/v1/app/search`, `useServerHits`) in Cards, Sets, Storage, Add, a deck's Add cards and the catalog: names in every loaded language, typing errors, texts; the fork's additions to `search_service` stay (`tests/test_multilang_search_and_migration.py`) | done |
 | Duel engine settings (install, update, rollback, resources) | Settings | Settings → Duel engine (`/api/v1/settings/duel-engine`) | done |
 | Automated duels, solo, AI, hotseat, history and replays | `/playtest?mode=…` | Decks → Engine duel (`/playtest/engine`, `/playtest/engine/history`, `/api/v1/engine-duels`), on upstream's playtest board | done |

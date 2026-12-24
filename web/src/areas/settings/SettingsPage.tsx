@@ -16,6 +16,7 @@ import { Keys } from "./Keys";
 import { OldLogs } from "./OldLogs";
 import { DuelEngine } from "./DuelEngine";
 import { Performance } from "./Performance";
+import { Prices } from "./Prices";
 import { SampleCollection } from "./SampleCollection";
 
 interface Part {
@@ -32,6 +33,7 @@ const PARTS: Part[] = [
   { id: "data", title: "Data", hint: "sample cards, old change logs", content: <><SampleCollection /><OldLogs /></> },
   { id: "deck-tools", title: "Deck tools", hint: "advisor, generator, indexes", content: <DeckTools /> },
   { id: "duel-engine", title: "Duel engine", hint: "install, update, go back", content: <DuelEngine /> },
+  { id: "prices", title: "Prices", hint: "pricing mode, fallback price", content: <Prices /> },
   { id: "performance", title: "Performance", hint: "Low Memory mode", content: <Performance /> },
   { id: "about", title: "About", hint: "version, documentation", content: <About /> },
 ];

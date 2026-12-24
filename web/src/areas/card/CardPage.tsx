@@ -37,6 +37,7 @@ import { CopyRow } from "./CopyRow";
 import { priceChartQuery } from "./data";
 import { Gallery } from "./Gallery";
 import { scansOfStack, stackWithKey, useCardPictures } from "./pictures";
+import { HowSure } from "./HowSure";
 import { PricesToday, WhatYouPaid } from "./PaidAndPrices";
 import { PrintingsTab } from "./PrintingsTab";
 
@@ -256,6 +257,7 @@ function CardView({ library, card, file, isOld, problem }: { library: Library; c
           />
           {printing >= 0 && <Prices key={id} library={library} card={card} printing={printing} />}
           {printing >= 0 && <PricesToday library={library} card={card} printing={printing} />}
+          {printing >= 0 && productLink.data && <HowSure item={productLink.data.item} />}
           <WhatYouPaid library={library} card={card} printing={printing} file={file} />
           <Windows library={library} card={card} file={file} printing={printing} deleted={pictures?.deleted_scans ?? []} image={library.printings.image[printing] ?? cards.images[card]![0] ?? cards.id[card]!} productLink={productLink.data} open={open} onClose={close} />
         </>

@@ -127,7 +127,8 @@ function Value({ totals: { value, copies }, days, open, pricesFailed, spent }: {
         {!none && days && <li>{pricesWords(...days)}</li>}
         {!pricesFailed && value.copiesGeneral > 0 && <li><b>≈ {money(value.general, value.currency)}</b> for {counted(value.copiesGeneral, "copy")} with only a card price</li>}
         {bought.length > 0 && <li><b>{sumsOf(Object.fromEntries(bought))}</b> bought this month{open.files && open.files.length > 1 && open.from !== "all" && ", all collections"}</li>}
-        {!pricesFailed && value.copiesWithoutPrice > 0 && value.copiesWithoutPrice < copies && <li><b>{value.copiesWithoutPrice.toLocaleString("en-US")}</b> without price</li>}
+        {!pricesFailed && value.copiesWithoutPrice > 0 && (value.copiesWithoutPrice < copies || value.fallback > 0) && <li><b>{value.copiesWithoutPrice.toLocaleString("en-US")}</b> without price{value.fallback > 0 && <>, counted at <b>{money(value.fallback, value.currency)}</b> (fallback price)</>}</li>}
+        {!pricesFailed && value.copiesNotCounted > 0 && <li><b>{money(value.notCounted, value.currency)}</b> for {counted(value.copiesNotCounted, "copy")} not counted (pricing mode)</li>}
       </ul>
     </>
   );

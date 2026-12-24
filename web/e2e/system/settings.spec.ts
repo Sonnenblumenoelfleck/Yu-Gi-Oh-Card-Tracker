@@ -13,7 +13,7 @@ const done = (page: Page, text: string | RegExp) => expect(page.locator(".toast-
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/settings-${name}-${test.info().project.name}.png` });
 };
-const TITLES = ["General", "Account", "Assistants and API", "Backup", "Data", "Deck tools", "Duel engine", "Performance", "About"];
+const TITLES = ["General", "Account", "Assistants and API", "Backup", "Data", "Deck tools", "Duel engine", "Prices", "Performance", "About"];
 
 test("every part opens by its name, stands in the address where there is room, and passes the checks", async ({ page }) => {
   await openSignedIn(page, "/settings");
@@ -545,6 +545,22 @@ test("the duel engine: what is installed, the actions, and the automatic updates
   await page.getByLabel("Automatic updates").selectOption(before); // leaves the shared server as it was
   await expect.poll(async () => ((await (await page.request.get("/api/v1/settings/duel-engine", { headers: { "X-OpenYuGi-Client": "web" } })).json()) as { auto_update_days: number }).auto_update_days).toBe(Number(before));
   await expect(page.getByRole("link", { name: "/duel/licenses" })).toBeVisible();
+  await expectNoSidewaysScroll(page);
+  await expectAccessible(page);
+});
+
+test("prices: the pricing mode and the fallback price are kept, and set back", async ({ page }) => {
+  await openSignedIn(page, "/settings?tab=prices");
+  const mode = page.getByLabel("Pricing mode");
+  const before = await mode.inputValue();
+  await mode.selectOption("strict");
+  await expect(page.getByText("The sums count: verified, manual.")).toBeVisible();
+  await page.getByLabel("Fallback price per copy (EUR)").fill("-3");
+  await expect(page.getByText("Enter 0 to 1000")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Pricing mode")).toHaveValue("strict");
+  await page.getByLabel("Pricing mode").selectOption(before); // leaves the shared server as it was
+  await expect(page.getByLabel("Pricing mode")).toHaveValue(before);
   await expectNoSidewaysScroll(page);
   await expectAccessible(page);
 });

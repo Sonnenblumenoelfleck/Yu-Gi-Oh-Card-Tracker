@@ -202,3 +202,22 @@ rates, thinned months and totals by day (for the same day the backup counts), an
 later one. The report of the restore lists the links that differ from the backup as `kept_links`.
 
 All of it stays in your installation. Do not publish it.
+
+## Pricing mode and fallback price (fork)
+
+Every value says how sure its Cardmarket product is: verified, recorded by hand, inferred (concluded from the prices
+or as the one version left) or estimated (several possible products, a converted dollar price). The values come from
+the one rule above and do not change. Settings → Prices (`/api/v1/settings/pricing`) decides which of them the sums of
+the app count (`src/services/value_rule.py`; the browser's `ValueSum`):
+
+* strict: verified and recorded by hand;
+* balanced (default): also inferred;
+* estimated: also estimated.
+
+What a sum leaves out is named beside it, never counted as 0. The fallback price (off by default) counts each copy
+without any price at a fixed amount, shown as uncertain. The daily totals of the history are kept as upstream stores
+them; the mode applies to the sums the pages show.
+
+The card page says under "Prices today" how sure a printing's price is (`/api/v1/prices/certainty`), and Money →
+Price review (`/api/v1/prices/review`) lists owned printings whose product is not verified, the most valuable first,
+to confirm a product, choose another, or mark it wrong. Each decision is a stated link, in the history.

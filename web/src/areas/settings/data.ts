@@ -151,3 +151,10 @@ export const duelEngineQuery = queryOptions({
   queryFn: ({ signal }) => take(api.GET("/api/v1/settings/duel-engine", { signal })),
   refetchInterval: (query) => (query.state.data?.running ? 2000 : false),
 });
+
+export type PricingChange = components["schemas"]["PricingChange"];
+
+export const pricingQuery = queryOptions({
+  queryKey: ["settings", "pricing"],
+  queryFn: ({ signal }) => take(api.GET("/api/v1/settings/pricing", { signal })),
+});
