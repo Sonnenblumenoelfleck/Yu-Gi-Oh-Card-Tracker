@@ -150,14 +150,14 @@ def test_what_changes_every_accounts_values_is_for_administrators(server, two): 
     assert alex.get("/api/v1/prices/links", params={"item": "card:1/v"}).status_code != 403  # reading stays open
 
 
-def test_the_scanner_waits_for_its_per_account_session(server, two):  # noqa: F811
-    """Until the scanner's session is kept per account, a standard user cannot reach anybody's scans (docs/MultiUser.md)."""
+def test_every_account_scans_in_its_own_session_and_only_administrators_use_the_scan_lab(server, two):  # noqa: F811
+    """The scanner is every account's (a session per account, src/services/scan_lending.py); the lab is the server's."""
     admin, alex, _made = two
-    for method, path in (("GET", "/api/v1/scan/session"), ("GET", "/api/v1/review/items"), ("POST", "/api/v1/scan/session/commit"),
-                         ("GET", "/api/v1/scan/status")):
-        answer = alex.request(method, path, json={}, headers=WEB)
-        assert answer.status_code == 403, (method, path)
-    assert admin.get("/api/v1/scan/status").status_code != 403
+    for path in ("/api/v1/scan/session", "/api/v1/review/items", "/api/v1/scan/status"):
+        assert alex.get(path, headers=WEB).status_code == 200, path
+    for method, path in (("GET", "/api/v1/scan/lab"), ("GET", "/api/v1/scan/lab/scanner"), ("POST", "/api/v1/scan/lab/analyse")):
+        assert alex.request(method, path, json={}, headers=WEB).status_code == 403, (method, path)
+    assert admin.get("/api/v1/scan/lab").status_code != 403
 
 
 def test_a_locked_out_administrator_gets_back_in_from_the_command_line(server, monkeypatch, capsys):  # noqa: F811

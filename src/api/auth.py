@@ -127,9 +127,10 @@ SERVER_ADMIN_CHANGES = (
 )
 
 
-# The scanner: one recognition engine for the server, whose session is not yet kept per account (it will be lent to one
-# account at a time, docs/MultiUser.md). Until then administrators only, reading included: its state shows the scans.
-SERVER_ADMIN_ANY_METHOD = ("/api/v1/scan", "/api/v1/review/")
+# The scan lab is the server's (recordings, shared pictures, the engine's limits): administrators only, reading included.
+# The scanner itself is every account's: a scan session per account, the engine lent to one at a time
+# (src/services/scan_lending.py).
+SERVER_ADMIN_ANY_METHOD = ("/api/v1/scan/lab",)
 
 
 def server_admin_only(path: str, method: str = "GET") -> bool:
