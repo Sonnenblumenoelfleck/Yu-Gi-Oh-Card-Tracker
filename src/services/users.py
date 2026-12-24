@@ -198,6 +198,11 @@ class UserStore:
             return sorted(self._users.values(), key=lambda u: u.created_at)
 
     def get(self, user_id: str) -> Optional[User]:
+        # Asked with every request and every piece of live news: while the file is unchanged, no lock across processes
+        # (it is written whole, by rename: a reader sees the old file or the new one).
+        with self._lock:
+            if self._signature is not None and self._file_signature() == self._signature:
+                return self._effective(self._users.get(user_id))
         with self._lock, lock_across_processes(self.path):
             self._load()
             return self._effective(self._users.get(user_id))

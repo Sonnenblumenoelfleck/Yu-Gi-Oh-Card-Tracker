@@ -162,8 +162,12 @@ class SessionStore:
         return sorted(live, key=lambda s: s.last_used_at, reverse=True)
 
     def is_live(self, session_id: str) -> bool:
-        """Whether the session still counts. Does not extend it."""
-        return any(session.id == session_id for session in self.list())
+        """Whether the session still counts. Does not extend it. Looks at that one session only: every open live channel
+        asks this with each piece of news (multi-user, fork: the revision of each session's account is looked up)."""
+        with self._lock:
+            self._reload_if_changed()
+            found = next((session for session in self._sessions.values() if session.id == session_id), None)
+            return found is not None and self._counts(found, self._now())
 
     def end(self, session_id: str, user_id: str | None = None) -> bool:
         """End one session (only of ``user_id`` if given); ``False`` if there is none with this id."""

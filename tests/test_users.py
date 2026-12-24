@@ -175,3 +175,19 @@ def test_a_locked_out_administrator_gets_back_in_from_the_command_line(server, m
     assert cli.main(["users", "list"]) == 0
     assert "deputy\tadmin\tactive" in capsys.readouterr().out
     assert cli.main(["users", "activate", "nobody"]) == 1
+
+
+def test_a_live_channel_asks_about_its_own_session_only(server, monkeypatch):  # noqa: F811
+    """Every open live channel asks with each piece of news whether its session still counts; that must not look up the
+    account of every session there is (it slowed the news down with many sessions, and pages loaded again)."""
+    from src.services.users import user_store
+
+    admin = server.browser()
+    for _ in range(30):
+        server.browser()
+    session = server.store.list()[0]
+    asked = []
+    real = server.store._revision
+    monkeypatch.setattr(server.store, "_revision", lambda user_id: asked.append(user_id) or real(user_id))
+    assert server.store.is_live(session.id) and len(asked) == 1
+    assert user_store.get(session.user_id) is not None and admin.get("/api/v1/collections").status_code == 200
