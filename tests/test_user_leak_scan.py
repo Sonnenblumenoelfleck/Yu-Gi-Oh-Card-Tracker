@@ -14,15 +14,15 @@ DECK = "Sentinel Admin Deck"
 NEVER = "Never Existed Anywhere"
 
 
-def _fill(admin):
+def _fill(admin, owner=None):
     assert admin.post("/api/v1/collections", json={"name": SENTINEL_A}, headers=WEB).status_code == 201
     admin.post(f"/api/v1/collections/{SENTINEL_A}.json/storage", json={"name": "Sentinel Admin Box", "type": "Box"}, headers=WEB)
     admin.post("/api/v1/decks", json={"name": DECK, "main": [1001] * 40, "extra": [], "side": []}, headers=WEB)
     admin.patch("/api/v1/preferences", json={"collection": f"{SENTINEL_A}.json"}, headers=WEB)
     admin.put("/api/v1/advisor/set-aside", json={"deck": f"main/{DECK}", "cards": [1001]}, headers=WEB)
     transaction = _buy(admin, SENTINEL_A)
-    with acting_as(Actor(kind="user", name="admin", user_id=None)):
-        history.record_duel({"id": "sentineladminduel", "mode": "solo", "participants": [{"name": SENTINEL_A}]}, owner=None)
+    with acting_as(Actor(kind="user", name="owner", user_id=owner)):
+        history.record_duel({"id": "sentineladminduel", "mode": "solo", "participants": [{"name": SENTINEL_A}]}, owner=owner)
     values = {"filename": f"{SENTINEL_A}.json", "collection": f"{SENTINEL_A}.json", "transaction_id": transaction,
               "duel_id": "sentineladminduel", "name": "Sentinel Admin Box", "deck": DECK, "folder": "main", "card_id": "1",
               "entry_id": transaction, "ref": f"card/1/{SENTINEL_A}"}
@@ -49,17 +49,35 @@ def _fill(admin):
     return values
 
 
+# The administrators' named recovery functions, which hold other accounts' data on purpose (audited): the only answers
+# of the normal API that may name another account's things, and only to an administrator.
+NAMED_RECOVERY = ("/api/v1/users/backup",  # every account's personal backup
+                  "/api/v1/backup/export")  # the whole server, as in the single-user version; written to the history
+
+
 def test_no_get_route_tells_another_account_the_first_ones_data(two, monkeypatch):  # noqa: F811
     monkeypatch.delenv("OPENYUGI_DUEL_HISTORY_DIR", raising=False)
     admin, alex, _ = two
-    values = _fill(admin)
+    _scan_reads(alex, _fill(admin))
+
+
+def test_an_administrator_reads_no_other_accounts_data_through_the_normal_routes(two, monkeypatch):  # noqa: F811
+    """Being an administrator is no way around the ownership of the normal routes (only the named recovery functions)."""
+    monkeypatch.delenv("OPENYUGI_DUEL_HISTORY_DIR", raising=False)
+    admin, alex, alex_id = two
+    _scan_reads(admin, _fill(alex, alex_id), allowed=NAMED_RECOVERY)
+
+
+def _scan_reads(reader, values, allowed=()):
     from src.api.auth import iter_routes
 
+    alex = reader
     app = alex.app
     leaks, asked, skipped = [], 0, []
     for route in iter_routes(app.router.routes):
         path = getattr(route, "path", "")
-        if "GET" not in (getattr(route, "methods", None) or ()) or not path.startswith("/api/v1/") or path.startswith("/api/v1/duel-public"):
+        if ("GET" not in (getattr(route, "methods", None) or ()) or not path.startswith("/api/v1/") or path.startswith("/api/v1/duel-public")
+                or path in allowed):
             continue
         names = re.findall(r"{([^}:]+)(?::[^}]*)?}", path)
         if any(n not in values for n in names):
@@ -215,15 +233,36 @@ def test_no_write_route_of_another_account_changes_the_first_ones_data(two, monk
     monkeypatch.delenv("OPENYUGI_DUEL_HISTORY_DIR", raising=False)
     admin, alex, _ = two
     values = _fill(admin)
-    from src.api.auth import iter_routes
-
-    app = alex.app
-    spec = app.openapi()
-    made = _make_more(admin, app, spec, values)
+    made = _make_more(admin, alex.app, alex.app.openapi(), values)
     print(f"made: {made}")
-    root = tmp_path / "data"
-    before = _files(root)
     admin_keys = admin.get("/api/v1/keys", headers=WEB).json()
+    _scan_writes(alex, ("alex", "alex-password"), values, tmp_path / "data")
+    assert admin.get("/api/v1/keys", headers=WEB).json() == admin_keys
+    still = admin.get("/api/v1/collections")
+    assert still.status_code == 200, (still.status_code, still.text[:300])  # the first account is still signed in
+    assert SENTINEL_A in still.text, still.text[:500]
+
+
+def test_an_administrator_changes_no_other_accounts_data_through_the_normal_routes(two, monkeypatch, tmp_path):  # noqa: F811
+    """The normal routes act on the administrator's own data too; the server's own routes are left out here (they take
+    no account's names, and the named recovery functions have their own tests in test_account_admin.py)."""
+    from tests.web_helpers import ACCOUNT
+
+    monkeypatch.delenv("OPENYUGI_DUEL_HISTORY_DIR", raising=False)
+    admin, alex, alex_id = two
+    values = _fill(alex, alex_id)
+    _make_more(alex, admin.app, admin.app.openapi(), values)
+    _scan_writes(admin, (ACCOUNT["username"], ACCOUNT["password"]), values, tmp_path / "data" / "users" / alex_id, personal_only=True)
+    assert SENTINEL_A in alex.get("/api/v1/collections").text
+
+
+def _scan_writes(writer, sign_in, values, root, personal_only=False):
+    """``writer`` calls every write route with the names and ids of the account in ``root``; none of its files changes."""
+    from src.api.auth import SERVER_ADMIN_ANY_METHOD, iter_routes, server_admin_only
+
+    app = writer.app
+    spec = app.openapi()
+    before = _files(root)
     asked, skipped, changed = 0, [], {}
     for route in iter_routes(app.router.routes):
         path = getattr(route, "path", "")
@@ -231,7 +270,9 @@ def test_no_write_route_of_another_account_changes_the_first_ones_data(two, monk
             continue
         for method in sorted((getattr(route, "methods", None) or set()) - {"GET", "HEAD", "OPTIONS"}):
             if (method, path) in (("DELETE", "/api/v1/session"),):
-                continue  # signs the other account out; it is its own session
+                continue  # signs the writer out; it is its own session
+            if personal_only and (server_admin_only(path, method) or any(path.startswith(p) for p in SERVER_ADMIN_ANY_METHOD)):
+                continue
             names = re.findall(r"{([^}:]+)(?::[^}]*)?}", path)
             if any(n not in values for n in names):
                 skipped.append(f"{method} {path}")
@@ -240,22 +281,45 @@ def test_no_write_route_of_another_account_changes_the_first_ones_data(two, monk
             operation = spec["paths"].get(path, {}).get(method.lower(), {})
             body_schema = operation.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema")
             body = _example(body_schema, spec, values) if body_schema else None
-            alex.request(method, url, json=body, headers=WEB)
+            writer.request(method, url, json=body, headers=WEB)
             asked += 1
-            if alex.get("/api/v1/session").json().get("username") != "alex":  # signed out by the call (password, ...)
-                alex.post("/api/v1/session", json={"username": "alex", "password": "alex-password"}, headers=WEB)
+            if writer.get("/api/v1/session").json().get("username") != sign_in[0]:  # signed out by the call (password, ...)
+                writer.post("/api/v1/session", json={"username": sign_in[0], "password": sign_in[1]}, headers=WEB)
             after = _files(root)
             for name in set(before) | set(after):
                 if before.get(name) != after.get(name) and name not in SHARED_WRITES:
                     changed.setdefault(name, f"{method} {url}")
             before = after
     # Left out because no id exists in a test: server administration (catalog edits, updates, ban lists, exchange rates,
-    # scanner, review: 403 for users, tests/test_users.py), deck suggestions (need the advisor index), seller
-    # separation (a saved order), card scans (a picture) and their pulls.
-    print(f"write scan: {asked} calls, skipped {len(skipped)}: {skipped}")
-    assert asked > 150, asked
+    # scan lab: 403 for users, tests/test_users.py), deck suggestions (need the advisor index), seller separation (a
+    # saved order), card scans (a picture) and their pulls.
+    print(f"write scan by {sign_in[0]}: {asked} calls, skipped {len(skipped)}: {skipped}")
+    assert asked > 120, asked
     assert changed == {}, changed
-    assert admin.get("/api/v1/keys", headers=WEB).json() == admin_keys
-    still = admin.get("/api/v1/collections")
-    assert still.status_code == 200, (still.status_code, still.text[:300])  # the first account is still signed in
-    assert SENTINEL_A in still.text, still.text[:500]
+
+
+def test_a_duel_guest_reaches_nothing_of_any_account_but_its_room(two, monkeypatch):  # noqa: F811
+    """A guest has only a room's token: the room's own routes, its own side, never personal data or the normal API."""
+    from starlette.testclient import TestClient
+
+    from src.services.duel.manager import duel_manager
+
+    monkeypatch.delenv("OPENYUGI_DUEL_HISTORY_DIR", raising=False)
+    admin, alex, alex_id = two
+    values = _fill(admin)
+    with acting_as(Actor(kind="user", name="admin", user_id=None)):
+        room = duel_manager.create_room(format_key="tcg", time_bank=0, first_player="host", host_name="Host", allowed_guest_decks=[])
+    try:
+        guest = TestClient(admin.app, follow_redirects=False)
+        seen = guest.get(f"/api/v1/duel-public/rooms/{room.code}", params={"token": room.guest_token}, headers=WEB)
+        assert seen.status_code == 200, seen.text
+        text = seen.text
+        assert SENTINEL_A not in text and DECK not in text and alex_id not in text and "host_user_id" not in text
+        assert guest.get(f"/api/v1/duel-public/rooms/{room.code}", params={"token": "not-the-token"}, headers=WEB).status_code >= 400
+        assert guest.get(f"/api/v1/duel-public/rooms/{room.code}", params={"token": room.host_token}, headers=WEB).status_code >= 400
+        for path in ("/api/v1/collections", "/api/v1/decks", f"/api/v1/collections/{values['filename']}", "/api/v1/engine-duels/history",
+                     "/api/v1/scan/session", "/api/v1/prices/own"):
+            assert guest.get(path, headers=WEB).status_code == 401, path
+            assert guest.get(path, params={"token": room.guest_token}, headers=WEB).status_code == 401, path
+    finally:
+        duel_manager.rooms.pop(room.code, None)

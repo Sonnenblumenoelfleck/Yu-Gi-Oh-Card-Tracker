@@ -56,11 +56,19 @@ upgrade are not reachable with the older version: download their data first (Set
 
 ## Security checks
 
-- Two sentinel accounts: every GET route (146) and every write route (237 calls, with the first account's names and
-  ids in path and body) asked by the second account: no sentinel in any answer, the same answer as for a name that
-  never existed, and no file of the first account changed (`tests/test_user_leak_scan.py`).
-- Isolation, roles, invitations, sessions, keys, backups and the upgrade: `tests/test_user_isolation.py`,
-  `tests/test_users.py`, `tests/test_invitations.py`, `tests/test_personal_backup.py`,
+- Two accounts with different sentinel data, in both directions (`tests/test_user_leak_scan.py`):
+  - a user reads every GET route (146) with the administrator's names and ids: no sentinel in any answer, and the same
+    answer as for a name that never existed;
+  - an administrator reads every GET route with a user's names and ids: the same, except the named recovery functions
+    (every account's backup, the whole server's backup), which are for administrators and written to the history;
+  - a user calls every write route (244 calls) with the administrator's names and ids, and an administrator every
+    normal write route (155 calls) with a user's: no file of the other account changes.
+- A duel guest with a room's token sees its room only: no account id, no collection or deck names, and the normal API
+  answers it 401.
+- Scanner (two accounts scanning at once), personal prices (two accounts with different modes, fallbacks and own
+  prices), administrators' backups and restores, deletion (sign-out, key revocation, quarantine), per-account limits:
+  `tests/test_scanner_per_account.py`, `tests/test_personal_prices.py`, `tests/test_account_admin.py`,
+  `tests/test_users.py`, `tests/test_user_isolation.py`, `tests/test_invitations.py`, `tests/test_personal_backup.py`,
   `tests/test_upgrade_to_multi_user.py`, the scope table of every route.
 - Passwords are Werkzeug scrypt hashes (as before); no own cryptography; `users.json` is written with mode 0600.
 
