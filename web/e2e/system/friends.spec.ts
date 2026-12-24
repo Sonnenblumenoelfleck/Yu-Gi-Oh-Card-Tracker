@@ -52,3 +52,38 @@ test("a friend request is sent by user name, accepted, and both see each other a
     await remove(page, second);
   }
 });
+
+test("a deck is shared with one account, looked at, compared and copied, and taken back", async ({ page, browser, baseURL }) => {
+  const [first, second] = [name("cid"), name("dee")];
+  await openSignedIn(page, "/");
+  const cid = await user(browser, baseURL!, page, first);
+  const dee = await user(browser, baseURL!, page, second);
+  try {
+    await change(cid, "POST", "/decks", { name: "Cid Deck", folder: "main", main: [1001, 1001, 1002], extra: [], side: [] });
+    await cid.goto("/settings?tab=friends");
+    const share = cid.getByRole("region", { name: "Share" });
+    await share.getByLabel("What to share").selectOption({ label: "Deck Cid Deck" });
+    await share.getByLabel("With all my friends").uncheck();
+    await share.getByLabel(/With these accounts/).fill(second);
+    await share.getByRole("button", { name: "Share", exact: true }).click();
+    await expect(cid.getByRole("list", { name: "What you share" })).toContainText("Cid Deck");
+    await expectAccessible(cid);
+    await dee.goto("/settings?tab=friends");
+    const shared = dee.getByRole("region", { name: "Shared with you" });
+    await shared.getByRole("button", { name: "Look at it" }).click();
+    await expect(shared).toContainText("3 main");
+    await shared.getByRole("button", { name: "Compare with my collection" }).click();
+    await expect(shared).toContainText(/You miss 3 copies|You have every card/);
+    await shared.getByRole("button", { name: "Copy into my decks" }).click();
+    await expect.poll(async () => JSON.stringify(await (await dee.request.get("/api/v1/decks")).json())).toContain("Cid Deck from");
+    await expectNoSidewaysScroll(dee);
+    await cid.getByRole("list", { name: "What you share" }).getByRole("button", { name: "Take back" }).click();
+    await dee.reload();
+    await expect(dee.getByRole("region", { name: "Shared with you" })).toHaveCount(0);
+  } finally {
+    await cid.context().close();
+    await dee.context().close();
+    await remove(page, first);
+    await remove(page, second);
+  }
+});

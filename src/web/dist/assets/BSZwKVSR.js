@@ -1,1 +1,0 @@
-import{Bt as e,Dt as t,Ot as n}from"./DuG6LYRq.js";var r=e({queryKey:[`settings`,`social`],queryFn:({signal:e})=>n(t.GET(`/api/v1/social`,{signal:e}))}),i=e({queryKey:[`settings`,`social`,`notifications`],queryFn:({signal:e})=>n(t.GET(`/api/v1/social/notifications`,{signal:e}))});export{i as n,r as t};

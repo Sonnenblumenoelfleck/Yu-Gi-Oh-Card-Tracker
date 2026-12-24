@@ -12,3 +12,13 @@ export const notificationsQuery = queryOptions({
   queryKey: ["settings", "social", "notifications"],
   queryFn: ({ signal }) => take(api.GET("/api/v1/social/notifications", { signal })),
 });
+
+export const myShares = queryOptions({
+  queryKey: ["settings", "social", "shares"],
+  queryFn: ({ signal }) => take(api.GET("/api/v1/social/shares", { signal })),
+});
+
+export const sharedWithMe = queryOptions({
+  queryKey: ["settings", "social", "shared-with-me"],
+  queryFn: ({ signal }) => take(api.GET("/api/v1/social/shared-with-me", { signal })),
+});

@@ -1,0 +1,1 @@
+import{Bt as e,Dt as t,Ot as n}from"./BKR965jb.js";var r=r=>e({queryKey:[`history`,`last-changes`,r],queryFn:({signal:e})=>n(t.GET(`/api/v1/collections/{filename}/last-changes`,{params:{path:{filename:r}},signal:e}))}),i=e({queryKey:[`history`,`status`],queryFn:({signal:e})=>n(t.GET(`/api/v1/history/status`,{signal:e})),refetchInterval:6e4});export{r as n,i as t};
