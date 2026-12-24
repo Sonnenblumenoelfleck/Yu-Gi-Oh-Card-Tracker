@@ -22,3 +22,13 @@ export const sharedWithMe = queryOptions({
   queryKey: ["settings", "social", "shared-with-me"],
   queryFn: ({ signal }) => take(api.GET("/api/v1/social/shared-with-me", { signal })),
 });
+
+export const myOffersQuery = queryOptions({
+  queryKey: ["settings", "social", "offers"],
+  queryFn: ({ signal }) => take(api.GET("/api/v1/social/trades/offers", { signal })),
+});
+
+export const proposalsQuery = queryOptions({
+  queryKey: ["settings", "social", "proposals"],
+  queryFn: ({ signal }) => take(api.GET("/api/v1/social/trades/proposals", { signal })),
+});

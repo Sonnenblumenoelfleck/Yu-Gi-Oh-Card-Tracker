@@ -8456,14 +8456,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** AcceptAsk */
-        AcceptAsk: {
-            /**
-             * Collection
-             * @description Your collection the received cards go to
-             */
-            collection: string;
-        };
         /** AcceptMissingInput */
         AcceptMissingInput: {
             /**
@@ -16060,8 +16052,8 @@ export interface components {
             /** Since */
             since: string;
         };
-        /** FriendOffer */
-        FriendOffer: {
+        /** FriendTradeOffer */
+        FriendTradeOffer: {
             /** Id */
             id: string;
             /** Card Id */
@@ -16282,7 +16274,7 @@ export interface components {
              * Decks
              * @default []
              */
-            decks: components["schemas"]["src__api__models_generator__Proposal"][];
+            decks: components["schemas"]["Proposal"][];
             analysis?: components["schemas"]["PoolAnalysis"] | null;
             /**
              * Notes
@@ -18888,14 +18880,6 @@ export interface components {
             /** Marked */
             marked: number;
         };
-        /** Match */
-        Match: {
-            friend: components["schemas"]["Someone"];
-            /** They Offer */
-            they_offer: components["schemas"]["FriendOffer"][];
-            /** You Offer */
-            you_offer: components["schemas"]["MyOffer"][];
-        };
         /** MechanicChoice */
         MechanicChoice: {
             /** Key */
@@ -19269,8 +19253,8 @@ export interface components {
              */
             warnings?: string[];
         };
-        /** MyOffer */
-        MyOffer: {
+        /** MyTradeOffer */
+        MyTradeOffer: {
             /**
              * Collection
              * @description Your collection the copies are in (only in your own items)
@@ -19528,37 +19512,6 @@ export interface components {
              */
             player: "p1" | "p2";
         };
-        /** Offer */
-        Offer: {
-            /**
-             * Collection
-             * @description Your collection the copies are in (only in your own items)
-             */
-            collection?: string | null;
-            /** Card Id */
-            card_id: number;
-            /** Set Code */
-            set_code: string;
-            /** Rarity */
-            rarity: string;
-            /** Image Id */
-            image_id?: number | null;
-            /** Variant Id */
-            variant_id?: string | null;
-            /** Language */
-            language: string;
-            /** Condition */
-            condition: string;
-            /**
-             * First Edition
-             * @default false
-             */
-            first_edition: boolean;
-            /** Quantity */
-            quantity: number;
-            /** Id */
-            id: string;
-        };
         /** OfferOut */
         OfferOut: {
             /** Amount */
@@ -19570,11 +19523,6 @@ export interface components {
             currency: string;
             /** Date */
             date: string | null;
-        };
-        /** OffersAsk */
-        OffersAsk: {
-            /** Offers */
-            offers: components["schemas"]["TradeItem"][];
         };
         /** OfflinePictures */
         OfflinePictures: {
@@ -19884,7 +19832,7 @@ export interface components {
             /** Copies */
             copies: number;
             /** Rows */
-            rows: components["schemas"]["src__api__ledger_views__ShareOut"][];
+            rows: components["schemas"]["ShareOut"][];
             /** Left Out */
             left_out: components["schemas"]["LeftOutOut"][];
             /** Assumed Value */
@@ -21036,14 +20984,7 @@ export interface components {
             problem: string | null;
         };
         /** Pick */
-        "Pick-Input": {
-            /** Offer */
-            offer: string;
-            /** Quantity */
-            quantity: number;
-        };
-        /** Pick */
-        "Pick-Output": {
+        Pick: {
             /** Cards */
             cards: components["schemas"]["PickCard"][];
             /** Min */
@@ -22379,7 +22320,7 @@ export interface components {
              */
             actions: components["schemas"]["PanelAction"][];
             /** @description Choose several cards, then send {"indices": [...]} */
-            pick?: components["schemas"]["Pick-Output"] | null;
+            pick?: components["schemas"]["Pick"] | null;
             /** @description Send {"counts": [...]}, one per card */
             counters?: components["schemas"]["Counters"] | null;
             /**
@@ -22388,6 +22329,133 @@ export interface components {
              * @default false
              */
             announce_card: boolean;
+        };
+        /** Proposal */
+        Proposal: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Strategy
+             * @default
+             */
+            strategy: string;
+            /**
+             * Strategy Key
+             * @default
+             */
+            strategy_key: string;
+            /**
+             * Strategy Kind
+             * @default
+             */
+            strategy_kind: string;
+            /** Primary Archetype */
+            primary_archetype?: string | null;
+            /**
+             * Secondary
+             * @default []
+             */
+            secondary: string[];
+            /**
+             * Goal
+             * @default
+             */
+            goal: string;
+            /**
+             * Goal Key
+             * @default
+             */
+            goal_key: string;
+            /** Main */
+            main: number[];
+            /**
+             * Extra
+             * @default []
+             */
+            extra: number[];
+            /**
+             * Side
+             * @default []
+             */
+            side: number[];
+            /**
+             * Sizes
+             * @default {}
+             */
+            sizes: {
+                [key: string]: number;
+            };
+            /**
+             * Mechanics
+             * @default []
+             */
+            mechanics: string[];
+            quality: components["schemas"]["Quality"];
+            /**
+             * @default {
+             *       "cards": []
+             *     }
+             */
+            explanation: components["schemas"]["Explanation"];
+            /**
+             * Strengths
+             * @default []
+             */
+            strengths: string[];
+            /**
+             * Weaknesses
+             * @default []
+             */
+            weaknesses: string[];
+            /**
+             * Composition
+             * @default {}
+             */
+            composition: {
+                [key: string]: number;
+            };
+            /**
+             * Card Relevance
+             * @default {}
+             */
+            card_relevance: {
+                [key: string]: string;
+            };
+            /**
+             * Engine Graph
+             * @default {}
+             */
+            engine_graph: {
+                [key: string]: number;
+            };
+            /**
+             * Static Routes
+             * @default []
+             */
+            static_routes: components["schemas"]["StaticRoute"][];
+            /**
+             * Incomplete
+             * @default []
+             */
+            incomplete: string[];
+            /**
+             * Unmet Requirements
+             * @default []
+             */
+            unmet_requirements: string[];
+            /**
+             * Missing
+             * @default []
+             */
+            missing: components["schemas"]["src__api__models_generator__MissingCard"][];
+            /**
+             * Score
+             * @default 0
+             */
+            score: number;
+            validation?: components["schemas"]["Validation"] | null;
         };
         /** ProposalApplyRequest */
         ProposalApplyRequest: {
@@ -22401,63 +22469,6 @@ export interface components {
              * @default main
              */
             folder: string;
-        };
-        /** ProposalAsk */
-        ProposalAsk: {
-            /**
-             * To
-             * @description The friend's account id
-             */
-            to: string;
-            /**
-             * Give
-             * @description From your offers
-             */
-            give?: components["schemas"]["Pick-Input"][];
-            /**
-             * Take
-             * @description From the friend's offers
-             */
-            take?: components["schemas"]["Pick-Input"][];
-            /**
-             * Collection
-             * @description Your collection the received cards go to
-             */
-            collection: string;
-        };
-        /** ProposalItem */
-        ProposalItem: {
-            /**
-             * Collection
-             * @description Your collection the copies are in (only in your own items)
-             */
-            collection?: string | null;
-            /** Card Id */
-            card_id: number;
-            /** Set Code */
-            set_code: string;
-            /** Rarity */
-            rarity: string;
-            /** Image Id */
-            image_id?: number | null;
-            /** Variant Id */
-            variant_id?: string | null;
-            /** Language */
-            language: string;
-            /** Condition */
-            condition: string;
-            /**
-             * First Edition
-             * @default false
-             */
-            first_edition: boolean;
-            /** Quantity */
-            quantity: number;
-            /**
-             * Offer
-             * @description The offer the copies come from
-             */
-            offer: string;
         };
         /** PullEntry */
         PullEntry: {
@@ -24891,7 +24902,7 @@ export interface components {
              * Shared Decks
              * @description Only for the guest
              */
-            shared_decks?: components["schemas"]["src__api__models_engine_duels__SharedDeck"][];
+            shared_decks?: components["schemas"]["SharedDeck"][];
             /**
              * Duel
              * @description The running duel; this side plays it with its room token
@@ -27105,101 +27116,24 @@ export interface components {
              */
             version?: string | null;
         };
-        /** ShareAsk */
-        ShareAsk: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "deck" | "collection";
-            /**
-             * Target
-             * @description A deck as `group/Name.ydk` (`main/` for the root), or a collection file
-             */
-            target: string;
-            /**
-             * Usernames
-             * @description Accounts to share with, by user name
-             */
-            usernames?: string[];
-            /**
-             * Friends
-             * @description Also every friend, as they are when they look
-             * @default false
-             */
-            friends: boolean;
-            /**
-             * Extras
-             * @description A collection also shows prices paid, storage places
-             */
-            extras?: ("prices" | "storage")[];
-        };
-        /** ShareContent */
-        ShareContent: {
-            /** Id */
-            id: string;
-            /** Kind */
-            kind: string;
-            /** Name */
-            name: string;
-            owner: components["schemas"]["Someone"];
-            /** Extras */
-            extras: string[];
-            deck?: components["schemas"]["src__api__routes_social__SharedDeck"] | null;
-            collection?: components["schemas"]["SharedCollection"] | null;
-        };
-        /** SharedCollection */
-        SharedCollection: {
-            /** Name */
-            name: string;
-            /** Copies */
-            copies: number;
-            /** Rows */
-            rows: components["schemas"]["SharedRow"][];
-        };
-        /** SharedRow */
-        SharedRow: {
-            /** Card Id */
-            card_id: number;
-            /** Set Code */
-            set_code?: string | null;
-            /** Rarity */
-            rarity?: string | null;
-            /** Image Id */
-            image_id?: number | null;
+        /** ShareOut */
+        ShareOut: {
+            item: components["schemas"]["ItemRef"];
             /** Quantity */
             quantity: number;
-            /** Condition */
-            condition?: string | null;
-            /** Language */
-            language?: string | null;
-            /**
-             * First Edition
-             * @default false
-             */
-            first_edition: boolean;
-            /** Storage */
-            storage?: string | null;
-            /** Position */
-            position?: string | null;
-            /** Purchase Price */
-            purchase_price?: number | null;
-            /** Purchase Date */
-            purchase_date?: string | null;
+            /** Value Each */
+            value_each: string | null;
+            /** Amount */
+            amount: string;
+            /** Lot Id */
+            lot_id: string | null;
         };
-        /** SharedWithMe */
-        SharedWithMe: {
+        /** SharedDeck */
+        SharedDeck: {
             /** Id */
             id: string;
-            /** Kind */
-            kind: string;
-            /** Name */
-            name: string;
-            owner: components["schemas"]["Someone"];
-            /** Extras */
-            extras: string[];
-            /** At */
-            at: string;
+            /** Label */
+            label: string;
         };
         /** ShopLine */
         ShopLine: {
@@ -27431,6 +27365,128 @@ export interface components {
             /** Blocked */
             blocked: components["schemas"]["Blocked"][];
             privacy: components["schemas"]["Privacy"];
+        };
+        /** SocialShare */
+        SocialShare: {
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Target */
+            target: string;
+            /** Users */
+            users: components["schemas"]["Someone"][];
+            /** Friends */
+            friends: boolean;
+            /** Extras */
+            extras: string[];
+            /** At */
+            at: string;
+        };
+        /** SocialShareAsk */
+        SocialShareAsk: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "deck" | "collection";
+            /**
+             * Target
+             * @description A deck as `group/Name.ydk` (`main/` for the root), or a collection file
+             */
+            target: string;
+            /**
+             * Usernames
+             * @description Accounts to share with, by user name
+             */
+            usernames?: string[];
+            /**
+             * Friends
+             * @description Also every friend, as they are when they look
+             * @default false
+             */
+            friends: boolean;
+            /**
+             * Extras
+             * @description A collection also shows prices paid, storage places
+             */
+            extras?: ("prices" | "storage")[];
+        };
+        /** SocialShareContent */
+        SocialShareContent: {
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            owner: components["schemas"]["Someone"];
+            /** Extras */
+            extras: string[];
+            deck?: components["schemas"]["SocialSharedDeck"] | null;
+            collection?: components["schemas"]["SocialSharedCollection"] | null;
+        };
+        /** SocialSharedCollection */
+        SocialSharedCollection: {
+            /** Name */
+            name: string;
+            /** Copies */
+            copies: number;
+            /** Rows */
+            rows: components["schemas"]["SocialSharedRow"][];
+        };
+        /** SocialSharedDeck */
+        SocialSharedDeck: {
+            /** Main */
+            main: number[];
+            /** Extra */
+            extra: number[];
+            /** Side */
+            side: number[];
+        };
+        /** SocialSharedRow */
+        SocialSharedRow: {
+            /** Card Id */
+            card_id: number;
+            /** Set Code */
+            set_code?: string | null;
+            /** Rarity */
+            rarity?: string | null;
+            /** Image Id */
+            image_id?: number | null;
+            /** Quantity */
+            quantity: number;
+            /** Condition */
+            condition?: string | null;
+            /** Language */
+            language?: string | null;
+            /**
+             * First Edition
+             * @default false
+             */
+            first_edition: boolean;
+            /** Storage */
+            storage?: string | null;
+            /** Position */
+            position?: string | null;
+            /** Purchase Price */
+            purchase_price?: number | null;
+            /** Purchase Date */
+            purchase_date?: string | null;
+        };
+        /** SocialSharedWithMe */
+        SocialSharedWithMe: {
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            owner: components["schemas"]["Someone"];
+            /** Extras */
+            extras: string[];
+            /** At */
+            at: string;
         };
         /** Someone */
         Someone: {
@@ -28332,6 +28388,14 @@ export interface components {
             /** Difference */
             difference: string;
         };
+        /** TradeAcceptAsk */
+        TradeAcceptAsk: {
+            /**
+             * Collection
+             * @description Your collection the received cards go to
+             */
+            collection: string;
+        };
         /** TradeItem */
         TradeItem: {
             /**
@@ -28360,6 +28424,140 @@ export interface components {
             first_edition: boolean;
             /** Quantity */
             quantity: number;
+        };
+        /** TradeMatch */
+        TradeMatch: {
+            friend: components["schemas"]["Someone"];
+            /** They Offer */
+            they_offer: components["schemas"]["FriendTradeOffer"][];
+            /** You Offer */
+            you_offer: components["schemas"]["MyTradeOffer"][];
+        };
+        /** TradeOffer */
+        TradeOffer: {
+            /**
+             * Collection
+             * @description Your collection the copies are in (only in your own items)
+             */
+            collection?: string | null;
+            /** Card Id */
+            card_id: number;
+            /** Set Code */
+            set_code: string;
+            /** Rarity */
+            rarity: string;
+            /** Image Id */
+            image_id?: number | null;
+            /** Variant Id */
+            variant_id?: string | null;
+            /** Language */
+            language: string;
+            /** Condition */
+            condition: string;
+            /**
+             * First Edition
+             * @default false
+             */
+            first_edition: boolean;
+            /** Quantity */
+            quantity: number;
+            /** Id */
+            id: string;
+        };
+        /** TradeOffersAsk */
+        TradeOffersAsk: {
+            /** Offers */
+            offers: components["schemas"]["TradeItem"][];
+        };
+        /** TradePick */
+        TradePick: {
+            /** Offer */
+            offer: string;
+            /** Quantity */
+            quantity: number;
+        };
+        /** TradeProposal */
+        TradeProposal: {
+            /** Id */
+            id: string;
+            from: components["schemas"]["Someone"];
+            to: components["schemas"]["Someone"];
+            /**
+             * State
+             * @description open, executing, done, failed, declined, cancelled
+             */
+            state: string;
+            /** At */
+            at: string;
+            /**
+             * You Give
+             * @description Your copies, with your collection
+             */
+            you_give: components["schemas"]["TradeProposalItem"][];
+            /**
+             * You Get
+             * @description The friend's copies, without the friend's collection
+             */
+            you_get: components["schemas"]["TradeProposalItem"][];
+            /** Problem */
+            problem?: string | null;
+        };
+        /** TradeProposalAsk */
+        TradeProposalAsk: {
+            /**
+             * To
+             * @description The friend's account id
+             */
+            to: string;
+            /**
+             * Give
+             * @description From your offers
+             */
+            give?: components["schemas"]["TradePick"][];
+            /**
+             * Take
+             * @description From the friend's offers
+             */
+            take?: components["schemas"]["TradePick"][];
+            /**
+             * Collection
+             * @description Your collection the received cards go to
+             */
+            collection: string;
+        };
+        /** TradeProposalItem */
+        TradeProposalItem: {
+            /**
+             * Collection
+             * @description Your collection the copies are in (only in your own items)
+             */
+            collection?: string | null;
+            /** Card Id */
+            card_id: number;
+            /** Set Code */
+            set_code: string;
+            /** Rarity */
+            rarity: string;
+            /** Image Id */
+            image_id?: number | null;
+            /** Variant Id */
+            variant_id?: string | null;
+            /** Language */
+            language: string;
+            /** Condition */
+            condition: string;
+            /**
+             * First Edition
+             * @default false
+             */
+            first_edition: boolean;
+            /** Quantity */
+            quantity: number;
+            /**
+             * Offer
+             * @description The offer the copies come from
+             */
+            offer: string;
         };
         /** TransactionChange */
         TransactionChange: {
@@ -29164,18 +29362,6 @@ export interface components {
             /** Source */
             source: string;
         };
-        /** ShareOut */
-        src__api__ledger_views__ShareOut: {
-            item: components["schemas"]["ItemRef"];
-            /** Quantity */
-            quantity: number;
-            /** Value Each */
-            value_each: string | null;
-            /** Amount */
-            amount: string;
-            /** Lot Id */
-            lot_id: string | null;
-        };
         /** SourceOut */
         src__api__ledger_views__SourceOut: {
             /** Lot */
@@ -29225,13 +29411,6 @@ export interface components {
             /** @description For one copy; null: unknown */
             price: components["schemas"]["CardPrice"] | null;
         };
-        /** SharedDeck */
-        src__api__models_engine_duels__SharedDeck: {
-            /** Id */
-            id: string;
-            /** Label */
-            label: string;
-        };
         /** MissingCard */
         src__api__models_generator__MissingCard: {
             /** Card Id */
@@ -29240,133 +29419,6 @@ export interface components {
             missing: number;
             /** Price */
             price?: number | null;
-        };
-        /** Proposal */
-        src__api__models_generator__Proposal: {
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /**
-             * Strategy
-             * @default
-             */
-            strategy: string;
-            /**
-             * Strategy Key
-             * @default
-             */
-            strategy_key: string;
-            /**
-             * Strategy Kind
-             * @default
-             */
-            strategy_kind: string;
-            /** Primary Archetype */
-            primary_archetype?: string | null;
-            /**
-             * Secondary
-             * @default []
-             */
-            secondary: string[];
-            /**
-             * Goal
-             * @default
-             */
-            goal: string;
-            /**
-             * Goal Key
-             * @default
-             */
-            goal_key: string;
-            /** Main */
-            main: number[];
-            /**
-             * Extra
-             * @default []
-             */
-            extra: number[];
-            /**
-             * Side
-             * @default []
-             */
-            side: number[];
-            /**
-             * Sizes
-             * @default {}
-             */
-            sizes: {
-                [key: string]: number;
-            };
-            /**
-             * Mechanics
-             * @default []
-             */
-            mechanics: string[];
-            quality: components["schemas"]["Quality"];
-            /**
-             * @default {
-             *       "cards": []
-             *     }
-             */
-            explanation: components["schemas"]["Explanation"];
-            /**
-             * Strengths
-             * @default []
-             */
-            strengths: string[];
-            /**
-             * Weaknesses
-             * @default []
-             */
-            weaknesses: string[];
-            /**
-             * Composition
-             * @default {}
-             */
-            composition: {
-                [key: string]: number;
-            };
-            /**
-             * Card Relevance
-             * @default {}
-             */
-            card_relevance: {
-                [key: string]: string;
-            };
-            /**
-             * Engine Graph
-             * @default {}
-             */
-            engine_graph: {
-                [key: string]: number;
-            };
-            /**
-             * Static Routes
-             * @default []
-             */
-            static_routes: components["schemas"]["StaticRoute"][];
-            /**
-             * Incomplete
-             * @default []
-             */
-            incomplete: string[];
-            /**
-             * Unmet Requirements
-             * @default []
-             */
-            unmet_requirements: string[];
-            /**
-             * Missing
-             * @default []
-             */
-            missing: components["schemas"]["src__api__models_generator__MissingCard"][];
-            /**
-             * Score
-             * @default 0
-             */
-            score: number;
-            validation?: components["schemas"]["Validation"] | null;
         };
         /** RestoreRequest */
         src__api__models_merge__RestoreRequest: {
@@ -29503,58 +29555,6 @@ export interface components {
              * @description `current.answer` of a `save_conflict`: keep the edits where both changed something
              */
             overwrite?: string | null;
-        };
-        /** Proposal */
-        src__api__routes_social__Proposal: {
-            /** Id */
-            id: string;
-            from: components["schemas"]["Someone"];
-            to: components["schemas"]["Someone"];
-            /**
-             * State
-             * @description open, executing, done, failed, declined, cancelled
-             */
-            state: string;
-            /** At */
-            at: string;
-            /**
-             * You Give
-             * @description Your copies, with your collection
-             */
-            you_give: components["schemas"]["ProposalItem"][];
-            /**
-             * You Get
-             * @description The friend's copies, without the friend's collection
-             */
-            you_get: components["schemas"]["ProposalItem"][];
-            /** Problem */
-            problem?: string | null;
-        };
-        /** ShareOut */
-        src__api__routes_social__ShareOut: {
-            /** Id */
-            id: string;
-            /** Kind */
-            kind: string;
-            /** Target */
-            target: string;
-            /** Users */
-            users: components["schemas"]["Someone"][];
-            /** Friends */
-            friends: boolean;
-            /** Extras */
-            extras: string[];
-            /** At */
-            at: string;
-        };
-        /** SharedDeck */
-        src__api__routes_social__SharedDeck: {
-            /** Main */
-            main: number[];
-            /** Extra */
-            extra: number[];
-            /** Side */
-            side: number[];
         };
         /** PricePoint */
         src__api__routes_values__PricePoint: {
@@ -48811,7 +48811,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["src__api__routes_social__ShareOut"][];
+                    "application/json": components["schemas"]["SocialShare"][];
                 };
             };
             /** @description The request was refused */
@@ -48843,7 +48843,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ShareAsk"];
+                "application/json": components["schemas"]["SocialShareAsk"];
             };
         };
         responses: {
@@ -48853,7 +48853,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["src__api__routes_social__ShareOut"];
+                    "application/json": components["schemas"]["SocialShare"];
                 };
             };
             /** @description The request was refused */
@@ -48929,7 +48929,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SharedWithMe"][];
+                    "application/json": components["schemas"]["SocialSharedWithMe"][];
                 };
             };
             /** @description The request was refused */
@@ -48969,7 +48969,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ShareContent"];
+                    "application/json": components["schemas"]["SocialShareContent"];
                 };
             };
             /** @description The request was refused */
@@ -49007,7 +49007,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Offer"][];
+                    "application/json": components["schemas"]["TradeOffer"][];
                 };
             };
             /** @description The request was refused */
@@ -49039,7 +49039,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OffersAsk"];
+                "application/json": components["schemas"]["TradeOffersAsk"];
             };
         };
         responses: {
@@ -49049,7 +49049,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Offer"][];
+                    "application/json": components["schemas"]["TradeOffer"][];
                 };
             };
             /** @description The request was refused */
@@ -49089,7 +49089,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FriendOffer"][];
+                    "application/json": components["schemas"]["FriendTradeOffer"][];
                 };
             };
             /** @description The request was refused */
@@ -49127,7 +49127,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Match"][];
+                    "application/json": components["schemas"]["TradeMatch"][];
                 };
             };
             /** @description The request was refused */
@@ -49165,7 +49165,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["src__api__routes_social__Proposal"][];
+                    "application/json": components["schemas"]["TradeProposal"][];
                 };
             };
             /** @description The request was refused */
@@ -49197,7 +49197,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ProposalAsk"];
+                "application/json": components["schemas"]["TradeProposalAsk"];
             };
         };
         responses: {
@@ -49207,7 +49207,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["src__api__routes_social__Proposal"];
+                    "application/json": components["schemas"]["TradeProposal"];
                 };
             };
             /** @description The request was refused */
@@ -49241,7 +49241,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AcceptAsk"];
+                "application/json": components["schemas"]["TradeAcceptAsk"];
             };
         };
         responses: {
@@ -49251,7 +49251,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["src__api__routes_social__Proposal"];
+                    "application/json": components["schemas"]["TradeProposal"];
                 };
             };
             /** @description The request was refused */
@@ -49291,7 +49291,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["src__api__routes_social__Proposal"];
+                    "application/json": components["schemas"]["TradeProposal"];
                 };
             };
             /** @description The request was refused */
@@ -49331,7 +49331,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["src__api__routes_social__Proposal"];
+                    "application/json": components["schemas"]["TradeProposal"];
                 };
             };
             /** @description The request was refused */

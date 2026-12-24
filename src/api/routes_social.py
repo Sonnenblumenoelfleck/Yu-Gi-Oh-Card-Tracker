@@ -180,7 +180,7 @@ async def invite_to_duel(body: DuelInvitation, principal: Principal = Depends(ge
 
 
 # ------------------------------------------------------------------ shares (stages 2 and 3)
-class ShareAsk(BaseModel):
+class SocialShareAsk(BaseModel):
     model_config = {"extra": "forbid"}
     kind: Literal["deck", "collection"]
     target: str = Field(..., min_length=1, max_length=300, description="A deck as `group/Name.ydk` (`main/` for the root), or a collection file")
@@ -189,7 +189,7 @@ class ShareAsk(BaseModel):
     extras: List[Literal["prices", "storage"]] = Field(default_factory=list, description="A collection also shows prices paid, storage places")
 
 
-class ShareOut(BaseModel):
+class SocialShare(BaseModel):
     id: str
     kind: str
     target: str
@@ -199,7 +199,7 @@ class ShareOut(BaseModel):
     at: str
 
 
-class SharedWithMe(BaseModel):
+class SocialSharedWithMe(BaseModel):
     id: str
     kind: str
     name: str
@@ -208,13 +208,13 @@ class SharedWithMe(BaseModel):
     at: str
 
 
-class SharedDeck(BaseModel):
+class SocialSharedDeck(BaseModel):
     main: List[int]
     extra: List[int]
     side: List[int]
 
 
-class SharedRow(BaseModel):
+class SocialSharedRow(BaseModel):
     card_id: int
     set_code: Optional[str] = None
     rarity: Optional[str] = None
@@ -229,23 +229,23 @@ class SharedRow(BaseModel):
     purchase_date: Optional[str] = None
 
 
-class SharedCollection(BaseModel):
+class SocialSharedCollection(BaseModel):
     name: str
     copies: int
-    rows: List[SharedRow]
+    rows: List[SocialSharedRow]
 
 
-class ShareContent(BaseModel):
+class SocialShareContent(BaseModel):
     id: str
     kind: str
     name: str
     owner: Someone
     extras: List[str]
-    deck: Optional[SharedDeck] = None
-    collection: Optional[SharedCollection] = None
+    deck: Optional[SocialSharedDeck] = None
+    collection: Optional[SocialSharedCollection] = None
 
 
-@router.get("/social/shares", response_model=List[ShareOut])
+@router.get("/social/shares", response_model=List[SocialShare])
 async def my_shares(principal: Principal = Depends(get_principal)) -> List[Dict[str, Any]]:
     """What this account shares, and with whom."""
     from src.services.sharing import sharing
@@ -254,8 +254,8 @@ async def my_shares(principal: Principal = Depends(get_principal)) -> List[Dict[
     return await _run(lambda: sharing.mine(me))
 
 
-@router.post("/social/shares", response_model=ShareOut, status_code=201)
-async def share(body: ShareAsk, principal: Principal = Depends(get_principal)) -> Dict[str, Any]:
+@router.post("/social/shares", response_model=SocialShare, status_code=201)
+async def share(body: SocialShareAsk, principal: Principal = Depends(get_principal)) -> Dict[str, Any]:
     """Share a deck or a collection of this account, read-only, with named accounts and/or friends."""
     from src.services.sharing import sharing
 
@@ -281,7 +281,7 @@ async def revoke_share(share_id: str, principal: Principal = Depends(get_princip
     await _run(lambda: sharing.revoke(me, share_id))
 
 
-@router.get("/social/shared-with-me", response_model=List[SharedWithMe])
+@router.get("/social/shared-with-me", response_model=List[SocialSharedWithMe])
 async def shared_with_me(principal: Principal = Depends(get_principal)) -> List[Dict[str, Any]]:
     from src.services.sharing import sharing
 
@@ -289,7 +289,7 @@ async def shared_with_me(principal: Principal = Depends(get_principal)) -> List[
     return await _run(lambda: sharing.with_me(me))
 
 
-@router.get("/social/shared-with-me/{share_id}", response_model=ShareContent)
+@router.get("/social/shared-with-me/{share_id}", response_model=SocialShareContent)
 async def open_share(share_id: str, principal: Principal = Depends(get_principal)) -> Dict[str, Any]:
     """A deck's cards (compare it with POST /decks/summary, which counts your copies and prices with your own pricing;
     copy it with POST /decks), or a collection's cards and counts as far as the share allows."""
@@ -313,11 +313,11 @@ class TradeItem(BaseModel):
     quantity: int = Field(..., ge=1)
 
 
-class Offer(TradeItem):
+class TradeOffer(TradeItem):
     id: str
 
 
-class FriendOffer(BaseModel):
+class FriendTradeOffer(BaseModel):
     id: str
     card_id: int
     set_code: str
@@ -332,58 +332,58 @@ class FriendOffer(BaseModel):
     wanted: bool = Field(False, description="Your decks miss this card")
 
 
-class OffersAsk(BaseModel):
+class TradeOffersAsk(BaseModel):
     model_config = {"extra": "forbid"}
     offers: List[TradeItem] = Field(..., max_length=1000)
 
 
-class MyOffer(Offer):
+class MyTradeOffer(TradeOffer):
     value: Optional[float] = Field(None, description="One copy, in your own pricing (EUR)")
 
 
-class Match(BaseModel):
+class TradeMatch(BaseModel):
     friend: Someone
-    they_offer: List[FriendOffer]
-    you_offer: List[MyOffer]
+    they_offer: List[FriendTradeOffer]
+    you_offer: List[MyTradeOffer]
 
 
-class ProposalItem(TradeItem):
+class TradeProposalItem(TradeItem):
     offer: str = Field(..., description="The offer the copies come from")
 
 
-class Pick(BaseModel):
+class TradePick(BaseModel):
     model_config = {"extra": "forbid"}
     offer: str
     quantity: int = Field(..., ge=1)
 
 
-class ProposalAsk(BaseModel):
+class TradeProposalAsk(BaseModel):
     model_config = {"extra": "forbid"}
     to: str = Field(..., min_length=32, max_length=32, description="The friend's account id")
-    give: List[Pick] = Field(default_factory=list, max_length=100, description="From your offers")
-    take: List[Pick] = Field(default_factory=list, max_length=100, description="From the friend's offers")
+    give: List[TradePick] = Field(default_factory=list, max_length=100, description="From your offers")
+    take: List[TradePick] = Field(default_factory=list, max_length=100, description="From the friend's offers")
     collection: str = Field(..., max_length=300, description="Your collection the received cards go to")
 
 
-class AcceptAsk(BaseModel):
+class TradeAcceptAsk(BaseModel):
     model_config = {"extra": "forbid"}
     collection: str = Field(..., max_length=300, description="Your collection the received cards go to")
 
 
-class Proposal(BaseModel):
+class TradeProposal(BaseModel):
     id: str
     from_: Someone = Field(..., alias="from")
     to: Someone
     state: str = Field(..., description="open, executing, done, failed, declined, cancelled")
     at: str
-    you_give: List[ProposalItem] = Field(..., description="Your copies, with your collection")
-    you_get: List[ProposalItem] = Field(..., description="The friend's copies, without the friend's collection")
+    you_give: List[TradeProposalItem] = Field(..., description="Your copies, with your collection")
+    you_get: List[TradeProposalItem] = Field(..., description="The friend's copies, without the friend's collection")
     problem: Optional[str] = None
 
     model_config = {"populate_by_name": True}
 
 
-@router.get("/social/trades/offers", response_model=List[Offer])
+@router.get("/social/trades/offers", response_model=List[TradeOffer])
 async def my_offers(principal: Principal = Depends(get_principal)) -> List[Dict[str, Any]]:
     from src.services.trading import trading
 
@@ -391,8 +391,8 @@ async def my_offers(principal: Principal = Depends(get_principal)) -> List[Dict[
     return await _run(lambda: trading.offers_of(me))
 
 
-@router.put("/social/trades/offers", response_model=List[Offer])
-async def set_offers(body: OffersAsk, principal: Principal = Depends(get_principal)) -> List[Dict[str, Any]]:
+@router.put("/social/trades/offers", response_model=List[TradeOffer])
+async def set_offers(body: TradeOffersAsk, principal: Principal = Depends(get_principal)) -> List[Dict[str, Any]]:
     """Your whole list of copies for trade: each owned, as many as you have."""
     from src.services.trading import trading
 
@@ -400,7 +400,7 @@ async def set_offers(body: OffersAsk, principal: Principal = Depends(get_princip
     return await _run(lambda: trading.set_offers(me, [item.model_dump() for item in body.offers]))
 
 
-@router.get("/social/trades/friends/{friend_id}", response_model=List[FriendOffer])
+@router.get("/social/trades/friends/{friend_id}", response_model=List[FriendTradeOffer])
 async def friend_offers(friend_id: str, principal: Principal = Depends(get_principal)) -> List[Dict[str, Any]]:
     from src.services.trading import trading
 
@@ -408,7 +408,7 @@ async def friend_offers(friend_id: str, principal: Principal = Depends(get_princ
     return await _run(lambda: trading.friend_offers(me, friend_id))
 
 
-@router.get("/social/trades/matches", response_model=List[Match])
+@router.get("/social/trades/matches", response_model=List[TradeMatch])
 async def matches(principal: Principal = Depends(get_principal)) -> List[Dict[str, Any]]:
     """For every friend: what they offer that your decks miss, and what you offer that theirs miss."""
     from src.services.trading import trading
@@ -417,7 +417,7 @@ async def matches(principal: Principal = Depends(get_principal)) -> List[Dict[st
     return await _run(lambda: trading.matches(me))
 
 
-@router.get("/social/trades/proposals", response_model=List[Proposal])
+@router.get("/social/trades/proposals", response_model=List[TradeProposal])
 async def proposals(principal: Principal = Depends(get_principal)) -> List[Dict[str, Any]]:
     from src.services.trading import trading
 
@@ -425,8 +425,8 @@ async def proposals(principal: Principal = Depends(get_principal)) -> List[Dict[
     return await _run(lambda: trading.proposals(me))
 
 
-@router.post("/social/trades/proposals", response_model=Proposal, status_code=201)
-async def propose(body: ProposalAsk, principal: Principal = Depends(get_principal)) -> Dict[str, Any]:
+@router.post("/social/trades/proposals", response_model=TradeProposal, status_code=201)
+async def propose(body: TradeProposalAsk, principal: Principal = Depends(get_principal)) -> Dict[str, Any]:
     """Propose a trade to a friend; proposing is your confirmation. Nothing changes until the friend accepts."""
     from src.services.trading import trading
 
@@ -434,8 +434,8 @@ async def propose(body: ProposalAsk, principal: Principal = Depends(get_principa
     return await _run(lambda: trading.propose(me, body.to, [p.model_dump() for p in body.give], [p.model_dump() for p in body.take], body.collection))
 
 
-@router.post("/social/trades/proposals/{proposal_id}/accept", response_model=Proposal)
-async def accept(proposal_id: str, body: AcceptAsk, principal: Principal = Depends(get_principal)) -> Dict[str, Any]:
+@router.post("/social/trades/proposals/{proposal_id}/accept", response_model=TradeProposal)
+async def accept(proposal_id: str, body: TradeAcceptAsk, principal: Principal = Depends(get_principal)) -> Dict[str, Any]:
     """The second confirmation: both collections change now, once, each side undoable on its own."""
     from src.services.trading import trading
 
@@ -443,7 +443,7 @@ async def accept(proposal_id: str, body: AcceptAsk, principal: Principal = Depen
     return await _run(lambda: trading.accept(me, proposal_id, body.collection))
 
 
-@router.post("/social/trades/proposals/{proposal_id}/decline", response_model=Proposal)
+@router.post("/social/trades/proposals/{proposal_id}/decline", response_model=TradeProposal)
 async def decline(proposal_id: str, principal: Principal = Depends(get_principal)) -> Dict[str, Any]:
     from src.services.trading import trading
 
@@ -451,7 +451,7 @@ async def decline(proposal_id: str, principal: Principal = Depends(get_principal
     return await _run(lambda: trading.decline(me, proposal_id))
 
 
-@router.delete("/social/trades/proposals/{proposal_id}", response_model=Proposal)
+@router.delete("/social/trades/proposals/{proposal_id}", response_model=TradeProposal)
 async def cancel(proposal_id: str, principal: Principal = Depends(get_principal)) -> Dict[str, Any]:
     from src.services.trading import trading
 

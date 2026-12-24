@@ -18,6 +18,10 @@ async function user(browser: Browser, baseURL: string, admin: Page, username: st
   return page;
 }
 
+async function copies(who: Page, card: number): Promise<number> {
+  return JSON.stringify(await (await who.request.get("/api/v1/collections/Main.json")).json()).split(`"card_id":${card}`).length - 1;
+}
+
 async function remove(admin: Page, username: string) {
   const accounts = (await (await admin.request.get("/api/v1/users", { headers: { "X-OpenYuGi-Client": "web" } })).json()) as { id: string; username: string }[];
   const account = accounts.find((one) => one.username === username);
@@ -83,6 +87,53 @@ test("a deck is shared with one account, looked at, compared and copied, and tak
   } finally {
     await cid.context().close();
     await dee.context().close();
+    await remove(page, first);
+    await remove(page, second);
+  }
+});
+
+test("two friends trade: one offers, the other proposes, the first accepts, and both collections change", async ({ page, browser, baseURL }) => {
+  const [first, second] = [name("eve"), name("fay")];
+  await openSignedIn(page, "/");
+  const eve = await user(browser, baseURL!, page, first);
+  const fay = await user(browser, baseURL!, page, second);
+  try {
+    for (const [who, card] of [[eve, 1001], [fay, 1002]] as const) {
+      await change(who, "POST", "/collections", { name: "Main" });
+      const [printing] = ((await (await who.request.get(`/api/v1/db/cards/${card}`)).json()) as { card_sets: { set_code: string; set_rarity: string; variant_id: string }[] }).card_sets;
+      await change(who, "POST", "/collections/Main.json/batch", { operations: [{ op: "add", quantity: 1, card_id: card, set_code: printing!.set_code, rarity: printing!.set_rarity, variant_id: printing!.variant_id }] });
+    }
+    await change(eve, "POST", "/social/friend-requests", { username: second });
+    const request = ((await (await fay.request.get("/api/v1/social")).json()) as { incoming: { id: string }[] }).incoming[0]!.id;
+    await change(fay, "POST", `/social/friend-requests/${request}/accept`, undefined);
+    // Eve offers her copy.
+    await eve.goto("/settings?tab=friends");
+    const trading = eve.getByRole("region", { name: "Trading" });
+    await trading.getByLabel("From the collection").selectOption("Main.json");
+    await trading.getByLabel("Copies", { exact: true }).selectOption({ index: 1 });
+    await trading.getByRole("button", { name: "Offer for trade" }).click();
+    await expect(trading.getByRole("list", { name: "Your copies for trade" })).toContainText("card 1001");
+    await expectAccessible(eve);
+    // Fay takes it for nothing in return, into her Main.
+    await fay.goto("/settings?tab=friends");
+    const hers = fay.getByRole("region", { name: "Trading" });
+    await hers.getByLabel("A friend's copies for trade").selectOption({ label: first });
+    await hers.getByLabel("Take of card 1001").fill("1");
+    await hers.getByLabel("Received cards go to").first().selectOption("Main.json");
+    await hers.getByRole("button", { name: "Propose the trade" }).click();
+    await expect(hers.getByRole("list", { name: "Trade proposals" })).toContainText("waiting for an answer");
+    await expectNoSidewaysScroll(fay);
+    // Eve accepts; the copy moves.
+    await eve.reload();
+    const proposals = eve.getByRole("list", { name: "Trade proposals" });
+    await proposals.getByLabel("Received cards go to").selectOption("Main.json");
+    await proposals.getByRole("button", { name: "Accept" }).click();
+    await expect(proposals).toContainText("done");
+    expect(await copies(fay, 1001)).toBeGreaterThan(0);
+    expect(await copies(eve, 1001)).toBe(0);
+  } finally {
+    await eve.context().close();
+    await fay.context().close();
     await remove(page, first);
     await remove(page, second);
   }

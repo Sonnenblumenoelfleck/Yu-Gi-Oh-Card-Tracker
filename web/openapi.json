@@ -33867,7 +33867,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/src__api__routes_social__ShareOut"
+                    "$ref": "#/components/schemas/SocialShare"
                   },
                   "type": "array",
                   "title": "Response My Shares Api V1 Social Shares Get"
@@ -33913,7 +33913,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ShareAsk"
+                "$ref": "#/components/schemas/SocialShareAsk"
               }
             }
           },
@@ -33925,7 +33925,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/src__api__routes_social__ShareOut"
+                  "$ref": "#/components/schemas/SocialShare"
                 }
               }
             }
@@ -34022,7 +34022,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/SharedWithMe"
+                    "$ref": "#/components/schemas/SocialSharedWithMe"
                   },
                   "type": "array",
                   "title": "Response Shared With Me Api V1 Social Shared With Me Get"
@@ -34088,7 +34088,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShareContent"
+                  "$ref": "#/components/schemas/SocialShareContent"
                 }
               }
             }
@@ -34130,7 +34130,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/Offer"
+                    "$ref": "#/components/schemas/TradeOffer"
                   },
                   "type": "array",
                   "title": "Response My Offers Api V1 Social Trades Offers Get"
@@ -34176,7 +34176,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OffersAsk"
+                "$ref": "#/components/schemas/TradeOffersAsk"
               }
             }
           },
@@ -34189,7 +34189,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/Offer"
+                    "$ref": "#/components/schemas/TradeOffer"
                   },
                   "type": "array",
                   "title": "Response Set Offers Api V1 Social Trades Offers Put"
@@ -34256,7 +34256,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/FriendOffer"
+                    "$ref": "#/components/schemas/FriendTradeOffer"
                   },
                   "title": "Response Friend Offers Api V1 Social Trades Friends  Friend Id  Get"
                 }
@@ -34301,7 +34301,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/Match"
+                    "$ref": "#/components/schemas/TradeMatch"
                   },
                   "type": "array",
                   "title": "Response Matches Api V1 Social Trades Matches Get"
@@ -34351,7 +34351,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/src__api__routes_social__Proposal"
+                    "$ref": "#/components/schemas/TradeProposal"
                   },
                   "type": "array",
                   "title": "Response Proposals Api V1 Social Trades Proposals Get"
@@ -34397,7 +34397,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ProposalAsk"
+                "$ref": "#/components/schemas/TradeProposalAsk"
               }
             }
           },
@@ -34409,7 +34409,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/src__api__routes_social__Proposal"
+                  "$ref": "#/components/schemas/TradeProposal"
                 }
               }
             }
@@ -34471,7 +34471,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AcceptAsk"
+                "$ref": "#/components/schemas/TradeAcceptAsk"
               }
             }
           }
@@ -34482,7 +34482,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/src__api__routes_social__Proposal"
+                  "$ref": "#/components/schemas/TradeProposal"
                 }
               }
             }
@@ -34539,7 +34539,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/src__api__routes_social__Proposal"
+                  "$ref": "#/components/schemas/TradeProposal"
                 }
               }
             }
@@ -34596,7 +34596,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/src__api__routes_social__Proposal"
+                  "$ref": "#/components/schemas/TradeProposal"
                 }
               }
             }
@@ -38197,22 +38197,6 @@
   },
   "components": {
     "schemas": {
-      "AcceptAsk": {
-        "properties": {
-          "collection": {
-            "type": "string",
-            "maxLength": 300,
-            "title": "Collection",
-            "description": "Your collection the received cards go to"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "collection"
-        ],
-        "title": "AcceptAsk"
-      },
       "AcceptMissingInput": {
         "properties": {
           "token": {
@@ -58554,7 +58538,7 @@
         ],
         "title": "Friend"
       },
-      "FriendOffer": {
+      "FriendTradeOffer": {
         "properties": {
           "id": {
             "type": "string",
@@ -58640,7 +58624,7 @@
           "condition",
           "quantity"
         ],
-        "title": "FriendOffer"
+        "title": "FriendTradeOffer"
       },
       "GeneratorAsk": {
         "properties": {
@@ -59279,7 +59263,7 @@
         "properties": {
           "decks": {
             "items": {
-              "$ref": "#/components/schemas/src__api__models_generator__Proposal"
+              "$ref": "#/components/schemas/Proposal"
             },
             "type": "array",
             "title": "Decks",
@@ -65906,34 +65890,6 @@
         ],
         "title": "Marked"
       },
-      "Match": {
-        "properties": {
-          "friend": {
-            "$ref": "#/components/schemas/Someone"
-          },
-          "they_offer": {
-            "items": {
-              "$ref": "#/components/schemas/FriendOffer"
-            },
-            "type": "array",
-            "title": "They Offer"
-          },
-          "you_offer": {
-            "items": {
-              "$ref": "#/components/schemas/MyOffer"
-            },
-            "type": "array",
-            "title": "You Offer"
-          }
-        },
-        "type": "object",
-        "required": [
-          "friend",
-          "they_offer",
-          "you_offer"
-        ],
-        "title": "Match"
-      },
       "MechanicChoice": {
         "properties": {
           "key": {
@@ -66892,7 +66848,7 @@
         ],
         "title": "MutationResponse"
       },
-      "MyOffer": {
+      "MyTradeOffer": {
         "properties": {
           "collection": {
             "anyOf": [
@@ -66985,7 +66941,7 @@
           "quantity",
           "id"
         ],
-        "title": "MyOffer"
+        "title": "MyTradeOffer"
       },
       "NamedCopies": {
         "properties": {
@@ -67452,89 +67408,6 @@
         ],
         "title": "OfSide"
       },
-      "Offer": {
-        "properties": {
-          "collection": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Collection",
-            "description": "Your collection the copies are in (only in your own items)"
-          },
-          "card_id": {
-            "type": "integer",
-            "title": "Card Id"
-          },
-          "set_code": {
-            "type": "string",
-            "title": "Set Code"
-          },
-          "rarity": {
-            "type": "string",
-            "title": "Rarity"
-          },
-          "image_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Image Id"
-          },
-          "variant_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Variant Id"
-          },
-          "language": {
-            "type": "string",
-            "title": "Language"
-          },
-          "condition": {
-            "type": "string",
-            "title": "Condition"
-          },
-          "first_edition": {
-            "type": "boolean",
-            "title": "First Edition",
-            "default": false
-          },
-          "quantity": {
-            "type": "integer",
-            "minimum": 1.0,
-            "title": "Quantity"
-          },
-          "id": {
-            "type": "string",
-            "title": "Id"
-          }
-        },
-        "type": "object",
-        "required": [
-          "card_id",
-          "set_code",
-          "rarity",
-          "language",
-          "condition",
-          "quantity",
-          "id"
-        ],
-        "title": "Offer"
-      },
       "OfferOut": {
         "properties": {
           "amount": {
@@ -67564,24 +67437,6 @@
           "date"
         ],
         "title": "OfferOut"
-      },
-      "OffersAsk": {
-        "properties": {
-          "offers": {
-            "items": {
-              "$ref": "#/components/schemas/TradeItem"
-            },
-            "type": "array",
-            "maxItems": 1000,
-            "title": "Offers"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "offers"
-        ],
-        "title": "OffersAsk"
       },
       "OfflinePictures": {
         "properties": {
@@ -68278,7 +68133,7 @@
           },
           "rows": {
             "items": {
-              "$ref": "#/components/schemas/src__api__ledger_views__ShareOut"
+              "$ref": "#/components/schemas/ShareOut"
             },
             "type": "array",
             "title": "Rows"
@@ -71683,27 +71538,7 @@
         ],
         "title": "PendingOperation"
       },
-      "Pick-Input": {
-        "properties": {
-          "offer": {
-            "type": "string",
-            "title": "Offer"
-          },
-          "quantity": {
-            "type": "integer",
-            "minimum": 1.0,
-            "title": "Quantity"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "offer",
-          "quantity"
-        ],
-        "title": "Pick"
-      },
-      "Pick-Output": {
+      "Pick": {
         "properties": {
           "cards": {
             "items": {
@@ -75219,7 +75054,7 @@
           "pick": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Pick-Output"
+                "$ref": "#/components/schemas/Pick"
               },
               {
                 "type": "null"
@@ -75253,6 +75088,205 @@
         ],
         "title": "Prompt"
       },
+      "Proposal": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "strategy": {
+            "type": "string",
+            "title": "Strategy",
+            "default": ""
+          },
+          "strategy_key": {
+            "type": "string",
+            "title": "Strategy Key",
+            "default": ""
+          },
+          "strategy_kind": {
+            "type": "string",
+            "title": "Strategy Kind",
+            "default": ""
+          },
+          "primary_archetype": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Archetype"
+          },
+          "secondary": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Secondary",
+            "default": []
+          },
+          "goal": {
+            "type": "string",
+            "title": "Goal",
+            "default": ""
+          },
+          "goal_key": {
+            "type": "string",
+            "title": "Goal Key",
+            "default": ""
+          },
+          "main": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Main"
+          },
+          "extra": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Extra",
+            "default": []
+          },
+          "side": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Side",
+            "default": []
+          },
+          "sizes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Sizes",
+            "default": {}
+          },
+          "mechanics": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Mechanics",
+            "default": []
+          },
+          "quality": {
+            "$ref": "#/components/schemas/Quality"
+          },
+          "explanation": {
+            "$ref": "#/components/schemas/Explanation",
+            "default": {
+              "cards": []
+            }
+          },
+          "strengths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Strengths",
+            "default": []
+          },
+          "weaknesses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Weaknesses",
+            "default": []
+          },
+          "composition": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Composition",
+            "default": {}
+          },
+          "card_relevance": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Card Relevance",
+            "default": {}
+          },
+          "engine_graph": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Engine Graph",
+            "default": {}
+          },
+          "static_routes": {
+            "items": {
+              "$ref": "#/components/schemas/StaticRoute"
+            },
+            "type": "array",
+            "title": "Static Routes",
+            "default": []
+          },
+          "incomplete": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Incomplete",
+            "default": []
+          },
+          "unmet_requirements": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unmet Requirements",
+            "default": []
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/src__api__models_generator__MissingCard"
+            },
+            "type": "array",
+            "title": "Missing",
+            "default": []
+          },
+          "score": {
+            "type": "number",
+            "title": "Score",
+            "default": 0
+          },
+          "validation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Validation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "main",
+          "quality"
+        ],
+        "title": "Proposal"
+      },
       "ProposalApplyRequest": {
         "properties": {
           "name": {
@@ -75278,132 +75312,6 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ProposalApplyRequest"
-      },
-      "ProposalAsk": {
-        "properties": {
-          "to": {
-            "type": "string",
-            "maxLength": 32,
-            "minLength": 32,
-            "title": "To",
-            "description": "The friend's account id"
-          },
-          "give": {
-            "items": {
-              "$ref": "#/components/schemas/Pick-Input"
-            },
-            "type": "array",
-            "maxItems": 100,
-            "title": "Give",
-            "description": "From your offers"
-          },
-          "take": {
-            "items": {
-              "$ref": "#/components/schemas/Pick-Input"
-            },
-            "type": "array",
-            "maxItems": 100,
-            "title": "Take",
-            "description": "From the friend's offers"
-          },
-          "collection": {
-            "type": "string",
-            "maxLength": 300,
-            "title": "Collection",
-            "description": "Your collection the received cards go to"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "to",
-          "collection"
-        ],
-        "title": "ProposalAsk"
-      },
-      "ProposalItem": {
-        "properties": {
-          "collection": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Collection",
-            "description": "Your collection the copies are in (only in your own items)"
-          },
-          "card_id": {
-            "type": "integer",
-            "title": "Card Id"
-          },
-          "set_code": {
-            "type": "string",
-            "title": "Set Code"
-          },
-          "rarity": {
-            "type": "string",
-            "title": "Rarity"
-          },
-          "image_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Image Id"
-          },
-          "variant_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Variant Id"
-          },
-          "language": {
-            "type": "string",
-            "title": "Language"
-          },
-          "condition": {
-            "type": "string",
-            "title": "Condition"
-          },
-          "first_edition": {
-            "type": "boolean",
-            "title": "First Edition",
-            "default": false
-          },
-          "quantity": {
-            "type": "integer",
-            "minimum": 1.0,
-            "title": "Quantity"
-          },
-          "offer": {
-            "type": "string",
-            "title": "Offer",
-            "description": "The offer the copies come from"
-          }
-        },
-        "type": "object",
-        "required": [
-          "card_id",
-          "set_code",
-          "rarity",
-          "language",
-          "condition",
-          "quantity",
-          "offer"
-        ],
-        "title": "ProposalItem"
       },
       "PullEntry": {
         "properties": {
@@ -81592,7 +81500,7 @@
           },
           "shared_decks": {
             "items": {
-              "$ref": "#/components/schemas/src__api__models_engine_duels__SharedDeck"
+              "$ref": "#/components/schemas/SharedDeck"
             },
             "type": "array",
             "title": "Shared Decks",
@@ -87798,184 +87706,16 @@
         ],
         "title": "SettingsResponse"
       },
-      "ShareAsk": {
+      "ShareOut": {
         "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "deck",
-              "collection"
-            ],
-            "title": "Kind"
-          },
-          "target": {
-            "type": "string",
-            "maxLength": 300,
-            "minLength": 1,
-            "title": "Target",
-            "description": "A deck as `group/Name.ydk` (`main/` for the root), or a collection file"
-          },
-          "usernames": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "maxItems": 50,
-            "title": "Usernames",
-            "description": "Accounts to share with, by user name"
-          },
-          "friends": {
-            "type": "boolean",
-            "title": "Friends",
-            "description": "Also every friend, as they are when they look",
-            "default": false
-          },
-          "extras": {
-            "items": {
-              "type": "string",
-              "enum": [
-                "prices",
-                "storage"
-              ]
-            },
-            "type": "array",
-            "title": "Extras",
-            "description": "A collection also shows prices paid, storage places"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "kind",
-          "target"
-        ],
-        "title": "ShareAsk"
-      },
-      "ShareContent": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "kind": {
-            "type": "string",
-            "title": "Kind"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "owner": {
-            "$ref": "#/components/schemas/Someone"
-          },
-          "extras": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Extras"
-          },
-          "deck": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/src__api__routes_social__SharedDeck"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "collection": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SharedCollection"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "kind",
-          "name",
-          "owner",
-          "extras"
-        ],
-        "title": "ShareContent"
-      },
-      "SharedCollection": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "copies": {
-            "type": "integer",
-            "title": "Copies"
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/SharedRow"
-            },
-            "type": "array",
-            "title": "Rows"
-          }
-        },
-        "type": "object",
-        "required": [
-          "name",
-          "copies",
-          "rows"
-        ],
-        "title": "SharedCollection"
-      },
-      "SharedRow": {
-        "properties": {
-          "card_id": {
-            "type": "integer",
-            "title": "Card Id"
-          },
-          "set_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Set Code"
-          },
-          "rarity": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rarity"
-          },
-          "image_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Image Id"
+          "item": {
+            "$ref": "#/components/schemas/ItemRef"
           },
           "quantity": {
             "type": "integer",
             "title": "Quantity"
           },
-          "condition": {
+          "value_each": {
             "anyOf": [
               {
                 "type": "string"
@@ -87984,9 +87724,13 @@
                 "type": "null"
               }
             ],
-            "title": "Condition"
+            "title": "Value Each"
           },
-          "language": {
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "lot_id": {
             "anyOf": [
               {
                 "type": "string"
@@ -87995,104 +87739,36 @@
                 "type": "null"
               }
             ],
-            "title": "Language"
-          },
-          "first_edition": {
-            "type": "boolean",
-            "title": "First Edition",
-            "default": false
-          },
-          "storage": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Storage"
-          },
-          "position": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Position"
-          },
-          "purchase_price": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Purchase Price"
-          },
-          "purchase_date": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Purchase Date"
+            "title": "Lot Id"
           }
         },
         "type": "object",
         "required": [
-          "card_id",
-          "quantity"
+          "item",
+          "quantity",
+          "value_each",
+          "amount",
+          "lot_id"
         ],
-        "title": "SharedRow"
+        "title": "ShareOut"
       },
-      "SharedWithMe": {
+      "SharedDeck": {
         "properties": {
           "id": {
             "type": "string",
             "title": "Id"
           },
-          "kind": {
+          "label": {
             "type": "string",
-            "title": "Kind"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "owner": {
-            "$ref": "#/components/schemas/Someone"
-          },
-          "extras": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Extras"
-          },
-          "at": {
-            "type": "string",
-            "title": "At"
+            "title": "Label"
           }
         },
         "type": "object",
         "required": [
           "id",
-          "kind",
-          "name",
-          "owner",
-          "extras",
-          "at"
+          "label"
         ],
-        "title": "SharedWithMe"
+        "title": "SharedDeck"
       },
       "ShopLine": {
         "properties": {
@@ -88678,6 +88354,383 @@
           "privacy"
         ],
         "title": "SocialOverview"
+      },
+      "SocialShare": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/Someone"
+            },
+            "type": "array",
+            "title": "Users"
+          },
+          "friends": {
+            "type": "boolean",
+            "title": "Friends"
+          },
+          "extras": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Extras"
+          },
+          "at": {
+            "type": "string",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "target",
+          "users",
+          "friends",
+          "extras",
+          "at"
+        ],
+        "title": "SocialShare"
+      },
+      "SocialShareAsk": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "deck",
+              "collection"
+            ],
+            "title": "Kind"
+          },
+          "target": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Target",
+            "description": "A deck as `group/Name.ydk` (`main/` for the root), or a collection file"
+          },
+          "usernames": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Usernames",
+            "description": "Accounts to share with, by user name"
+          },
+          "friends": {
+            "type": "boolean",
+            "title": "Friends",
+            "description": "Also every friend, as they are when they look",
+            "default": false
+          },
+          "extras": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "prices",
+                "storage"
+              ]
+            },
+            "type": "array",
+            "title": "Extras",
+            "description": "A collection also shows prices paid, storage places"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "target"
+        ],
+        "title": "SocialShareAsk"
+      },
+      "SocialShareContent": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/Someone"
+          },
+          "extras": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Extras"
+          },
+          "deck": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SocialSharedDeck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "collection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SocialSharedCollection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "owner",
+          "extras"
+        ],
+        "title": "SocialShareContent"
+      },
+      "SocialSharedCollection": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "copies": {
+            "type": "integer",
+            "title": "Copies"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SocialSharedRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "copies",
+          "rows"
+        ],
+        "title": "SocialSharedCollection"
+      },
+      "SocialSharedDeck": {
+        "properties": {
+          "main": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Main"
+          },
+          "extra": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Extra"
+          },
+          "side": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Side"
+          }
+        },
+        "type": "object",
+        "required": [
+          "main",
+          "extra",
+          "side"
+        ],
+        "title": "SocialSharedDeck"
+      },
+      "SocialSharedRow": {
+        "properties": {
+          "card_id": {
+            "type": "integer",
+            "title": "Card Id"
+          },
+          "set_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set Code"
+          },
+          "rarity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rarity"
+          },
+          "image_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Id"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "condition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condition"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "first_edition": {
+            "type": "boolean",
+            "title": "First Edition",
+            "default": false
+          },
+          "storage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storage"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "purchase_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Price"
+          },
+          "purchase_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id",
+          "quantity"
+        ],
+        "title": "SocialSharedRow"
+      },
+      "SocialSharedWithMe": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/Someone"
+          },
+          "extras": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Extras"
+          },
+          "at": {
+            "type": "string",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "owner",
+          "extras",
+          "at"
+        ],
+        "title": "SocialSharedWithMe"
       },
       "Someone": {
         "properties": {
@@ -91075,6 +91128,22 @@
         ],
         "title": "TotalsOut"
       },
+      "TradeAcceptAsk": {
+        "properties": {
+          "collection": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Collection",
+            "description": "Your collection the received cards go to"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "collection"
+        ],
+        "title": "TradeAcceptAsk"
+      },
       "TradeItem": {
         "properties": {
           "collection": {
@@ -91152,6 +91221,342 @@
           "quantity"
         ],
         "title": "TradeItem"
+      },
+      "TradeMatch": {
+        "properties": {
+          "friend": {
+            "$ref": "#/components/schemas/Someone"
+          },
+          "they_offer": {
+            "items": {
+              "$ref": "#/components/schemas/FriendTradeOffer"
+            },
+            "type": "array",
+            "title": "They Offer"
+          },
+          "you_offer": {
+            "items": {
+              "$ref": "#/components/schemas/MyTradeOffer"
+            },
+            "type": "array",
+            "title": "You Offer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "friend",
+          "they_offer",
+          "you_offer"
+        ],
+        "title": "TradeMatch"
+      },
+      "TradeOffer": {
+        "properties": {
+          "collection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection",
+            "description": "Your collection the copies are in (only in your own items)"
+          },
+          "card_id": {
+            "type": "integer",
+            "title": "Card Id"
+          },
+          "set_code": {
+            "type": "string",
+            "title": "Set Code"
+          },
+          "rarity": {
+            "type": "string",
+            "title": "Rarity"
+          },
+          "image_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Id"
+          },
+          "variant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Id"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "condition": {
+            "type": "string",
+            "title": "Condition"
+          },
+          "first_edition": {
+            "type": "boolean",
+            "title": "First Edition",
+            "default": false
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Quantity"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id",
+          "set_code",
+          "rarity",
+          "language",
+          "condition",
+          "quantity",
+          "id"
+        ],
+        "title": "TradeOffer"
+      },
+      "TradeOffersAsk": {
+        "properties": {
+          "offers": {
+            "items": {
+              "$ref": "#/components/schemas/TradeItem"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Offers"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "offers"
+        ],
+        "title": "TradeOffersAsk"
+      },
+      "TradePick": {
+        "properties": {
+          "offer": {
+            "type": "string",
+            "title": "Offer"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Quantity"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "offer",
+          "quantity"
+        ],
+        "title": "TradePick"
+      },
+      "TradeProposal": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "from": {
+            "$ref": "#/components/schemas/Someone"
+          },
+          "to": {
+            "$ref": "#/components/schemas/Someone"
+          },
+          "state": {
+            "type": "string",
+            "title": "State",
+            "description": "open, executing, done, failed, declined, cancelled"
+          },
+          "at": {
+            "type": "string",
+            "title": "At"
+          },
+          "you_give": {
+            "items": {
+              "$ref": "#/components/schemas/TradeProposalItem"
+            },
+            "type": "array",
+            "title": "You Give",
+            "description": "Your copies, with your collection"
+          },
+          "you_get": {
+            "items": {
+              "$ref": "#/components/schemas/TradeProposalItem"
+            },
+            "type": "array",
+            "title": "You Get",
+            "description": "The friend's copies, without the friend's collection"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "from",
+          "to",
+          "state",
+          "at",
+          "you_give",
+          "you_get"
+        ],
+        "title": "TradeProposal"
+      },
+      "TradeProposalAsk": {
+        "properties": {
+          "to": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 32,
+            "title": "To",
+            "description": "The friend's account id"
+          },
+          "give": {
+            "items": {
+              "$ref": "#/components/schemas/TradePick"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Give",
+            "description": "From your offers"
+          },
+          "take": {
+            "items": {
+              "$ref": "#/components/schemas/TradePick"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Take",
+            "description": "From the friend's offers"
+          },
+          "collection": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Collection",
+            "description": "Your collection the received cards go to"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "to",
+          "collection"
+        ],
+        "title": "TradeProposalAsk"
+      },
+      "TradeProposalItem": {
+        "properties": {
+          "collection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection",
+            "description": "Your collection the copies are in (only in your own items)"
+          },
+          "card_id": {
+            "type": "integer",
+            "title": "Card Id"
+          },
+          "set_code": {
+            "type": "string",
+            "title": "Set Code"
+          },
+          "rarity": {
+            "type": "string",
+            "title": "Rarity"
+          },
+          "image_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Id"
+          },
+          "variant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Id"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "condition": {
+            "type": "string",
+            "title": "Condition"
+          },
+          "first_edition": {
+            "type": "boolean",
+            "title": "First Edition",
+            "default": false
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Quantity"
+          },
+          "offer": {
+            "type": "string",
+            "title": "Offer",
+            "description": "The offer the copies come from"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id",
+          "set_code",
+          "rarity",
+          "language",
+          "condition",
+          "quantity",
+          "offer"
+        ],
+        "title": "TradeProposalItem"
       },
       "TransactionChange": {
         "properties": {
@@ -93279,52 +93684,6 @@
         ],
         "title": "WhoAmIResponse"
       },
-      "src__api__ledger_views__ShareOut": {
-        "properties": {
-          "item": {
-            "$ref": "#/components/schemas/ItemRef"
-          },
-          "quantity": {
-            "type": "integer",
-            "title": "Quantity"
-          },
-          "value_each": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Value Each"
-          },
-          "amount": {
-            "type": "string",
-            "title": "Amount"
-          },
-          "lot_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lot Id"
-          }
-        },
-        "type": "object",
-        "required": [
-          "item",
-          "quantity",
-          "value_each",
-          "amount",
-          "lot_id"
-        ],
-        "title": "ShareOut"
-      },
       "src__api__ledger_views__SourceOut": {
         "properties": {
           "lot": {
@@ -93442,24 +93801,6 @@
         ],
         "title": "MissingCard"
       },
-      "src__api__models_engine_duels__SharedDeck": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "label": {
-            "type": "string",
-            "title": "Label"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "label"
-        ],
-        "title": "SharedDeck"
-      },
       "src__api__models_generator__MissingCard": {
         "properties": {
           "card_id": {
@@ -93488,205 +93829,6 @@
           "missing"
         ],
         "title": "MissingCard"
-      },
-      "src__api__models_generator__Proposal": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "strategy": {
-            "type": "string",
-            "title": "Strategy",
-            "default": ""
-          },
-          "strategy_key": {
-            "type": "string",
-            "title": "Strategy Key",
-            "default": ""
-          },
-          "strategy_kind": {
-            "type": "string",
-            "title": "Strategy Kind",
-            "default": ""
-          },
-          "primary_archetype": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Primary Archetype"
-          },
-          "secondary": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Secondary",
-            "default": []
-          },
-          "goal": {
-            "type": "string",
-            "title": "Goal",
-            "default": ""
-          },
-          "goal_key": {
-            "type": "string",
-            "title": "Goal Key",
-            "default": ""
-          },
-          "main": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array",
-            "title": "Main"
-          },
-          "extra": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array",
-            "title": "Extra",
-            "default": []
-          },
-          "side": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array",
-            "title": "Side",
-            "default": []
-          },
-          "sizes": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "type": "object",
-            "title": "Sizes",
-            "default": {}
-          },
-          "mechanics": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Mechanics",
-            "default": []
-          },
-          "quality": {
-            "$ref": "#/components/schemas/Quality"
-          },
-          "explanation": {
-            "$ref": "#/components/schemas/Explanation",
-            "default": {
-              "cards": []
-            }
-          },
-          "strengths": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Strengths",
-            "default": []
-          },
-          "weaknesses": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Weaknesses",
-            "default": []
-          },
-          "composition": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "type": "object",
-            "title": "Composition",
-            "default": {}
-          },
-          "card_relevance": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object",
-            "title": "Card Relevance",
-            "default": {}
-          },
-          "engine_graph": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "type": "object",
-            "title": "Engine Graph",
-            "default": {}
-          },
-          "static_routes": {
-            "items": {
-              "$ref": "#/components/schemas/StaticRoute"
-            },
-            "type": "array",
-            "title": "Static Routes",
-            "default": []
-          },
-          "incomplete": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Incomplete",
-            "default": []
-          },
-          "unmet_requirements": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Unmet Requirements",
-            "default": []
-          },
-          "missing": {
-            "items": {
-              "$ref": "#/components/schemas/src__api__models_generator__MissingCard"
-            },
-            "type": "array",
-            "title": "Missing",
-            "default": []
-          },
-          "score": {
-            "type": "number",
-            "title": "Score",
-            "default": 0
-          },
-          "validation": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Validation"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "main",
-          "quality"
-        ],
-        "title": "Proposal"
       },
       "src__api__models_merge__RestoreRequest": {
         "properties": {
@@ -94022,148 +94164,6 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RestoreRequest"
-      },
-      "src__api__routes_social__Proposal": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "from": {
-            "$ref": "#/components/schemas/Someone"
-          },
-          "to": {
-            "$ref": "#/components/schemas/Someone"
-          },
-          "state": {
-            "type": "string",
-            "title": "State",
-            "description": "open, executing, done, failed, declined, cancelled"
-          },
-          "at": {
-            "type": "string",
-            "title": "At"
-          },
-          "you_give": {
-            "items": {
-              "$ref": "#/components/schemas/ProposalItem"
-            },
-            "type": "array",
-            "title": "You Give",
-            "description": "Your copies, with your collection"
-          },
-          "you_get": {
-            "items": {
-              "$ref": "#/components/schemas/ProposalItem"
-            },
-            "type": "array",
-            "title": "You Get",
-            "description": "The friend's copies, without the friend's collection"
-          },
-          "problem": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Problem"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "from",
-          "to",
-          "state",
-          "at",
-          "you_give",
-          "you_get"
-        ],
-        "title": "Proposal"
-      },
-      "src__api__routes_social__ShareOut": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "kind": {
-            "type": "string",
-            "title": "Kind"
-          },
-          "target": {
-            "type": "string",
-            "title": "Target"
-          },
-          "users": {
-            "items": {
-              "$ref": "#/components/schemas/Someone"
-            },
-            "type": "array",
-            "title": "Users"
-          },
-          "friends": {
-            "type": "boolean",
-            "title": "Friends"
-          },
-          "extras": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Extras"
-          },
-          "at": {
-            "type": "string",
-            "title": "At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "kind",
-          "target",
-          "users",
-          "friends",
-          "extras",
-          "at"
-        ],
-        "title": "ShareOut"
-      },
-      "src__api__routes_social__SharedDeck": {
-        "properties": {
-          "main": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array",
-            "title": "Main"
-          },
-          "extra": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array",
-            "title": "Extra"
-          },
-          "side": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array",
-            "title": "Side"
-          }
-        },
-        "type": "object",
-        "required": [
-          "main",
-          "extra",
-          "side"
-        ],
-        "title": "SharedDeck"
       },
       "src__api__routes_values__PricePoint": {
         "properties": {

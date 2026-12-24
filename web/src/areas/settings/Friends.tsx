@@ -12,6 +12,7 @@ import { List, Row } from "../../ui/Row";
 import { say } from "../../ui/say";
 import { dayWords } from "./data";
 import { Shares } from "./Shares";
+import { Trading } from "./Trading";
 
 type Someone = { id: string; username?: string | null; display_name?: string | null };
 const nameOf = (one: Someone) => one.display_name || one.username || "an account";
@@ -74,6 +75,7 @@ export function Friends() {
         <option value="nobody">Nobody</option>
       </Select>
       <Shares />
+      <Trading />
       <Blocking busy={busy} blocked={data.blocked} act={act} />
       <Notifications />
     </>
@@ -107,6 +109,11 @@ const WORDS: Record<string, string> = {
   friend_accepted: "is your friend now",
   duel_invitation: "invites you to a duel",
   shared: "shared something with you",
+  trade_proposal: "proposes a trade",
+  trade_done: "traded with you",
+  trade_failed: "could not trade with you",
+  trade_declined: "declined your trade",
+  trade_cancelled: "cancelled a trade",
 };
 
 function Notifications() {
