@@ -539,7 +539,9 @@ test("the duel engine: what is installed, the actions, and the automatic updates
   }
   const updates = page.getByLabel("Automatic updates");
   const before = await updates.inputValue();
+  const saved = page.waitForResponse((answer) => answer.url().includes("/api/v1/settings/duel-engine") && answer.request().method() !== "GET");
   await updates.selectOption("7");
+  await saved; // a reload while the change is on its way would drop it (seen in WebKit on GitHub)
   await page.reload();
   await expect(page.getByLabel("Automatic updates")).toHaveValue("7");
   await page.getByLabel("Automatic updates").selectOption(before); // leaves the shared server as it was
