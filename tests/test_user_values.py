@@ -39,3 +39,25 @@ def test_every_account_gets_its_own_totals_even_with_the_same_file_name(world, t
         assert job._written_today()
     finally:
         user_scope.forget_instances()
+
+
+def test_one_account_plays_a_bounded_number_of_engine_duels(monkeypatch):
+    """Every engine duel runs a worker process; one account cannot take every place (multi-user, fork)."""
+    import asyncio
+    from types import SimpleNamespace
+
+    import pytest
+
+    from src.services.duel import manager as duel_manager_module
+    from src.services.duel.session import SessionError
+
+    mgr = duel_manager_module.DuelManager()
+    for n in range(duel_manager_module.PER_ACCOUNT):
+        mgr.sessions[f"s{n}"] = SimpleNamespace(owner="a" * 32, status="active")
+    with acting_as(Actor(kind="user", name="a", user_id="a" * 32)):
+        with pytest.raises(SessionError, match="already play"):
+            asyncio.run(mgr.create_session(mode="solo", format_key="tcg", seats=[], decks=[]))
+    with acting_as(Actor(kind="user", name="b", user_id="b" * 32)):
+        with pytest.raises(SessionError) as other:  # another account passes this check (and stops later without an engine)
+            asyncio.run(mgr.create_session(mode="solo", format_key="tcg", seats=[], decks=[], bundle_dir=None))
+        assert "already play" not in str(other.value)

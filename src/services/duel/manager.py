@@ -19,6 +19,7 @@ from .session import DuelSession, Seat, SessionError
 logger = logging.getLogger(__name__)
 
 MAX_SESSIONS = int(os.environ.get("OPENYUGI_MAX_DUELS", "10"))
+PER_ACCOUNT = int(os.environ.get("OPENYUGI_MAX_DUELS_PER_ACCOUNT", "3"))  # multi-user (fork): duels one account plays at once
 FINISHED_TTL = 30 * 60
 IDLE_TTL = 3 * 3600
 ROOM_TTL = 2 * 3600
@@ -75,6 +76,9 @@ class DuelManager:
         """``owner``: the account whose history the duel goes into; by default the account of the request."""
         if self.active_count() >= MAX_SESSIONS:
             raise SessionError("busy", f"the server already runs {MAX_SESSIONS} duels; try again later")
+        who = get_current_actor().user_id if owner is ... else owner
+        if sum(1 for s in self.sessions.values() if s.owner == who and s.status in ("created", "active")) >= PER_ACCOUNT:
+            raise SessionError("busy", f"you already play {PER_ACCOUNT} duels; finish or surrender one first")
         bundle_dir = bundle_dir or current_bundle()
         if not bundle_dir:
             raise SessionError("engine_missing", "the duel engine is not installed (Settings → Duel Engine)")

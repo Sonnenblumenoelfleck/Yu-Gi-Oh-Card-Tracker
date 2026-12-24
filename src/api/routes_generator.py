@@ -11,6 +11,7 @@ from src.api.common import _io_bound, bad_request, make_router
 from src.api.models_generator import (CheckAsk, GeneratorAsk, GeneratorChoices, GeneratorHands, GeneratorHandsAsk, GeneratorJob, OwnershipCheck,
                                       UpgradeAsk)
 from src.services.generator import requests as generator
+from src.services.generator.service import TooManyJobs
 
 router = make_router("generator")
 
@@ -30,6 +31,8 @@ async def start_generation(body: GeneratorAsk) -> Dict[str, Any]:
     """Build complete decks in the background; ask ``GET /generator/jobs/{id}`` how far it is."""
     try:
         return {**await generator.start(_request(body)), "result": None, "cards": {}}
+    except TooManyJobs as error:
+        raise HTTPException(429, str(error)) from None
     except ValueError as error:
         raise bad_request(str(error)) from None
 
@@ -37,8 +40,11 @@ async def start_generation(body: GeneratorAsk) -> Dict[str, Any]:
 @router.post("/generator/upgrades", response_model=GeneratorJob, status_code=202)
 async def start_upgrade(body: UpgradeAsk) -> Dict[str, Any]:
     """Missing-card suggestions for one deck: which cards to add or take out, with what they cost."""
-    return {**await generator.start({**_request(body), "deck_id": body.deck_id}, "upgrade", body.deck.model_dump()),
-            "result": None, "cards": {}}
+    try:
+        return {**await generator.start({**_request(body), "deck_id": body.deck_id}, "upgrade", body.deck.model_dump()),
+                "result": None, "cards": {}}
+    except TooManyJobs as error:
+        raise HTTPException(429, str(error)) from None
 
 
 @router.get("/generator/jobs/{job_id}", response_model=GeneratorJob)

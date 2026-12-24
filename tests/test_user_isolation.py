@@ -203,3 +203,18 @@ def test_a_generation_job_is_its_starters_only(two, monkeypatch):
     assert alex.get(f"/api/v1/generator/jobs/{job}").status_code == 404
     assert alex.delete(f"/api/v1/generator/jobs/{job}", headers=WEB).status_code == 404
     assert admin.get(f"/api/v1/generator/jobs/{job}").status_code == 200
+
+
+def test_one_account_cannot_take_every_generation_place(two, monkeypatch):
+    from src.services.advisor.runtime import generator_service
+    from src.services.generator import service
+
+    async def forever(job):  # stays under way
+        job.status = "running"
+
+    monkeypatch.setattr(generator_service, "_run_job", forever)
+    admin, alex, _ = two
+    body = {"ownership": "any", "count": 1, "effort": "fast"}
+    answers = [admin.post("/api/v1/generator/jobs", json=body, headers=WEB).status_code for _ in range(service.PER_ACCOUNT + 1)]
+    assert answers == [202] * service.PER_ACCOUNT + [429]
+    assert alex.post("/api/v1/generator/jobs", json=body, headers=WEB).status_code == 202  # another account still gets its turn

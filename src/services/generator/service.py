@@ -60,6 +60,13 @@ def _limits(mem_mb: int) -> Callable[[], None]:
     return apply
 
 
+PER_ACCOUNT = 2  # multi-user (fork): generations one account may have queued or running at once
+
+
+class TooManyJobs(RuntimeError):
+    """The account has as many generations under way as it may."""
+
+
 @dataclass
 class Job:
     id: str
@@ -198,7 +205,10 @@ class GeneratorService:
     def start(self, op: str, settings: Dict[str, Any]) -> Job:
         from src.core.actor_context import get_current_actor
 
-        job = Job(uuid.uuid4().hex[:12], op, {}, settings=dict(settings), owner=get_current_actor().user_id)
+        owner = get_current_actor().user_id
+        if sum(1 for j in self.jobs.values() if j.owner == owner and j.status in ("queued", "running")) >= PER_ACCOUNT:
+            raise TooManyJobs(f"You have {PER_ACCOUNT} generations under way; wait for one or stop it")
+        job = Job(uuid.uuid4().hex[:12], op, {}, settings=dict(settings), owner=owner)
         self.jobs[job.id] = job
         job.task = asyncio.ensure_future(self._run_job(job))  # in the starter's context: its own collections
         # keep the registry small: the last ones of each account, so that one account's jobs never push out another's
