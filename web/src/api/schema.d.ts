@@ -7074,7 +7074,13 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Account
+         * @description Delete an account recoverably: signed out, keys and invitations revoked, its work stopped, its data moved to the
+         *     quarantine. Not the own account, not the last active administrator, not the account taken over from the single-user
+         *     version. Doing it again finishes an interrupted deletion.
+         */
+        delete: operations["delete_account_api_v1_users__user_id__delete"];
         options?: never;
         head?: never;
         /**
@@ -7099,6 +7105,66 @@ export interface paths {
          */
         post: operations["reset_password_api_v1_users__user_id__password_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Deleted Accounts
+         * @description Deleted accounts whose data waits in the quarantine.
+         */
+        get: operations["deleted_accounts_api_v1_users_deleted_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/deleted/{entry}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring Back Account
+         * @description The account and its data back, deactivated: activate it when it may sign in again.
+         */
+        post: operations["bring_back_account_api_v1_users_deleted__entry__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/deleted/{entry}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Purge Account
+         * @description Remove a deleted account's data for good.
+         */
+        delete: operations["purge_account_api_v1_users_deleted__entry__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7200,6 +7266,89 @@ export interface paths {
          *     into another account.
          */
         post: operations["restore_own_backup_api_v1_session_backup_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Every Account
+         * @description Every account's own data, one personal backup each, in one file. Shared data, the duel engine, scanner models and
+         *     caches are never in it.
+         */
+        get: operations["export_every_account_api_v1_users_backup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{user_id}/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Account
+         * @description One account's personal backup, made by an administrator (audited).
+         */
+        get: operations["export_account_api_v1_users__user_id__backup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{user_id}/backup/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Account Backup
+         * @description What restoring this backup into the account would write. Writes nothing.
+         */
+        post: operations["check_account_backup_api_v1_users__user_id__backup_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{user_id}/backup/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Account Backup
+         * @description Restore an account's data from its backup (an administrator's recovery, audited). Writes only into that account's
+         *     folder; its state before is saved there first. ``only`` brings back one deleted or damaged collection and leaves the
+         *     rest as it is.
+         */
+        post: operations["restore_account_backup_api_v1_users__user_id__backup_restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9185,6 +9334,12 @@ export interface components {
             collections: string[];
             /** Decks */
             decks: number;
+            /**
+             * Kind
+             * @description routine (collections and decks) or full
+             * @default full
+             */
+            kind: string;
             /**
              * Replaced
              * @description After a restore: the personal parts that were replaced
@@ -13661,6 +13816,42 @@ export interface components {
             advisor: components["schemas"]["IndexState"];
             editions: components["schemas"]["IndexState"];
             collections: components["schemas"]["CollectionsState"];
+        };
+        /** Deleted */
+        Deleted: {
+            /** User Id */
+            user_id?: string | null;
+            /** Username */
+            username?: string | null;
+            /**
+             * Quarantine
+             * @description Where its data waits, in the data folder, until brought back or removed
+             */
+            quarantine?: string | null;
+            /**
+             * Export
+             * @description Its personal backup, if one was made first
+             */
+            export?: string | null;
+        };
+        /** DeletedAccount */
+        DeletedAccount: {
+            /**
+             * Id
+             * @description The entry in the quarantine
+             */
+            id: string;
+            /** User Id */
+            user_id?: string | null;
+            /** Username */
+            username?: string | null;
+            /** Role */
+            role?: string | null;
+            /**
+             * Deleted
+             * @default
+             */
+            deleted: string;
         };
         /** DeletionsChanged */
         DeletionsChanged: {
@@ -47281,6 +47472,51 @@ export interface operations {
             };
         };
     };
+    delete_account_api_v1_users__user_id__delete: {
+        parameters: {
+            query: {
+                /** @description The account's user name, typed out */
+                confirm: string;
+                /** @description Write its personal backup first (data/backups/deleted-accounts/) */
+                export?: boolean;
+            };
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deleted"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     change_account_api_v1_users__user_id__patch: {
         parameters: {
             query?: never;
@@ -47347,6 +47583,127 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deleted_accounts_api_v1_users_deleted_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedAccount"][];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    bring_back_account_api_v1_users_deleted__entry__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deleted"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    purge_account_api_v1_users_deleted__entry__delete: {
+        parameters: {
+            query: {
+                /** @description The account's user name, typed out */
+                confirm: string;
+            };
+            header?: never;
+            path: {
+                entry: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deleted"];
                 };
             };
             /** @description The request was refused */
@@ -47536,6 +47893,185 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupPlan"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_every_account_api_v1_users_backup_get: {
+        parameters: {
+            query?: {
+                /** @description routine: collections with their storages and decks; full: all of the account's own data */
+                parts?: "routine" | "full";
+                /** @description Also accounts, keys and invitations (hashes only), under sign-in/ */
+                with_sign_in?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every account's personal backup */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_account_api_v1_users__user_id__backup_get: {
+        parameters: {
+            query?: {
+                /** @description routine: collections with their storages and decks; full: all of the account's own data */
+                parts?: "routine" | "full";
+            };
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account's own data */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    check_account_backup_api_v1_users__user_id__backup_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupPlan"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    restore_account_backup_api_v1_users__user_id__backup_restore_post: {
+        parameters: {
+            query: {
+                /** @description The account's user name, typed out: this replaces its data */
+                confirm: string;
+                /** @description Just these files or folders of the backup, such as collections/Main.json */
+                only?: string[] | null;
+            };
+            header?: never;
+            path: {
+                user_id: string;
+            };
             cookie?: never;
         };
         requestBody: {

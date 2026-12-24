@@ -439,6 +439,14 @@ ROUTES = [  # (method, path, minimum scope)
     ("PATCH", "/api/v1/users/U", "admin"),
     ("POST", "/api/v1/users/U/password", "admin"),
     ("DELETE", "/api/v1/users/U/sessions", "admin"),
+    ("DELETE", "/api/v1/users/U?confirm=x", "admin"),  # multi-user (fork): deleting, quarantine, administrators' backups
+    ("GET", "/api/v1/users/deleted", "admin"),
+    ("POST", "/api/v1/users/deleted/Q/restore", "admin"),
+    ("DELETE", "/api/v1/users/deleted/Q?confirm=x", "admin"),
+    ("GET", "/api/v1/users/backup", "admin"),
+    ("GET", "/api/v1/users/U/backup", "admin"),
+    ("POST", "/api/v1/users/U/backup/check", "admin"),
+    ("POST", "/api/v1/users/U/backup/restore?confirm=x", "admin"),
     ("PATCH", "/api/v1/session/profile", "write"),
     ("GET", "/api/v1/session/backup", "admin"),
     ("GET", "/api/v1/invitations", "admin"),
@@ -596,6 +604,7 @@ def test_all_new_routes_are_listed_in_the_scope_table():
         path = re.sub(r"/engine-duels/D(?=/|$)", "/engine-duels/{duel_id}", path)
         path = re.sub(r"/engine-duels/rooms/R(?=/|$)", "/engine-duels/rooms/{code}", path)
         path = re.sub(r"/users/U(?=/|$)", "/users/{user_id}", path)
+        path = re.sub(r"/users/deleted/Q(?=/|$)", "/users/deleted/{entry}", path)
         path = re.sub(r"/invitations/I$", "/invitations/{invitation_id}", path)
         return re.sub(r"/decks/X(?=/|$)", "/decks/{filename}", path)
 

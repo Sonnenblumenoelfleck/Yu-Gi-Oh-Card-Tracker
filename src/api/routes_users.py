@@ -12,7 +12,7 @@ import os
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
@@ -136,6 +136,101 @@ async def reset_password(user_id: str, body: PasswordReset) -> Dict[str, Any]:
     return await _io_bound(_account, user)
 
 
+# ------------------------------------------------------------------ deleting an account (multi-user, fork)
+class Deleted(BaseModel):
+    user_id: Optional[str] = None
+    username: Optional[str] = None
+    quarantine: Optional[str] = Field(None, description="Where its data waits, in the data folder, until brought back or removed")
+    export: Optional[str] = Field(None, description="Its personal backup, if one was made first")
+
+
+class DeletedAccount(BaseModel):
+    id: str = Field(..., description="The entry in the quarantine")
+    user_id: Optional[str] = None
+    username: Optional[str] = None
+    role: Optional[str] = None
+    deleted: str = ""
+
+
+async def _cancel_work_of(user_id: str) -> None:
+    """Its generations and engine duels stop; a room it hosted is closed. Others' duels with it stay in their histories."""
+    try:
+        from src.services.advisor.runtime import generator_service
+
+        for job in [j for j in list(generator_service.jobs.values()) if j.owner == user_id and j.status in ("queued", "running")]:
+            job.status = "cancelled"
+            if job.proc is not None and job.proc.returncode is None:
+                job.proc.kill()
+    except Exception:  # without the generator
+        pass
+    try:
+        from src.services.duel.manager import duel_manager
+
+        for sid, session in list(duel_manager.sessions.items()):
+            if getattr(session, "owner", None) == user_id:
+                await session.close()
+                duel_manager.sessions.pop(sid, None)
+        for code, room in list(duel_manager.rooms.items()):
+            if room.host_user_id == user_id:
+                duel_manager.rooms.pop(code, None)
+    except Exception:  # without the duel engine
+        pass
+
+
+@router.delete("/users/{user_id}", response_model=Deleted, dependencies=ADMIN)
+async def delete_account(user_id: str, confirm: str = Query(..., description="The account's user name, typed out"),
+                         export: bool = Query(False, description="Write its personal backup first (data/backups/deleted-accounts/)"),
+                         principal: Principal = Depends(get_principal)) -> Dict[str, Any]:
+    """Delete an account recoverably: signed out, keys and invitations revoked, its work stopped, its data moved to the
+    quarantine. Not the own account, not the last active administrator, not the account taken over from the single-user
+    version. Doing it again finishes an interrupted deletion."""
+    from src.services import account_deletion
+
+    try:
+        user = await _io_bound(account_deletion.check, user_id, principal.user_id)
+    except account_deletion.DeletionError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND if error.code == "not_found" else status.HTTP_409_CONFLICT, detail=str(error)) from None
+    if user is not None and confirm != user.username:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=f"Type the account's user name to confirm: this deletes {user.username}")
+    await _cancel_work_of(user_id)
+    try:
+        done = await _io_bound(lambda: account_deletion.delete(user_id, by=principal.user_id, export_first=export))
+    except account_deletion.DeletionError as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from None
+    live.channel.wake()
+    return done
+
+
+@router.get("/users/deleted", response_model=List[DeletedAccount], dependencies=ADMIN)
+async def deleted_accounts() -> List[Dict[str, Any]]:
+    """Deleted accounts whose data waits in the quarantine."""
+    from src.services import account_deletion
+
+    return await _io_bound(account_deletion.deleted)
+
+
+@router.post("/users/deleted/{entry}/restore", response_model=Deleted, dependencies=ADMIN)
+async def bring_back_account(entry: str) -> Dict[str, Any]:
+    """The account and its data back, deactivated: activate it when it may sign in again."""
+    from src.services import account_deletion
+
+    try:
+        return await _io_bound(account_deletion.bring_back, entry)
+    except account_deletion.DeletionError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND if error.code == "not_found" else status.HTTP_409_CONFLICT, detail=str(error)) from None
+
+
+@router.delete("/users/deleted/{entry}", response_model=Deleted, dependencies=ADMIN)
+async def purge_account(entry: str, confirm: str = Query(..., description="The account's user name, typed out")) -> Dict[str, Any]:
+    """Remove a deleted account's data for good."""
+    from src.services import account_deletion
+
+    try:
+        return await _io_bound(account_deletion.purge, entry, confirm)
+    except account_deletion.DeletionError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND if error.code == "not_found" else status.HTTP_409_CONFLICT, detail=str(error)) from None
+
+
 @router.delete("/users/{user_id}/sessions", response_model=SessionsEnded, dependencies=ADMIN)
 async def end_sessions(user_id: str) -> Dict[str, Any]:
     """Sign out every device of an account."""
@@ -172,6 +267,7 @@ class BackupPlan(BaseModel):
     parts: List[str]
     collections: List[str]
     decks: int
+    kind: str = Field("full", description="routine (collections and decks) or full")
     replaced: List[str] = Field([], description="After a restore: the personal parts that were replaced")
     saved_before: Optional[str] = Field(None, description="After a restore: the backup of the state before it, in the account's folder")
 
@@ -246,6 +342,103 @@ async def restore_own_backup(request: Request, principal: Principal = Depends(ge
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(error)) from None
     finally:
         os.remove(path)
+
+
+# ------------------------------------------------------------------ administrators: other accounts' backups (multi-user, fork)
+# Named functions of the server's administrators, audited; the normal routes of collections never reach another account.
+Parts = Literal["routine", "full"]
+PARTS_HELP = "routine: collections with their storages and decks; full: all of the account's own data"
+
+
+def _target(user_id: str) -> Any:
+    user = user_store.get(user_id)
+    if user is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="There is no such account.")
+    return user
+
+
+def _recorded(action: str, user: Any, **details: Any) -> None:
+    from src.core.audit import audit
+
+    audit.record("account_backup", f"user/{user.id}", action, before=None, after={"username": user.username, **details},
+                 summary=f"Administrator: {action.replace('_', ' ')} of {user.username}")
+
+
+def _zip_response(path: str, label: str) -> FileResponse:
+    name = f"openyugi-{''.join(c for c in label if c.isalnum() or c == '-') or 'account'}-{datetime.now(timezone.utc):%Y%m%d}.zip"
+    return FileResponse(path, media_type="application/zip", filename=name, background=BackgroundTask(os.remove, path))
+
+
+@router.get("/users/backup", response_class=FileResponse, dependencies=ADMIN,
+            responses={200: {"content": {"application/zip": {}}, "description": "Every account's personal backup"}})
+async def export_every_account(parts: Parts = Query("full", description=PARTS_HELP),
+                               with_sign_in: bool = Query(False, description="Also accounts, keys and invitations (hashes only), under sign-in/")) -> Any:
+    """Every account's own data, one personal backup each, in one file. Shared data, the duel engine, scanner models and
+    caches are never in it."""
+    import tempfile
+
+    def work(path: str) -> None:
+        accounts = [(user.id, user.username) for user in user_store.list()]
+        personal_backup.export_all(accounts, path, parts, with_sign_in)
+        from src.core.audit import audit
+
+        audit.record("account_backup", "users", "export_all", before=None, after={"accounts": len(accounts), "parts": parts, "with_sign_in": with_sign_in},
+                     summary=f"Administrator: backup of every account ({parts}{', with sign-in' if with_sign_in else ''})")
+
+    fd, path = tempfile.mkstemp(prefix=".openyugi-accounts-", suffix=".zip")
+    os.close(fd)
+    await _io_bound(work, path)
+    return _zip_response(path, "every-account")
+
+
+@router.get("/users/{user_id}/backup", response_class=FileResponse, dependencies=ADMIN,
+            responses={200: {"content": {"application/zip": {}}, "description": "The account's own data"}})
+async def export_account(user_id: str, parts: Parts = Query("full", description=PARTS_HELP)) -> Any:
+    """One account's personal backup, made by an administrator (audited)."""
+    import tempfile
+
+    user = await _io_bound(_target, user_id)
+    fd, path = tempfile.mkstemp(prefix=".openyugi-personal-", suffix=".zip")
+    os.close(fd)
+    await _io_bound(personal_backup.export, user.id, user.username, path, parts)
+    await _io_bound(_recorded, "export", user, parts=parts)
+    return _zip_response(path, user.username)
+
+
+@router.post("/users/{user_id}/backup/check", response_model=BackupPlan, dependencies=ADMIN,
+             openapi_extra={"requestBody": {"required": True, "content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}}}})
+async def check_account_backup(user_id: str, request: Request) -> Dict[str, Any]:
+    """What restoring this backup into the account would write. Writes nothing."""
+    user = await _io_bound(_target, user_id)
+    path = await _upload(request)
+    try:
+        return await _io_bound(personal_backup.check, path, user.id)
+    except personal_backup.PersonalBackupError as error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(error)) from None
+    finally:
+        os.remove(path)
+
+
+@router.post("/users/{user_id}/backup/restore", response_model=BackupPlan, dependencies=ADMIN,
+             openapi_extra={"requestBody": {"required": True, "content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}}}})
+async def restore_account_backup(user_id: str, request: Request,
+                                 confirm: str = Query(..., description="The account's user name, typed out: this replaces its data"),
+                                 only: Optional[List[str]] = Query(None, description="Just these files or folders of the backup, such as collections/Main.json")) -> Dict[str, Any]:
+    """Restore an account's data from its backup (an administrator's recovery, audited). Writes only into that account's
+    folder; its state before is saved there first. ``only`` brings back one deleted or damaged collection and leaves the
+    rest as it is."""
+    user = await _io_bound(_target, user_id)
+    if confirm != user.username:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=f"Type the account's user name to confirm: this replaces data of {user.username}")
+    path = await _upload(request)
+    try:
+        done = await _io_bound(personal_backup.restore, path, user.id, user.username, only)
+    except personal_backup.PersonalBackupError as error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(error)) from None
+    finally:
+        os.remove(path)
+    await _io_bound(_recorded, "restore", user, replaced=done["replaced"], only=only, saved_before=done["saved_before"])
+    return done
 
 
 # ------------------------------------------------------------------ invitations and registration (multi-user, fork)

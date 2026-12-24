@@ -15,6 +15,7 @@ types can ever lead outside ``data/users/``.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import threading
@@ -139,6 +140,23 @@ def forget_instances() -> None:
         with object.__getattribute__(scoped, "_lock"):
             object.__setattr__(scoped, "_base", None)
             object.__getattribute__(scoped, "_instances").clear()
+
+
+def forget_root(root: str, before: Callable[[Any], None] = lambda instance: None) -> None:
+    """Every ``UserScoped`` makes this account's instances again (after its files were restored or it was deleted); the
+    other accounts' stay. ``before`` is told each instance that goes, for example to stop its worker."""
+    for scoped in list(_every):
+        with object.__getattribute__(scoped, "_lock"):
+            if root == DATA_ROOT:
+                gone = object.__getattribute__(scoped, "_base")
+                object.__setattr__(scoped, "_base", None)
+            else:
+                gone = object.__getattribute__(scoped, "_instances").pop(root, None)
+        if gone is not None:
+            try:
+                before(gone)
+            except Exception:  # one service that cannot stop must not keep the others from being made again
+                logging.getLogger(__name__).exception("An instance of an account could not be stopped")
 
 
 def instances_of(scoped: Any) -> Dict[str, Any]:

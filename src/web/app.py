@@ -75,6 +75,12 @@ def _take_over_account() -> None:
     user_store.list()
 
 
+def _finish_deletions() -> None:
+    from src.services import account_deletion
+
+    account_deletion.finish_interrupted()
+
+
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     for folder in DATA_FOLDERS:
         try:
@@ -85,6 +91,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     live.channel.start()
     await background.run("backup before the update", automatic_backup.before_update)  # before anything changes the data
     await background.run("accounts", _take_over_account)  # multi-user (fork): at one known moment, after that backup
+    await background.run("account deletions", _finish_deletions)  # multi-user (fork): one that was cut off is finished
     # Write history entries that were spooled because a previous write failed, and keep retrying.
     await background.run("history recovery", audit.recover)
     await background.run("interrupted renames", persistence.finish_renames)  # first, so that every collection is there

@@ -33364,6 +33364,85 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Delete Account",
+        "description": "Delete an account recoverably: signed out, keys and invitations revoked, its work stopped, its data moved to the\nquarantine. Not the own account, not the last active administrator, not the account taken over from the single-user\nversion. Doing it again finishes an interrupted deletion.",
+        "operationId": "delete_account_api_v1_users__user_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The account's user name, typed out",
+              "title": "Confirm"
+            },
+            "description": "The account's user name, typed out"
+          },
+          {
+            "name": "export",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Write its personal backup first (data/backups/deleted-accounts/)",
+              "default": false,
+              "title": "Export"
+            },
+            "description": "Write its personal backup first (data/backups/deleted-accounts/)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/users/{user_id}/password": {
@@ -33407,6 +33486,184 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/deleted": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Deleted Accounts",
+        "description": "Deleted accounts whose data waits in the quarantine.",
+        "operationId": "deleted_accounts_api_v1_users_deleted_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DeletedAccount"
+                  },
+                  "type": "array",
+                  "title": "Response Deleted Accounts Api V1 Users Deleted Get"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/deleted/{entry}/restore": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Bring Back Account",
+        "description": "The account and its data back, deactivated: activate it when it may sign in again.",
+        "operationId": "bring_back_account_api_v1_users_deleted__entry__restore_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "entry",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entry"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/deleted/{entry}": {
+      "delete": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Purge Account",
+        "description": "Remove a deleted account's data for good.",
+        "operationId": "purge_account_api_v1_users_deleted__entry__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "entry",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entry"
+            }
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The account's user name, typed out",
+              "title": "Confirm"
+            },
+            "description": "The account's user name, typed out"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
                 }
               }
             }
@@ -33706,6 +33963,319 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/users/backup": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Export Every Account",
+        "description": "Every account's own data, one personal backup each, in one file. Shared data, the duel engine, scanner models and\ncaches are never in it.",
+        "operationId": "export_every_account_api_v1_users_backup_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "parts",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "routine",
+                "full"
+              ],
+              "type": "string",
+              "description": "routine: collections with their storages and decks; full: all of the account's own data",
+              "default": "full",
+              "title": "Parts"
+            },
+            "description": "routine: collections with their storages and decks; full: all of the account's own data"
+          },
+          {
+            "name": "with_sign_in",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Also accounts, keys and invitations (hashes only), under sign-in/",
+              "default": false,
+              "title": "With Sign In"
+            },
+            "description": "Also accounts, keys and invitations (hashes only), under sign-in/"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every account's personal backup",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/backup": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Export Account",
+        "description": "One account's personal backup, made by an administrator (audited).",
+        "operationId": "export_account_api_v1_users__user_id__backup_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "parts",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "routine",
+                "full"
+              ],
+              "type": "string",
+              "description": "routine: collections with their storages and decks; full: all of the account's own data",
+              "default": "full",
+              "title": "Parts"
+            },
+            "description": "routine: collections with their storages and decks; full: all of the account's own data"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The account's own data",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/backup/check": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Check Account Backup",
+        "description": "What restoring this backup into the account would write. Writes nothing.",
+        "operationId": "check_account_backup_api_v1_users__user_id__backup_check_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlan"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/zip": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/backup/restore": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Restore Account Backup",
+        "description": "Restore an account's data from its backup (an administrator's recovery, audited). Writes only into that account's\nfolder; its state before is saved there first. ``only`` brings back one deleted or damaged collection and leaves the\nrest as it is.",
+        "operationId": "restore_account_backup_api_v1_users__user_id__backup_restore_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The account's user name, typed out: this replaces its data",
+              "title": "Confirm"
+            },
+            "description": "The account's user name, typed out: this replaces its data"
+          },
+          {
+            "name": "only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Just these files or folders of the backup, such as collections/Main.json",
+              "title": "Only"
+            },
+            "description": "Just these files or folders of the backup, such as collections/Main.json"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlan"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/zip": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/invitations": {
@@ -39616,6 +40186,12 @@
           "decks": {
             "type": "integer",
             "title": "Decks"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "routine (collections and decks) or full",
+            "default": "full"
           },
           "replaced": {
             "items": {
@@ -51751,6 +52327,110 @@
           "collections"
         ],
         "title": "DeckToolsStatus"
+      },
+      "Deleted": {
+        "properties": {
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "quarantine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quarantine",
+            "description": "Where its data waits, in the data folder, until brought back or removed"
+          },
+          "export": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Export",
+            "description": "Its personal backup, if one was made first"
+          }
+        },
+        "type": "object",
+        "title": "Deleted"
+      },
+      "DeletedAccount": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The entry in the quarantine"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "deleted": {
+            "type": "string",
+            "title": "Deleted",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "DeletedAccount"
       },
       "DeletionsChanged": {
         "properties": {

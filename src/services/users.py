@@ -22,7 +22,7 @@ import stat
 import threading
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
-from typing import Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -315,6 +315,36 @@ class UserStore:
                 self._write(before, after, "activate" if active else "deactivate",
                             f"Account {after.username} {'activated' if active else 'deactivated'}")
             return after
+
+    def remove(self, user_id: str) -> Optional[User]:
+        """Take the account out of the list (deletion, src/services/account_deletion.py); its record is returned to be
+        kept in the quarantine. ``None``: it was not there (a deletion that is finished again)."""
+        with self._lock, lock_across_processes(self.path):
+            self._load()
+            before = self._users.get(user_id)
+            if before is None:
+                return None
+            if before.bootstrap:
+                raise AccountError("The taken-over account keeps data/, which holds the server's data as well: deactivate it instead.",
+                                   None, "taken_over")
+            if before.role == "admin" and before.active:
+                self._keep_an_admin(user_id)
+            self._write(before, None, "delete", f"Account {before.username} deleted")
+            return before
+
+    def bring_back(self, record: Dict[str, Any]) -> User:
+        """An account taken out by a deletion, back in the list: deactivated, so that an administrator decides when it
+        may sign in again. Its old sessions never count again."""
+        fields = User.__dataclass_fields__
+        user = replace(User(**{k: v for k, v in record.items() if k in fields}), active=False, sessions_after=_moment())
+        with self._lock, lock_across_processes(self.path):
+            self._load()
+            if user.id in self._users:
+                raise AccountError("This account is there already.", None, "exists")
+            if any(u.username.casefold() == user.username.casefold() for u in self._users.values()):
+                raise AccountError(f"Another account is called {user.username} now; rename it first.", "username", "taken")
+            self._write(None, user, "restore", f"Account {user.username} brought back")
+            return user
 
     def record_login(self, user_id: str) -> None:
         """When the account signed in last. Not in the history: it is no change of data."""

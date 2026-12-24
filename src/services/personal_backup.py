@@ -36,9 +36,13 @@ VERSION = 1
 MANIFEST = "manifest.json"
 # What is personal in the taken-over account's data/ (folders end with "/").
 OWNER_PATHS = ("collections/", "decks/", "ledger/", "purchases/", "imports/", "changelogs/", "duels/", "scans/cards/",
-               "advisor/exclusions.json", "preferences.json", "ui_state.json", "prices/collection_totals.json")
-# In another account's folder: everything is its own, but these are made again or local to this server.
-NOT_IN_BACKUP = ("backups/", "advisor/collections_state.json", "audit/", "operations/")
+               "advisor/exclusions.json", "preferences.json", "ui_state.json", "prices/collection_totals.json", "price_decisions.json")
+# In another account's folder: everything is its own, but these are made again or local to this server (camera pictures
+# of the scanner wait only until they are read).
+NOT_IN_BACKUP = ("backups/", "advisor/collections_state.json", "audit/", "operations/", "scan_frames/")
+# What a backup holds. The routine backup is what the owner keeps by hand (docs/Deployment-Proxmox.md): collections with
+# their storages and storage pictures, and decks; everything else of the account's own data only in a full backup.
+PARTS = {"routine": ("collections/", "decks/"), "full": None}
 MAX_FILES = 200_000
 MAX_BYTES = 4 * 1024 ** 3  # unpacked
 
@@ -78,12 +82,23 @@ def _walk(root: str, start: str, owner: bool) -> Iterable[Tuple[str, str]]:
                 yield rel, path
 
 
-def export(user_id: Optional[str], username: str, target: Any) -> Dict[str, Any]:
-    """Write the account's personal backup to ``target`` (a path or a binary file); returns its manifest."""
+def _in_part(rel: str, parts: str) -> bool:
+    if parts not in PARTS:
+        raise PersonalBackupError(f"A backup holds one of: {', '.join(PARTS)}")
+    wanted = PARTS[parts]
+    return wanted is None or any(rel.startswith(prefix) for prefix in wanted)
+
+
+def export(user_id: Optional[str], username: str, target: Any, parts: str = "full") -> Dict[str, Any]:
+    """Write the account's personal backup to ``target`` (a path or a binary file); returns its manifest. ``parts``:
+    ``routine`` (collections with storages, decks) or ``full`` (all of the account's own data)."""
     root, owner = user_scope.user_root(user_id), user_id in (None, user_scope.owner_id())
     files: Dict[str, str] = {}
+    _in_part("", parts)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as bundle:
         for rel, path in _files(root, owner):
+            if not _in_part(rel, parts):
+                continue
             digest = hashlib.sha256()
             with open(path, "rb") as handle, bundle.open(rel, "w", force_zip64=True) as out:
                 for chunk in iter(lambda: handle.read(1024 * 1024), b""):
@@ -91,7 +106,7 @@ def export(user_id: Optional[str], username: str, target: Any) -> Dict[str, Any]
                     out.write(chunk)
             files[rel] = digest.hexdigest()
         manifest = {"format": FORMAT, "version": VERSION, "account_id": user_id or user_scope.owner_id(), "username": username,
-                    "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "files": files}
+                    "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "parts": parts, "files": files}
         bundle.writestr(MANIFEST, json.dumps(manifest, indent=1))
     return manifest
 
@@ -130,13 +145,28 @@ def check(source: Any, user_id: Optional[str]) -> Dict[str, Any]:
             raise PersonalBackupError("The backup does not hold every file its manifest names")
         tops = sorted({name.split("/", 1)[0] + ("/" if "/" in name else "") for name in names})
         return {"account_id": manifest.get("account_id"), "username": manifest.get("username"), "created_at": manifest.get("created_at"),
+                "kind": manifest.get("parts", "full"),
                 "files": len(names), "bytes": sum(info.file_size for info in infos), "parts": tops,
                 "collections": sorted(n.split("/", 1)[1] for n in names if n.startswith("collections/") and n.count("/") == 1 and n.endswith(".json")),
                 "decks": sum(1 for n in names if n.startswith("decks/") and n.endswith(".ydk"))}
 
 
-def restore(source: Any, user_id: Optional[str], username: str) -> Dict[str, Any]:
-    """Replace the account's personal data with the backup's. The current state is saved first."""
+def _selected(names: Iterable[str], only: Optional[List[str]]) -> List[str]:
+    """The backup's files that ``only`` names: files (``collections/Main.json``) or folders (``decks/``)."""
+    names = list(names)
+    if only is None:
+        return names
+    chosen = [name for name in names if any(name == one or (one.endswith("/") and name.startswith(one)) for one in only)]
+    missing = [one for one in only if not any(name == one or (one.endswith("/") and name.startswith(one)) for name in names)]
+    if missing:
+        raise PersonalBackupError(f"The backup does not hold {', '.join(missing)}")
+    return chosen
+
+
+def restore(source: Any, user_id: Optional[str], username: str, only: Optional[List[str]] = None) -> Dict[str, Any]:
+    """Replace the account's personal data with the backup's. The current state is saved first. ``only``: just these files
+    or folders of the backup (a deleted or damaged collection); everything else stays as it is. A routine backup replaces
+    only its own parts (collections and decks)."""
     plan = check(source, user_id)
     root = user_scope.user_root(user_id)
     os.makedirs(root, exist_ok=True)
@@ -151,7 +181,9 @@ def restore(source: Any, user_id: Optional[str], username: str) -> Dict[str, Any
         try:
             with zipfile.ZipFile(source) as bundle:
                 manifest = json.loads(bundle.read(MANIFEST))
-                for name, digest in manifest["files"].items():
+                chosen = _selected(manifest["files"], only)
+                for name in chosen:
+                    digest = manifest["files"][name]
                     target = os.path.join(staging, *name.split("/"))
                     os.makedirs(os.path.dirname(target), exist_ok=True)
                     sha = hashlib.sha256()
@@ -162,11 +194,24 @@ def restore(source: Any, user_id: Optional[str], username: str) -> Dict[str, Any
                     if sha.hexdigest() != digest:
                         raise PersonalBackupError(f"{name} is damaged in the backup")
             owner = user_id in (None, user_scope.owner_id())
-            replaced = _swap_in(root, staging, owner, stamp)
+            if only is not None:
+                replaced = _swap_files(root, staging, chosen, stamp)
+            elif manifest.get("parts", "full") != "full":
+                replaced = _swap_files(root, staging, list(PARTS[manifest["parts"]]), stamp, whole=True)
+            else:
+                replaced = _swap_in(root, staging, owner, stamp)
         finally:
             shutil.rmtree(staging, ignore_errors=True)
-    user_scope.forget_instances()  # every per-account service reads the restored files anew
+    user_scope.forget_root(root, before=_stop_workers)  # this account's services read the restored files anew; the others go on
     return {**plan, "replaced": replaced, "saved_before": os.path.relpath(before, root)}
+
+
+def _stop_workers(instance: Any) -> None:
+    """A scan session that goes stops its worker, so that none reads pictures of a folder another session now has."""
+    from src.services.scan_session import ScanSession
+
+    if isinstance(instance, ScanSession):
+        instance.stop()
 
 
 def _swap_in(root: str, staging: str, owner: bool, stamp: str) -> List[str]:
@@ -189,6 +234,60 @@ def _swap_in(root: str, staging: str, owner: bool, stamp: str) -> List[str]:
         if os.path.lexists(old):
             shutil.rmtree(old) if os.path.isdir(old) and not os.path.islink(old) else os.remove(old)
     return replaced
+
+
+def _swap_files(root: str, staging: str, names: List[str], stamp: str, whole: bool = False) -> List[str]:
+    """Only these files (or, ``whole``, these folders as a whole) are replaced; the rest of the account stays."""
+    replaced = []
+    for name in names:
+        rel = name.rstrip("/")
+        current, restored = os.path.join(root, *rel.split("/")), os.path.join(staging, *rel.split("/"))
+        if not whole and not os.path.lexists(restored):
+            continue
+        old = f"{current}.before-restore-{stamp}"
+        if os.path.lexists(current):
+            os.replace(current, old)
+        if os.path.lexists(restored):
+            os.makedirs(os.path.dirname(current), exist_ok=True)
+            os.replace(restored, current)
+            replaced.append(name)
+        if os.path.lexists(old):
+            shutil.rmtree(old) if os.path.isdir(old) and not os.path.islink(old) else os.remove(old)
+    return replaced
+
+
+ALL_FORMAT = "openyugi-all-accounts-backup"
+
+
+def export_all(accounts: Iterable[Tuple[Optional[str], str]], target: Any, parts: str = "full",
+               with_sign_in: bool = False) -> Dict[str, Any]:
+    """Every account's personal backup in one file (``accounts/<id>.zip``), for administrators. ``with_sign_in``: also the
+    accounts, keys and invitations (hashes of passwords and keys, never the passwords or keys), kept apart under ``sign-in/``."""
+    import tempfile
+
+    listed = []
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_STORED, allowZip64=True) as bundle:
+        for user_id, username in accounts:
+            fd, path = tempfile.mkstemp(prefix=".openyugi-account-", suffix=".zip")
+            os.close(fd)
+            try:
+                manifest = export(user_id, username, path, parts)
+                bundle.write(path, f"accounts/{manifest['account_id']}.zip")
+            finally:
+                os.remove(path)
+            listed.append({"account_id": manifest["account_id"], "username": username, "files": len(manifest["files"])})
+        if with_sign_in:
+            from src.services import auth_middleware
+            from src.services.invitations import invitations
+            from src.services.users import user_store
+
+            for path in (user_store.path, invitations.path, auth_middleware.api_key_service.path):
+                if os.path.exists(path):
+                    bundle.write(path, f"sign-in/{os.path.basename(path)}")
+        summary = {"format": ALL_FORMAT, "version": VERSION, "parts": parts, "with_sign_in": with_sign_in,
+                   "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "accounts": listed}
+        bundle.writestr(MANIFEST, json.dumps(summary, indent=1))
+    return summary
 
 
 def to_bytes(user_id: Optional[str], username: str) -> bytes:
