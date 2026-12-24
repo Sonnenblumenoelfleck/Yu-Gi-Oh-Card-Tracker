@@ -828,3 +828,88 @@ server X → Y MB" lines show every expensive job and the server's memory before
 
 Rollback: `systemctl stop $SVC; as_app git -C $APP checkout -B main $(cat $BACKUP/previous-commit); systemctl start $SVC`.
 Older versions ignore `low_memory_mode` in `config.json`. No data needs restoring.
+
+# Upgrade to the upstream merge (React app, `release/2026-12-upstream-merge`)
+
+This release merges the original project's `main` (`0947da05`) into the fork. The original project replaced the
+NiceGUI pages with a React app that talks to the server only through `/api/v1`; every function of the fork was rebuilt
+on it (list: [Fork-Porting](Fork-Porting.md)). From `a71bb8e`, `6ad0afe1` (memory fix) or a later fork commit this
+section is enough. From `3400447` or `12e7c1d` follow "Upgrade to the fork's `main`" first.
+
+What changes for the container:
+- **Same port, same password.** `main.py` still reads `OPENYUGI_HOST` and `OPENYUGI_PORT`; the account and its
+  password stay in `config.json`. Sign in at `http://<address>:<port>/` (there is no `/login` page any more: a
+  health check that asked for it must ask for `/api/v1/session`, which answers 200).
+- **New addresses.** Engine duels: Decks → Engine duel (`/playtest/engine`); invitations of rooms are
+  `/duel/join/<code>?t=...` (rooms end with the server, as before). Price review: Money → Price review
+  (`/money/prices`). Settings → Prices, Duel engine, Deck tools, Performance.
+- **No Node, no new packages.** The built pages are part of the release (`src/web/dist`); `requirements.txt` did not
+  change.
+- **The first start makes a backup by itself** before the new version changes anything:
+  `data/backups/openyugi-before-update-v2-*.zip` (without card pictures), then migrates the data. This takes some
+  minutes with a large collection; the log says so. Keep the service running until the log shows
+  "Application startup complete".
+- `data/duel` (the duel engine) is reused unchanged. `OPENYUGI_SHOW_BROWSER` is no longer needed (harmless).
+- `OPENYUGI_AUTO_UPDATES=off` now stops every automatic request of the fork as well (data sources, duel engine
+  resources).
+
+```bash
+APP=/opt/openyugi; VENV=$APP/.venv; SVC=openyugi.service; PORT=8095
+FORK=https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker.git
+TARGET=release/2026-12-upstream-merge
+as_app() { runuser -u openyugi -- "$@"; }
+BACKUP=/root/openyugi-backup-$(date +%Y%m%d-%H%M%S); mkdir -p $BACKUP
+
+# 1 check: where you are, nothing tracked changed, which launcher runs
+PREVIOUS=$(as_app git -C $APP rev-parse --short HEAD); echo $PREVIOUS > $BACKUP/previous-commit
+as_app git -C $APP status --porcelain --untracked-files=no           # expect nothing
+systemctl cat $SVC | grep -E "ExecStart|Environment"                 # main.py, or a launcher that runs main.py?
+
+# 2 stop, then a complete backup of what cannot be rebuilt (data without pictures, config)
+systemctl stop $SVC
+tar -C $APP --exclude=./data/images --exclude=./data/img -czpf $BACKUP/data-config.tgz ./data ./config.json
+tar -tzf $BACKUP/data-config.tgz > /dev/null && echo "backup OK"
+
+# 3 fetch the release and switch to it (untracked data and config stay untouched)
+as_app git -C $APP fetch $FORK $TARGET
+as_app git -C $APP checkout -B upstream-merge FETCH_HEAD
+as_app git -C $APP log --oneline -1
+
+# 4 Python dependencies (unchanged; keeps the venv consistent)
+as_app $VENV/bin/pip install -r $APP/requirements.txt
+
+# 5 start; the first start backs up and migrates (minutes)
+systemctl start $SVC
+journalctl -u $SVC -f --no-pager | grep -m1 "Application startup complete"
+curl -s -w " %{http_code}\n" http://127.0.0.1:$PORT/api/v1/session          # {"signed_in":false,...} 200
+ls -l $APP/data/backups/                                                     # openyugi-before-update-v2-*.zip
+```
+
+A launcher (`server.py`) that runs `main.py` with `runpy` keeps working. One that was a copy of an old NiceGUI
+`main.py` does not start the new app: use the drop-in of step 10 above (it starts `main.py` with `OPENYUGI_PORT`).
+
+Check after the first update cycle and after a day (from the Proxmox host, `<id>` is the container):
+
+```bash
+pct exec <id> -- sh -c 'grep -E "^(anon|file) " /sys/fs/cgroup/memory.stat; cat /sys/fs/cgroup/memory.peak; grep oom_kill /sys/fs/cgroup/memory.events'
+pct exec <id> -- sh -c 'journalctl -u openyugi -n 3000 --no-pager | grep -E "ERROR|Heavy work" | tail -30'
+```
+
+### Rollback of the upstream merge
+
+The migrated data is meant for the new version. Go back with the data from before the upgrade (changes made after
+the upgrade are lost; export what you need first, e.g. decks as YDK):
+
+```bash
+systemctl stop $SVC
+as_app git -C $APP checkout -B main $(cat $BACKUP/previous-commit)
+mv $APP/data $APP/data.after-merge.$(date +%s)
+mkdir $APP/data && tar -C $APP -xzpf $BACKUP/data-config.tgz ./data ./config.json
+mv $APP/data.after-merge.*/images $APP/data.after-merge.*/img $APP/data/ 2>/dev/null   # pictures: unchanged format
+chown -R openyugi:openyugi $APP/data $APP/config.json
+systemctl start $SVC
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$PORT/   # 303 or 200 (the older pages)
+```
+
+The automatic backup `data/backups/openyugi-before-update-v2-*.zip` holds the same state and can be restored with
+the new version as well (`python -m src.cli backup restore FILE`, a dry run without `--yes`).
