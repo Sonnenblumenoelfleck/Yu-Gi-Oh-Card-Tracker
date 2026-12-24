@@ -133,3 +133,18 @@ def test_every_route_needing_admin_is_classified_as_server_or_personal(server): 
         for method in route.methods
         if not server_admin_only(route.path) and not any(route.path.startswith(p) for p in PERSONAL_ADMIN_ROUTES))
     assert unclassified == []
+
+
+def test_what_changes_every_accounts_values_is_for_administrators(server, two):  # noqa: F811
+    admin, alex, _made = two
+    for method, path, body in (
+        ("PUT", "/api/v1/prices/links", {"item": "card:1/v", "cardmarket_product": 5, "source": "manual"}),
+        ("DELETE", "/api/v1/prices/links?item=card:1/v", None),
+        ("POST", "/api/v1/prices/review/confirm", {"card_id": 1, "set_code": "A-1", "rarity": "Rare", "variant_id": "v", "product": 5}),
+        ("POST", "/api/v1/prices/points", {}),
+        ("PUT", "/api/v1/exchange-rates/USD/2026-12-01", {"per_eur": "1.1"}),
+    ):
+        answer = alex.request(method, path, json=body, headers=WEB)
+        assert answer.status_code == 403 and answer.json()["detail"] == "Only an administrator of the server can do this", (method, path)
+        assert admin.request(method, path, json=body, headers=WEB).status_code != 403, (method, path)
+    assert alex.get("/api/v1/prices/links", params={"item": "card:1/v"}).status_code != 403  # reading stays open

@@ -118,18 +118,32 @@ PERSONAL_ADMIN_ROUTES = (
 )
 
 
-def server_admin_only(path: str) -> bool:
-    return path == "/api/v1/settings" or any(path.startswith(prefix) for prefix in SERVER_ADMIN_PREFIXES)
+# Changes here alter what every account sees (which product a printing is, prices by hand, imported prices, exchange
+# rates by hand): administrators only, whatever the scope; reading stays open. Personal price overrides per account
+# are not built yet (docs/Roadmap.md).
+SERVER_ADMIN_CHANGES = (
+    (("PUT", "DELETE"), "/api/v1/prices/links"), (("POST",), "/api/v1/prices/review/"), (("POST",), "/api/v1/prices/points"),
+    (("POST",), "/api/v1/prices/imports"), (("PUT", "DELETE"), "/api/v1/exchange-rates/"),
+)
+
+
+def server_admin_only(path: str, method: str = "GET") -> bool:
+    if path == "/api/v1/settings" or any(path.startswith(prefix) for prefix in SERVER_ADMIN_PREFIXES):
+        return True
+    return any(method.upper() in methods and path.startswith(prefix) for methods, prefix in SERVER_ADMIN_CHANGES)
 
 
 def _check(request: HTTPConnection, principal: Principal, scope: str) -> Principal:
     allowed = scope != "admin" and suggest_may(request) if principal.scope == SUGGEST else scope_allows(principal.scope, scope)
     if not allowed:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Insufficient scope: requires '{scope}'")
-    if scope == "admin" and getattr(principal, "role", None) not in (None, "admin"):  # reading the shared catalog stays open to all
+    if getattr(principal, "role", None) not in (None, "admin"):
         route = request.scope.get("route")
         path = getattr(route, "path", None) or request.url.path
-        if server_admin_only(path):
+        method = request.scope.get("method", "GET")
+        # Routes needing admin: the server list; other routes: only the changes listed (reading the catalog stays open).
+        if (scope == "admin" and server_admin_only(path, method)) or (scope != "admin" and any(
+                method.upper() in methods and path.startswith(prefix) for methods, prefix in SERVER_ADMIN_CHANGES)):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only an administrator of the server can do this")
     return principal
 
