@@ -32,6 +32,8 @@ FILES = {"GET /api/v1/decks/{filename}/export", "GET /api/v1/images/{filename}",
 
 # Parts of typed answers that the schema leaves open. A page must not build on them; describe them first.
 OPEN_PARTS = {
+    # A notification's details depend on its kind (friend request, duel invitation, share, trade; docs/Social.md).
+    "GET /api/v1/social/notifications": {"[].data"},
     # Before and after are what the changed record looks like; every kind of record has its own.
     "GET /api/v1/history": {".items[].before", ".items[].after", ".items[].metadata"},
     "GET /api/v1/history/{entry_id}": {".before", ".after", ".metadata"},

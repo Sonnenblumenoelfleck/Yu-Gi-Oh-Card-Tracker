@@ -150,6 +150,9 @@ def _files(root):
 SHARED_WRITES = {
     "users.json": "the account list: the other account's own last sign-in and profile",
     "invitations.json": "not reachable by a user (administrators only); listed in case",
+    "social/relations.json": "relations between accounts (docs/Social.md): the writer's own requests; that nobody changes "
+                             "another account's relations is in tests/test_social.py",
+    "social/shares.json": "shares between accounts: the writer's own; read and revoke checks in tests/test_sharing.py",
 }
 
 

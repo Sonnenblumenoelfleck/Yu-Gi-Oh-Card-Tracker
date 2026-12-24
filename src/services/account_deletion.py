@@ -149,6 +149,12 @@ def _finish(journal: Dict[str, Any]) -> Dict[str, Any]:
                     invitations.revoke(invitation.id)
                 except Exception:  # used or expired meanwhile
                     pass
+        from src.services.social import social  # friends, requests, blocks, notifications (docs/Social.md)
+
+        social.forget(user_id)
+        from src.services.sharing import sharing
+
+        sharing.forget(user_id)
         mark("revoked")
     if step("stopped"):
         stop_services(user_id)

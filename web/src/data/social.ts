@@ -1,0 +1,14 @@
+import { queryOptions } from "@tanstack/react-query";
+
+import { api, take } from "../api/client";
+
+/** Friends, requests, blocked accounts and privacy of this account (fork, docs/Social.md). */
+export const friendsQuery = queryOptions({
+  queryKey: ["settings", "social"],
+  queryFn: ({ signal }) => take(api.GET("/api/v1/social", { signal })),
+});
+
+export const notificationsQuery = queryOptions({
+  queryKey: ["settings", "social", "notifications"],
+  queryFn: ({ signal }) => take(api.GET("/api/v1/social/notifications", { signal })),
+});

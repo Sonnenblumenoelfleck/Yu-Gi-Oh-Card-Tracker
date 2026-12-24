@@ -7040,6 +7040,307 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/social": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Overview
+         * @description Friends, requests both ways, blocked accounts and the privacy setting.
+         */
+        get: operations["overview_api_v1_social_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/social/friend-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Request
+         * @description A friend request by exact user name. The answer is the same whether the account exists and takes requests or not.
+         */
+        post: operations["send_request_api_v1_social_friend_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/social/friend-requests/{request_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept Request */
+        post: operations["accept_request_api_v1_social_friend_requests__request_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/social/friend-requests/{request_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline Request */
+        post: operations["decline_request_api_v1_social_friend_requests__request_id__decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/social/friend-requests/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Withdraw Request */
+        delete: operations["withdraw_request_api_v1_social_friend_requests__request_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/social/friends/{friend_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Friend
+         * @description What was shared between the two because they were friends ends as well.
+         */
+        delete: operations["remove_friend_api_v1_social_friends__friend_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/social/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Block
+         * @description The account can send nothing more and sees nothing of yours; friendship, requests and shares between you end.
+         */
+        post: operations["block_api_v1_social_blocks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/social/blocks/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Unblock */
+        delete: operations["unblock_api_v1_social_blocks__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/social/privacy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Privacy */
+        put: operations["set_privacy_api_v1_social_privacy_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/social/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Notifications
+         * @description Newest first: friend requests, accepted requests, duel invitations, shares, trade proposals.
+         */
+        get: operations["notifications_api_v1_social_notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/social/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark Read */
+        post: operations["mark_read_api_v1_social_notifications_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/social/duel-invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite To Duel
+         * @description Invite a friend to an engine duel room you host: the friend gets a notification with the room's link.
+         */
+        post: operations["invite_to_duel_api_v1_social_duel_invitations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/social/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Shares
+         * @description What this account shares, and with whom.
+         */
+        get: operations["my_shares_api_v1_social_shares_get"];
+        put?: never;
+        /**
+         * Share
+         * @description Share a deck or a collection of this account, read-only, with named accounts and/or friends.
+         */
+        post: operations["share_api_v1_social_shares_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/social/shares/{share_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Share */
+        delete: operations["revoke_share_api_v1_social_shares__share_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/social/shared-with-me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shared With Me */
+        get: operations["shared_with_me_api_v1_social_shared_with_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/social/shared-with-me/{share_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open Share
+         * @description A deck's cards (compare it with POST /decks/summary, which counts your copies and prices with your own pricing;
+         *     copy it with POST /decks), or a collection's cards and counts as far as the share allows.
+         */
+        get: operations["open_share_api_v1_social_shared_with_me__share_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -7628,7 +7929,8 @@ export interface paths {
         };
         /**
          * Export Backup
-         * @description Download a backup bundle of the whole instance (streamed from a temporary file).
+         * @description Download a backup bundle of the whole instance (streamed from a temporary file). Multi-user (fork): it holds every
+         *     account's data, so it is for administrators and is written to the history.
          *
          *     Refused with 409 while the catalog overlay migration is not ``done`` for every
          *     language (run ``POST /api/v1/db/overlay/migration`` first), unless
@@ -9801,6 +10103,17 @@ export interface components {
             /** Storage Position */
             storage_position?: string | null;
         };
+        /** Blocked */
+        Blocked: {
+            /** Id */
+            id: string;
+            /** Username */
+            username?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Since */
+            since: string;
+        };
         /** BoardCard */
         BoardCard: {
             /** Id */
@@ -9898,6 +10211,11 @@ export interface components {
              * @description Newest first
              */
             banished: components["schemas"]["BoardCard"][];
+        };
+        /** ByName */
+        ByName: {
+            /** Username */
+            username: string;
         };
         /** CameraRequest */
         CameraRequest: {
@@ -14116,6 +14434,19 @@ export interface components {
             turn: number;
             setup: components["schemas"]["DuelSetup"];
         };
+        /** DuelInvitation */
+        DuelInvitation: {
+            /**
+             * Friend
+             * @description The friend's account id
+             */
+            friend: string;
+            /**
+             * Room
+             * @description The code of an engine duel room you host
+             */
+            room: string;
+        };
         /** DuelLicenses */
         DuelLicenses: {
             /**
@@ -15577,6 +15908,17 @@ export interface components {
              */
             note: string;
         };
+        /** Friend */
+        Friend: {
+            /** Id */
+            id: string;
+            /** Username */
+            username?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Since */
+            since: string;
+        };
         /**
          * GeneratorAsk
          * @description What the decks may use and how they are built. Unset: the owner's defaults.
@@ -16683,6 +17025,14 @@ export interface components {
         ImportUrlRequest: {
             /** Url */
             url: string;
+        };
+        /** Incoming */
+        Incoming: {
+            /** Id */
+            id: string;
+            from: components["schemas"]["Someone"];
+            /** At */
+            at: string;
         };
         /** IndexState */
         IndexState: {
@@ -18355,6 +18705,11 @@ export interface components {
             vocabulary: string;
             features: components["schemas"]["Features"];
         };
+        /** Marked */
+        Marked: {
+            /** Marked */
+            marked: number;
+        };
         /** MechanicChoice */
         MechanicChoice: {
             /** Key */
@@ -18892,6 +19247,21 @@ export interface components {
             /** Refunded */
             refunded: string | null;
         };
+        /** Notification */
+        Notification: {
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** At */
+            at: string;
+            /** Read */
+            read: boolean;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+        };
         /** OfCard */
         OfCard: {
             /**
@@ -19256,7 +19626,7 @@ export interface components {
             /** Copies */
             copies: number;
             /** Rows */
-            rows: components["schemas"]["ShareOut"][];
+            rows: components["schemas"]["src__api__ledger_views__ShareOut"][];
             /** Left Out */
             left_out: components["schemas"]["LeftOutOut"][];
             /** Assumed Value */
@@ -19998,6 +20368,14 @@ export interface components {
             quantity: number;
             /** Unit Amount */
             unit_amount: string | null;
+        };
+        /** Outgoing */
+        Outgoing: {
+            /** Id */
+            id: string;
+            to: components["schemas"]["Someone"];
+            /** At */
+            at: string;
         };
         /**
          * OverlapOut
@@ -21424,6 +21802,15 @@ export interface components {
             /** Rarity */
             rarity: string[];
         };
+        /** Privacy */
+        Privacy: {
+            /**
+             * Requests
+             * @description Who may send friend requests
+             * @enum {string}
+             */
+            requests: "everybody" | "nobody";
+        };
         /** Problem */
         Problem: {
             /** Kind */
@@ -22429,6 +22816,14 @@ export interface components {
              * @description Purchases and sales whose exchange rate is not known
              */
             without_rate: number;
+        };
+        /** ReadAsk */
+        ReadAsk: {
+            /**
+             * Ids
+             * @description None: every notification
+             */
+            ids?: string[] | null;
         };
         /** ReadPriceFile */
         ReadPriceFile: {
@@ -24301,7 +24696,7 @@ export interface components {
              * Shared Decks
              * @description Only for the guest
              */
-            shared_decks?: components["schemas"]["SharedDeck"][];
+            shared_decks?: components["schemas"]["src__api__models_engine_duels__SharedDeck"][];
             /**
              * Duel
              * @description The running duel; this side plays it with its room token
@@ -26185,6 +26580,11 @@ export interface components {
             /** Orders Without Seller */
             orders_without_seller: number;
         };
+        /** Sent */
+        Sent: {
+            /** Message */
+            message: string;
+        };
         /** SessionState */
         SessionState: {
             /** Signed In */
@@ -26510,24 +26910,101 @@ export interface components {
              */
             version?: string | null;
         };
-        /** ShareOut */
-        ShareOut: {
-            item: components["schemas"]["ItemRef"];
-            /** Quantity */
-            quantity: number;
-            /** Value Each */
-            value_each: string | null;
-            /** Amount */
-            amount: string;
-            /** Lot Id */
-            lot_id: string | null;
+        /** ShareAsk */
+        ShareAsk: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "deck" | "collection";
+            /**
+             * Target
+             * @description A deck as `group/Name.ydk` (`main/` for the root), or a collection file
+             */
+            target: string;
+            /**
+             * Usernames
+             * @description Accounts to share with, by user name
+             */
+            usernames?: string[];
+            /**
+             * Friends
+             * @description Also every friend, as they are when they look
+             * @default false
+             */
+            friends: boolean;
+            /**
+             * Extras
+             * @description A collection also shows prices paid, storage places
+             */
+            extras?: ("prices" | "storage")[];
         };
-        /** SharedDeck */
-        SharedDeck: {
+        /** ShareContent */
+        ShareContent: {
             /** Id */
             id: string;
-            /** Label */
-            label: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            owner: components["schemas"]["Someone"];
+            /** Extras */
+            extras: string[];
+            deck?: components["schemas"]["src__api__routes_social__SharedDeck"] | null;
+            collection?: components["schemas"]["SharedCollection"] | null;
+        };
+        /** SharedCollection */
+        SharedCollection: {
+            /** Name */
+            name: string;
+            /** Copies */
+            copies: number;
+            /** Rows */
+            rows: components["schemas"]["SharedRow"][];
+        };
+        /** SharedRow */
+        SharedRow: {
+            /** Card Id */
+            card_id: number;
+            /** Set Code */
+            set_code?: string | null;
+            /** Rarity */
+            rarity?: string | null;
+            /** Image Id */
+            image_id?: number | null;
+            /** Quantity */
+            quantity: number;
+            /** Condition */
+            condition?: string | null;
+            /** Language */
+            language?: string | null;
+            /**
+             * First Edition
+             * @default false
+             */
+            first_edition: boolean;
+            /** Storage */
+            storage?: string | null;
+            /** Position */
+            position?: string | null;
+            /** Purchase Price */
+            purchase_price?: number | null;
+            /** Purchase Date */
+            purchase_date?: string | null;
+        };
+        /** SharedWithMe */
+        SharedWithMe: {
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            owner: components["schemas"]["Someone"];
+            /** Extras */
+            extras: string[];
+            /** At */
+            at: string;
         };
         /** ShopLine */
         ShopLine: {
@@ -26747,6 +27224,27 @@ export interface components {
             before: number;
             /** Days */
             days: string[];
+        };
+        /** SocialOverview */
+        SocialOverview: {
+            /** Friends */
+            friends: components["schemas"]["Friend"][];
+            /** Incoming */
+            incoming: components["schemas"]["Incoming"][];
+            /** Outgoing */
+            outgoing: components["schemas"]["Outgoing"][];
+            /** Blocked */
+            blocked: components["schemas"]["Blocked"][];
+            privacy: components["schemas"]["Privacy"];
+        };
+        /** Someone */
+        Someone: {
+            /** Id */
+            id: string;
+            /** Username */
+            username?: string | null;
+            /** Display Name */
+            display_name?: string | null;
         };
         /**
          * Source
@@ -28442,6 +28940,18 @@ export interface components {
             /** Source */
             source: string;
         };
+        /** ShareOut */
+        src__api__ledger_views__ShareOut: {
+            item: components["schemas"]["ItemRef"];
+            /** Quantity */
+            quantity: number;
+            /** Value Each */
+            value_each: string | null;
+            /** Amount */
+            amount: string;
+            /** Lot Id */
+            lot_id: string | null;
+        };
         /** SourceOut */
         src__api__ledger_views__SourceOut: {
             /** Lot */
@@ -28490,6 +29000,13 @@ export interface components {
             quantity: number;
             /** @description For one copy; null: unknown */
             price: components["schemas"]["CardPrice"] | null;
+        };
+        /** SharedDeck */
+        src__api__models_engine_duels__SharedDeck: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
         };
         /** MissingCard */
         src__api__models_generator__MissingCard: {
@@ -28635,6 +29152,32 @@ export interface components {
              * @description `current.answer` of a `save_conflict`: keep the edits where both changed something
              */
             overwrite?: string | null;
+        };
+        /** ShareOut */
+        src__api__routes_social__ShareOut: {
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Target */
+            target: string;
+            /** Users */
+            users: components["schemas"]["Someone"][];
+            /** Friends */
+            friends: boolean;
+            /** Extras */
+            extras: string[];
+            /** At */
+            at: string;
+        };
+        /** SharedDeck */
+        src__api__routes_social__SharedDeck: {
+            /** Main */
+            main: number[];
+            /** Extra */
+            extra: number[];
+            /** Side */
+            side: number[];
         };
         /** PricePoint */
         src__api__routes_values__PricePoint: {
@@ -47370,6 +47913,686 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BanListUndone"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    overview_api_v1_social_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialOverview"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    send_request_api_v1_social_friend_requests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ByName"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sent"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    accept_request_api_v1_social_friend_requests__request_id__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialOverview"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    decline_request_api_v1_social_friend_requests__request_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialOverview"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    withdraw_request_api_v1_social_friend_requests__request_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialOverview"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_friend_api_v1_social_friends__friend_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                friend_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialOverview"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    block_api_v1_social_blocks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ByName"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialOverview"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unblock_api_v1_social_blocks__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialOverview"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_privacy_api_v1_social_privacy_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Privacy"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Privacy"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    notifications_api_v1_social_notifications_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notification"][];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    mark_read_api_v1_social_notifications_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Marked"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    invite_to_duel_api_v1_social_duel_invitations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuelInvitation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    my_shares_api_v1_social_shares_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["src__api__routes_social__ShareOut"][];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    share_api_v1_social_shares_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["src__api__routes_social__ShareOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    revoke_share_api_v1_social_shares__share_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                share_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    shared_with_me_api_v1_social_shared_with_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedWithMe"][];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    open_share_api_v1_social_shared_with_me__share_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                share_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareContent"];
                 };
             };
             /** @description The request was refused */

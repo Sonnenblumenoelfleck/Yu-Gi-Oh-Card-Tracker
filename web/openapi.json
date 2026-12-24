@@ -33192,6 +33192,930 @@
         }
       }
     },
+    "/api/v1/social": {
+      "get": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Overview",
+        "description": "Friends, requests both ways, blocked accounts and the privacy setting.",
+        "operationId": "overview_api_v1_social_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialOverview"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/social/friend-requests": {
+      "post": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Send Request",
+        "description": "A friend request by exact user name. The answer is the same whether the account exists and takes requests or not.",
+        "operationId": "send_request_api_v1_social_friend_requests_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ByName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sent"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/social/friend-requests/{request_id}/accept": {
+      "post": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Accept Request",
+        "operationId": "accept_request_api_v1_social_friend_requests__request_id__accept_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Request Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialOverview"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/social/friend-requests/{request_id}/decline": {
+      "post": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Decline Request",
+        "operationId": "decline_request_api_v1_social_friend_requests__request_id__decline_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Request Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialOverview"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/social/friend-requests/{request_id}": {
+      "delete": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Withdraw Request",
+        "operationId": "withdraw_request_api_v1_social_friend_requests__request_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Request Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialOverview"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/social/friends/{friend_id}": {
+      "delete": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Remove Friend",
+        "description": "What was shared between the two because they were friends ends as well.",
+        "operationId": "remove_friend_api_v1_social_friends__friend_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "friend_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Friend Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialOverview"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/social/blocks": {
+      "post": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Block",
+        "description": "The account can send nothing more and sees nothing of yours; friendship, requests and shares between you end.",
+        "operationId": "block_api_v1_social_blocks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ByName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialOverview"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/social/blocks/{user_id}": {
+      "delete": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Unblock",
+        "operationId": "unblock_api_v1_social_blocks__user_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialOverview"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/social/privacy": {
+      "put": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Set Privacy",
+        "operationId": "set_privacy_api_v1_social_privacy_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Privacy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Privacy"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/social/notifications": {
+      "get": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Notifications",
+        "description": "Newest first: friend requests, accepted requests, duel invitations, shares, trade proposals.",
+        "operationId": "notifications_api_v1_social_notifications_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Notification"
+                  },
+                  "type": "array",
+                  "title": "Response Notifications Api V1 Social Notifications Get"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/social/notifications/read": {
+      "post": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Mark Read",
+        "operationId": "mark_read_api_v1_social_notifications_read_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Marked"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/social/duel-invitations": {
+      "post": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Invite To Duel",
+        "description": "Invite a friend to an engine duel room you host: the friend gets a notification with the room's link.",
+        "operationId": "invite_to_duel_api_v1_social_duel_invitations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuelInvitation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/social/shares": {
+      "get": {
+        "tags": [
+          "social"
+        ],
+        "summary": "My Shares",
+        "description": "What this account shares, and with whom.",
+        "operationId": "my_shares_api_v1_social_shares_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/src__api__routes_social__ShareOut"
+                  },
+                  "type": "array",
+                  "title": "Response My Shares Api V1 Social Shares Get"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Share",
+        "description": "Share a deck or a collection of this account, read-only, with named accounts and/or friends.",
+        "operationId": "share_api_v1_social_shares_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/src__api__routes_social__ShareOut"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/social/shares/{share_id}": {
+      "delete": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Revoke Share",
+        "operationId": "revoke_share_api_v1_social_shares__share_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "share_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Share Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/social/shared-with-me": {
+      "get": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Shared With Me",
+        "operationId": "shared_with_me_api_v1_social_shared_with_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SharedWithMe"
+                  },
+                  "type": "array",
+                  "title": "Response Shared With Me Api V1 Social Shared With Me Get"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/social/shared-with-me/{share_id}": {
+      "get": {
+        "tags": [
+          "social"
+        ],
+        "summary": "Open Share",
+        "description": "A deck's cards (compare it with POST /decks/summary, which counts your copies and prices with your own pricing;\ncopy it with POST /decks), or a collection's cards and counts as far as the share allows.",
+        "operationId": "open_share_api_v1_social_shared_with_me__share_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "share_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Share Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareContent"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users": {
       "get": {
         "tags": [
@@ -35324,7 +36248,7 @@
           "backup"
         ],
         "summary": "Export Backup",
-        "description": "Download a backup bundle of the whole instance (streamed from a temporary file).\n\nRefused with 409 while the catalog overlay migration is not ``done`` for every\nlanguage (run ``POST /api/v1/db/overlay/migration`` first), unless\n``allow_pending_migration=true``: the manifest's ``overlay_migration`` then lists each\nlanguage's status and the restored instance migrates with the same result.",
+        "description": "Download a backup bundle of the whole instance (streamed from a temporary file). Multi-user (fork): it holds every\naccount's data, so it is for administrators and is written to the history.\n\nRefused with 409 while the catalog overlay migration is not ``done`` for every\nlanguage (run ``POST /api/v1/db/overlay/migration`` first), unless\n``allow_pending_migration=true``: the manifest's ``overlay_migration`` then lists each\nlanguage's status and the restored instance migrates with the same result.",
         "operationId": "export_backup_api_v1_backup_export_get",
         "security": [
           {
@@ -41383,6 +42307,46 @@
         ],
         "title": "BatchSet"
       },
+      "Blocked": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "since": {
+            "type": "string",
+            "title": "Since"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "since"
+        ],
+        "title": "Blocked"
+      },
       "BoardCard": {
         "properties": {
           "id": {
@@ -41655,6 +42619,22 @@
           "banished"
         ],
         "title": "BoardSide"
+      },
+      "ByName": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Username"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "title": "ByName"
       },
       "CameraRequest": {
         "properties": {
@@ -53236,6 +54216,31 @@
         ],
         "title": "DuelInfo"
       },
+      "DuelInvitation": {
+        "properties": {
+          "friend": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 32,
+            "title": "Friend",
+            "description": "The friend's account id"
+          },
+          "room": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 4,
+            "title": "Room",
+            "description": "The code of an engine duel room you host"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "friend",
+          "room"
+        ],
+        "title": "DuelInvitation"
+      },
       "DuelLicenses": {
         "properties": {
           "source": {
@@ -56985,6 +57990,46 @@
         ],
         "title": "FormatChoice"
       },
+      "Friend": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "since": {
+            "type": "string",
+            "title": "Since"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "since"
+        ],
+        "title": "Friend"
+      },
       "GeneratorAsk": {
         "properties": {
           "collections": {
@@ -59984,6 +61029,28 @@
           "url"
         ],
         "title": "ImportUrlRequest"
+      },
+      "Incoming": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "from": {
+            "$ref": "#/components/schemas/Someone"
+          },
+          "at": {
+            "type": "string",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "from",
+          "at"
+        ],
+        "title": "Incoming"
       },
       "IndexState": {
         "properties": {
@@ -64214,6 +65281,19 @@
         ],
         "title": "Manifest"
       },
+      "Marked": {
+        "properties": {
+          "marked": {
+            "type": "integer",
+            "title": "Marked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "marked"
+        ],
+        "title": "Marked"
+      },
       "MechanicChoice": {
         "properties": {
           "key": {
@@ -65514,6 +66594,40 @@
         ],
         "title": "NotReceivedOut"
       },
+      "Notification": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "at": {
+            "type": "string",
+            "title": "At"
+          },
+          "read": {
+            "type": "boolean",
+            "title": "Read"
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "at",
+          "read",
+          "data"
+        ],
+        "title": "Notification"
+      },
       "OfCard": {
         "properties": {
           "action": {
@@ -66328,7 +67442,7 @@
           },
           "rows": {
             "items": {
-              "$ref": "#/components/schemas/ShareOut"
+              "$ref": "#/components/schemas/src__api__ledger_views__ShareOut"
             },
             "type": "array",
             "title": "Rows"
@@ -68735,6 +69849,28 @@
         ],
         "title": "OrderedOut",
         "description": "What had been ordered, if the seller sent something else."
+      },
+      "Outgoing": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "to": {
+            "$ref": "#/components/schemas/Someone"
+          },
+          "at": {
+            "type": "string",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "to",
+          "at"
+        ],
+        "title": "Outgoing"
       },
       "OverlapOut": {
         "properties": {
@@ -72324,6 +73460,24 @@
         ],
         "title": "PrintingPrices"
       },
+      "Privacy": {
+        "properties": {
+          "requests": {
+            "type": "string",
+            "enum": [
+              "everybody",
+              "nobody"
+            ],
+            "title": "Requests",
+            "description": "Who may send friend requests"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requests"
+        ],
+        "title": "Privacy"
+      },
       "Problem": {
         "properties": {
           "kind": {
@@ -74747,6 +75901,29 @@
           "without_rate"
         ],
         "title": "RatesOut"
+      },
+      "ReadAsk": {
+        "properties": {
+          "ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ids",
+            "description": "None: every notification"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ReadAsk"
       },
       "ReadPriceFile": {
         "properties": {
@@ -79632,7 +80809,7 @@
           },
           "shared_decks": {
             "items": {
-              "$ref": "#/components/schemas/SharedDeck"
+              "$ref": "#/components/schemas/src__api__models_engine_duels__SharedDeck"
             },
             "type": "array",
             "title": "Shared Decks",
@@ -85009,6 +86186,19 @@
         ],
         "title": "SellersOut"
       },
+      "Sent": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "Sent"
+      },
       "SessionState": {
         "properties": {
           "signed_in": {
@@ -85825,69 +87015,301 @@
         ],
         "title": "SettingsResponse"
       },
-      "ShareOut": {
+      "ShareAsk": {
         "properties": {
-          "item": {
-            "$ref": "#/components/schemas/ItemRef"
-          },
-          "quantity": {
-            "type": "integer",
-            "title": "Quantity"
-          },
-          "value_each": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Value Each"
-          },
-          "amount": {
+          "kind": {
             "type": "string",
-            "title": "Amount"
-          },
-          "lot_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "enum": [
+              "deck",
+              "collection"
             ],
-            "title": "Lot Id"
+            "title": "Kind"
+          },
+          "target": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Target",
+            "description": "A deck as `group/Name.ydk` (`main/` for the root), or a collection file"
+          },
+          "usernames": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Usernames",
+            "description": "Accounts to share with, by user name"
+          },
+          "friends": {
+            "type": "boolean",
+            "title": "Friends",
+            "description": "Also every friend, as they are when they look",
+            "default": false
+          },
+          "extras": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "prices",
+                "storage"
+              ]
+            },
+            "type": "array",
+            "title": "Extras",
+            "description": "A collection also shows prices paid, storage places"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
-          "item",
-          "quantity",
-          "value_each",
-          "amount",
-          "lot_id"
+          "kind",
+          "target"
         ],
-        "title": "ShareOut"
+        "title": "ShareAsk"
       },
-      "SharedDeck": {
+      "ShareContent": {
         "properties": {
           "id": {
             "type": "string",
             "title": "Id"
           },
-          "label": {
+          "kind": {
             "type": "string",
-            "title": "Label"
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/Someone"
+          },
+          "extras": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Extras"
+          },
+          "deck": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/src__api__routes_social__SharedDeck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "collection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SharedCollection"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
           "id",
-          "label"
+          "kind",
+          "name",
+          "owner",
+          "extras"
         ],
-        "title": "SharedDeck"
+        "title": "ShareContent"
+      },
+      "SharedCollection": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "copies": {
+            "type": "integer",
+            "title": "Copies"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SharedRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "copies",
+          "rows"
+        ],
+        "title": "SharedCollection"
+      },
+      "SharedRow": {
+        "properties": {
+          "card_id": {
+            "type": "integer",
+            "title": "Card Id"
+          },
+          "set_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set Code"
+          },
+          "rarity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rarity"
+          },
+          "image_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Id"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "condition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condition"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "first_edition": {
+            "type": "boolean",
+            "title": "First Edition",
+            "default": false
+          },
+          "storage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storage"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "purchase_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Price"
+          },
+          "purchase_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id",
+          "quantity"
+        ],
+        "title": "SharedRow"
+      },
+      "SharedWithMe": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/Someone"
+          },
+          "extras": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Extras"
+          },
+          "at": {
+            "type": "string",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "owner",
+          "extras",
+          "at"
+        ],
+        "title": "SharedWithMe"
       },
       "ShopLine": {
         "properties": {
@@ -86429,6 +87851,85 @@
         ],
         "title": "SmallerDownload",
         "description": "A file with clearly fewer entries than the last good one. It is believed on the third day with this size."
+      },
+      "SocialOverview": {
+        "properties": {
+          "friends": {
+            "items": {
+              "$ref": "#/components/schemas/Friend"
+            },
+            "type": "array",
+            "title": "Friends"
+          },
+          "incoming": {
+            "items": {
+              "$ref": "#/components/schemas/Incoming"
+            },
+            "type": "array",
+            "title": "Incoming"
+          },
+          "outgoing": {
+            "items": {
+              "$ref": "#/components/schemas/Outgoing"
+            },
+            "type": "array",
+            "title": "Outgoing"
+          },
+          "blocked": {
+            "items": {
+              "$ref": "#/components/schemas/Blocked"
+            },
+            "type": "array",
+            "title": "Blocked"
+          },
+          "privacy": {
+            "$ref": "#/components/schemas/Privacy"
+          }
+        },
+        "type": "object",
+        "required": [
+          "friends",
+          "incoming",
+          "outgoing",
+          "blocked",
+          "privacy"
+        ],
+        "title": "SocialOverview"
+      },
+      "Someone": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "Someone"
       },
       "Source": {
         "properties": {
@@ -90917,6 +92418,52 @@
         ],
         "title": "WhoAmIResponse"
       },
+      "src__api__ledger_views__ShareOut": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ItemRef"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "value_each": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Each"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "lot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lot Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item",
+          "quantity",
+          "value_each",
+          "amount",
+          "lot_id"
+        ],
+        "title": "ShareOut"
+      },
       "src__api__ledger_views__SourceOut": {
         "properties": {
           "lot": {
@@ -91033,6 +92580,24 @@
           "price"
         ],
         "title": "MissingCard"
+      },
+      "src__api__models_engine_duels__SharedDeck": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "SharedDeck"
       },
       "src__api__models_generator__MissingCard": {
         "properties": {
@@ -91397,6 +92962,87 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RestoreRequest"
+      },
+      "src__api__routes_social__ShareOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/Someone"
+            },
+            "type": "array",
+            "title": "Users"
+          },
+          "friends": {
+            "type": "boolean",
+            "title": "Friends"
+          },
+          "extras": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Extras"
+          },
+          "at": {
+            "type": "string",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "target",
+          "users",
+          "friends",
+          "extras",
+          "at"
+        ],
+        "title": "ShareOut"
+      },
+      "src__api__routes_social__SharedDeck": {
+        "properties": {
+          "main": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Main"
+          },
+          "extra": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Extra"
+          },
+          "side": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Side"
+          }
+        },
+        "type": "object",
+        "required": [
+          "main",
+          "extra",
+          "side"
+        ],
+        "title": "SharedDeck"
       },
       "src__api__routes_values__PricePoint": {
         "properties": {

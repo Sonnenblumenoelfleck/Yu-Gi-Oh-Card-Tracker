@@ -459,6 +459,23 @@ ROUTES = [  # (method, path, minimum scope)
     ("GET", "/api/v1/settings/pricing", "admin"),
     ("PATCH", "/api/v1/settings/pricing", "admin"),
     ("GET", "/api/v1/prices/certainty?item=card:1/v", "read"),
+    ("GET", "/api/v1/social", "read"),  # social (fork, docs/Social.md)
+    ("POST", "/api/v1/social/friend-requests", "write"),
+    ("POST", "/api/v1/social/friend-requests/FR/accept", "write"),
+    ("POST", "/api/v1/social/friend-requests/FR/decline", "write"),
+    ("DELETE", "/api/v1/social/friend-requests/FR", "write"),
+    ("DELETE", "/api/v1/social/friends/U", "write"),
+    ("POST", "/api/v1/social/blocks", "write"),
+    ("DELETE", "/api/v1/social/blocks/U", "write"),
+    ("PUT", "/api/v1/social/privacy", "write"),
+    ("GET", "/api/v1/social/notifications", "read"),
+    ("POST", "/api/v1/social/notifications/read", "write"),
+    ("POST", "/api/v1/social/duel-invitations", "write"),
+    ("GET", "/api/v1/social/shares", "read"),
+    ("POST", "/api/v1/social/shares", "write"),
+    ("DELETE", "/api/v1/social/shares/SH", "write"),
+    ("GET", "/api/v1/social/shared-with-me", "read"),
+    ("GET", "/api/v1/social/shared-with-me/SH", "read"),
     ("GET", "/api/v1/prices/rule", "read"),  # multi-user (fork): an account's own price decisions
     ("PATCH", "/api/v1/prices/rule", "write"),
     ("DELETE", "/api/v1/prices/rule", "write"),
@@ -605,6 +622,9 @@ def test_all_new_routes_are_listed_in_the_scope_table():
         path = re.sub(r"/engine-duels/rooms/R(?=/|$)", "/engine-duels/rooms/{code}", path)
         path = re.sub(r"/users/U(?=/|$)", "/users/{user_id}", path)
         path = re.sub(r"/users/deleted/Q(?=/|$)", "/users/deleted/{entry}", path)
+        path = re.sub(r"/friend-requests/FR(?=/|$)", "/friend-requests/{request_id}", path)
+        path = re.sub(r"/(shares|shared-with-me)/SH$", r"/\1/{share_id}", path)
+        path = re.sub(r"/social/friends/U$", "/social/friends/{friend_id}", path).replace("/social/blocks/U", "/social/blocks/{user_id}")
         path = re.sub(r"/invitations/I$", "/invitations/{invitation_id}", path)
         return re.sub(r"/decks/X(?=/|$)", "/decks/{filename}", path)
 

@@ -1,7 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
+import { api, take } from "../../api/client";
 import { messageOf } from "../../api/errors";
+import { friendsQuery } from "../../data/social";
 import { Button } from "../../ui/Button";
 import { Select, TextArea, TextField } from "../../ui/Field";
 import { LoadingRows } from "../../ui/Loading";
@@ -73,6 +75,7 @@ function Lobby({ link, room, decks, onClose }: { link: RoomLink; room: RoomState
           <Button onClick={() => void copy()}>Copy</Button>
         </div>
       )}
+      {host && <InviteFriend code={room.code} />}
       <div className="playtest-engine-grid">
         <TextField label="Your name" maxLength={40} value={name} onChange={({ target }) => setName(target.value)} onBlur={() => void run(() => link.rename(name))} />
         {decks.length > 0 && (
@@ -96,5 +99,33 @@ function Lobby({ link, room, decks, onClose }: { link: RoomLink; room: RoomState
       </ul>
       {room.last && <p>Last duel: {room.last.winner ? `${room.last.winner} won` : "draw"}{room.last.reason ? ` (${room.last.reason})` : ""}. Ready again for a rematch.</p>}
     </section>
+  );
+}
+
+/** Multi-user (fork, docs/Social.md): the room's link straight to a friend, as a notification. */
+function InviteFriend({ code }: { code: string }) {
+  const { data } = useQuery(friendsQuery);
+  const [friend, setFriend] = useState("");
+  const [sending, setSending] = useState(false);
+  if (!data || data.friends.length === 0) return null;
+  const send = async () => {
+    setSending(true);
+    try {
+      await take(api.POST("/api/v1/social/duel-invitations", { body: { friend, room: code } }));
+      say("Invited");
+    } catch (failed) {
+      say(messageOf(failed), { bad: true });
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <div className="playtest-engine-invite">
+      <Select label="Invite a friend" value={friend} onChange={({ target }) => setFriend(target.value)}>
+        <option value="">Choose a friend</option>
+        {data.friends.map((one) => <option key={one.id} value={one.id}>{one.display_name || one.username}</option>)}
+      </Select>
+      <Button disabled={!friend || sending} busy={sending} onClick={() => void send()}>Invite</Button>
+    </div>
   );
 }
