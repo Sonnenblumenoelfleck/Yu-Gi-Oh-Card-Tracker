@@ -29,7 +29,7 @@ from email.utils import parsedate_to_datetime
 from typing import IO, Any, Awaitable, Callable, Dict, Iterator, List, Mapping, Optional, Tuple
 from urllib.parse import urlsplit
 
-from src.core.file_locks import lock_across_processes
+from src.core.file_locks import lock_across_processes, lock_for  # noqa: F401  (lock_for: part of what upstream imports from here)
 from src.services.offload import io_bound
 
 logger = logging.getLogger(__name__)
