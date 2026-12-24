@@ -24,7 +24,7 @@ Progress on `feature/multi-user-support`:
 | H resources | done: at most 2 generations and 3 engine duels per account, on top of the server's limits (`3d3fd563`) |
 | I audit | done: every GET route (146) and every write route (237 calls, path parameters with the first account's names and ids) by a second account: no sentinel in any answer, the same answer as for a name that never existed, and no file of the first account changed (`tests/test_user_leak_scan.py`) |
 | K measurements | done: 1, 2, 5, 10, 20 accounts, 538 MB each time (docs/MultiUser.md) |
-| L release | open |
+| L release | in progress: pytest green apart from the three known upstream failures; browser suite being compared with the React release (a sign-in race and the scan saving were found and fixed: `fe1fc587`, `f116e408`); not published until the browser results match |
 
 Checkpoints: `f8d12c57` (B1), `ecc2e6ae` (B2, C start), `0de5a295` (ledger family, history), `c611840a` (live,
 storage pictures, preferences), `6a12faec` (values), `af2e15fc` (server-only price changes), `97fe2518` (role check on
