@@ -110,12 +110,11 @@ SERVER_ADMIN_PREFIXES = (
     "/api/v1/backup/", "/api/v1/scan/lab", "/api/v1/scan/second-look", "/api/v1/advisor/index", "/api/v1/editions/index",
     "/api/v1/history/legacy-import",
     "/api/v1/jobs/",  # every job is the server's (pictures, prices, backups, updates)
-    # not yet kept per account (milestone C):
-    "/api/v1/recovery/",
 )
 # Routes needing ``admin`` that are about the account's own data: every account may, with a credential strong enough.
 PERSONAL_ADMIN_ROUTES = (
     "/api/v1/collections/", "/api/v1/deck-folders", "/api/v1/decks/", "/api/v1/card-scans/", "/api/v1/ledger/",
+    "/api/v1/recovery/",
 )
 
 
