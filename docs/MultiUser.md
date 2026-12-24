@@ -112,7 +112,13 @@ At the first start of this version (a new data version, so the original project'
 5. Data whose owner cannot be told (none expected in a single-user installation) is not guessed: it stays in place and
    is listed for an administrator.
 
-Rollback: stop, check out the release, restore `openyugi-before-update-v3-*.zip` (or the manual backup).
+Tested (`tests/test_upgrade_to_multi_user.py`, and on a copy of a real older fork installation: 4 collections, 374
+copies, 8 decks, 9 duels, the same before and after; nothing moved): the account is taken over with its name and
+password, old keys act for it, old sessions end once, a second start changes nothing.
+
+Rollback: stop and check out the release. The older version reads `config.json` (unchanged), `data/` (unchanged) and
+`sessions.json` (it ignores the new field). Accounts made after the upgrade, and their data in `data/users/`, are not
+reachable with the older version (export them first: their personal backups).
 
 ## 5. Stages and acceptance criteria
 
