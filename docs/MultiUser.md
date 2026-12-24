@@ -1,0 +1,107 @@
+# Multi-user support: inventory, architecture, plan
+
+Branch `feature/multi-user-support`, based on the tested React release (tag `checkpoint-react-release-2026-12`,
+`4c9aba30`). Goal: several accounts on one server, each with its own collections, decks, storage and everything else
+personal; shared card data, prices and engine resources once for all. Several sign-ins to one shared collection is
+not the goal.
+
+## 1. What the original project has (24 December 2026)
+
+| Part | State | Where |
+| --- | --- | --- |
+| Account | exactly one, in `config.json` (`auth_username`, `auth_password_hash`, scrypt via Werkzeug) | `src/services/auth_service.py` ("Single-user authentication") |
+| Sessions | server-side, hashed tokens, sliding lifetime, revision per password; no user | `src/web/sessions.py`, `data/sessions.json` |
+| API keys | hashed, scopes `read` / `write` / `admin`, expiry, revocation; no owner | `src/services/api_key_service.py`, `data/api_keys.json` |
+| Principal of a request | kind, name, scope, key or session id; no user id | `src/api/auth.py` |
+| Actor of an operation | context variable, set by the middleware, follows into threads (`io_bound`) and the history | `src/core/actor_context.py` |
+| Scope rule | GET `read`, changes `write`, settings, catalog and updates `admin` | `src/api/auth.py`, `AGENTS.md` |
+| Duel guest | token of one room, public routes `/api/v1/duel-public` | fork, `src/api/routes_duel_public.py` |
+
+Everything personal is global: every service is one module-level instance with fixed paths under `data/`.
+
+## 2. Classification of the persisted data
+
+**Owned by one user** (moves to `data/users/<user id>/`, same layout below it):
+
+| Data | Path today | Service |
+| --- | --- | --- |
+| Collections, storage definitions and assignments, storage pictures | `collections/`, `collections/storage/` | `persistence`, `storage_service`, `operations` |
+| Decks, deck folders, notes, deck library index | `decks/`, `decks/.deck_library.json` | `persistence`, `deck_library_service` |
+| Purchases, sales, ledger, openings, sealed products | `ledger/`, `purchases/`, … (`journal.jsonl`) | `ledger_service`, `purchases_service`, `sale_service`, `product_service`, `opening_service`, `results_service` |
+| Imports in progress | `imports/` | `import_draft_service` |
+| Scans, scan sessions, review queue, own card scans | `scans/`, `scan_frames/`, `review_queue.json`, card scan links | `scan_session`, `review_desk`, `scan_saver`, `card_scans` |
+| Preferences, scanner settings | `preferences.json`, `scanner_config.json` | `preferences` |
+| Value per collection and day | `prices/collection_totals.json`, `prices/valuation_history.json` | `collection_totals`, `valuation_history` |
+| Prices entered by hand for own copies | price history entries of kind "manual" | `pricing_service` (to separate from shared links) |
+| History of own changes | `audit/` entries about own collections, decks, ledger | `audit` (to route per entity) |
+| Changelogs (undo) | `changelogs/` | `changelog_manager` |
+| Deck Advisor state per collection, exclusions, generator results, generation settings | `advisor/sync_state.json`, `advisor/exclusions.json`, jobs | advisor and generator services |
+| Duels: history and replays; manual playtest duels | `duels/` | `duel.history`, `playtest_duels` |
+| Jobs and their results | `jobs/` | `jobs` |
+| API keys, sessions | `api_keys.json`, `sessions.json` | gain an owner (stay in one file each) |
+| Personal backups | `backups/` (user exports) | backup service |
+
+**Shared by all**: card databases and overlay (`db/`), catalog state (`catalog/`), card and set pictures
+(`images/`, `img/`, `sets/`, `flags/`), sources and price datasets (`sources/`, `prices/raw`, `prices/series`,
+`prices/current.json.gz`, `prices/links.json.gz`, `rates.json`), ban lists, Deck Advisor card index and edition
+index (`advisor/index.json.gz`, `editions.json.gz`, `card_facts.json`), duel engine (`duel/`), OCR models.
+
+**Restricted administrative data**: server settings (`config.json`), the account list, update and source settings,
+automatic backups of the whole server, diagnostics, global product links stated for everyone
+(`prices/recorded_links.json`).
+
+**Needs a decision per entry**: stated product links. Today one statement changes the value for everybody. Plan: the
+shared link list stays, managed by administrators only (it identifies products, it is not a price); a user's own
+price for a copy is personal.
+
+## 3. Architecture
+
+Decision: **keep the JSON persistence; one data folder per user**, selected per request through the actor that the
+middleware already sets. No new database. Reasons: the original project's persistence, locking, atomic writes, audit
+and backup all work on files; a per-user folder keeps every existing write path, lock and test; backup and restore of
+one user is one folder; cross-user collisions and path traversal are impossible by construction because a user never
+names a folder; no migration of formats, only of places.
+
+- **Users**: `data/users.json` (atomic writes, cross-process lock). Record: immutable id (128-bit random, hex), unique
+  username (compared case-insensitively), display name, optional email, role (`admin`, `user`), active, password hash
+  (Werkzeug scrypt, as today), created, last sign-in, password revision. Folders are named by id only.
+- **Principal and actor** gain `user_id` and `role`. Sessions and API keys gain `user_id`; a key's scope can never
+  exceed its owner's role (`user`: up to `write`; `admin`: up to `admin`).
+- **Personal services**: the module-level instances become proxies (`UserScoped`) that hand every call to the
+  instance of the current user, made lazily with the user's folder and kept in a bounded cache. Code that imports
+  `persistence` keeps working; a call without a user (background) must name one (`acting_as`), otherwise it fails
+  instead of touching someone's data.
+- **Background jobs** that work on personal data (values per collection, advisor index sync) iterate over the active
+  users, each in its own context.
+- **Shared caches** (card database, search index, price book, advisor card index) stay single instances.
+- **Duel guests** stay outside the account system: room token only.
+
+## 4. Migration of an existing installation
+
+At the first start of this version (a new data version, so the original project's automatic backup
+`openyugi-before-update-v3-*.zip` runs first):
+
+1. The account in `config.json` becomes the first user, role `admin`, same username and password hash.
+2. Its personal data moves into `data/users/<id>/` by renaming within the same file system (no copy, no download).
+   A journal (`data/users/migration.json`) records every step; an interrupted migration continues where it stopped;
+   a finished one does nothing again.
+3. Sessions and API keys get this user as owner.
+4. Before it is marked done, the migration counts collections, cards, decks, storage entries and ledger lines before
+   and after; a difference stops it with the reason (Settings shows it, the data stays where it was).
+5. Data whose owner cannot be told (none expected in a single-user installation) is not guessed: it stays in place and
+   is listed for an administrator.
+
+Rollback: stop, check out the release, restore `openyugi-before-update-v3-*.zip` (or the manual backup).
+
+## 5. Stages and acceptance criteria
+
+| Stage | Content | Accepted when |
+| --- | --- | --- |
+| B1 | users store, sign-in per user, password change and reset, sessions and keys with owner, activation, last sign-in, roles | two users sign in independently; revocation and deactivation end sessions and keys at once; no plaintext anywhere; tests |
+| B2 | roles and scopes: admin routes for admins only, users up to `write`; administrators reach other users' data only through named admin functions | a scope table test per route and role |
+| B3 | invitations (single use, expiry, revocation, rate limit), registration off by default, optional open registration | token reuse, expiry and escalation tests |
+| C | per-user folders and `UserScoped` services; background jobs per user; shared data once | two-user sentinel tests over every route that returns personal data; memory with 1 and 20 accounts |
+| D | migration with journal, counts, idempotence, interruption | repeated and interrupted migrations on copies of real older installations |
+| E | account menu, Settings → Users, invitations, personal dashboard | browser tests at 390 and 1440 px |
+| F, G | advisor, generator and duels per user | job and replay isolation tests |
+| H–L | resource limits, security audit, backups per user, measurements with 1–20 accounts, release | see the brief |
