@@ -106,7 +106,7 @@ def require_scope(scope: str) -> Callable[..., Principal]:
 # whose data is not yet kept per account is here as well, until it is. tests/test_users.py checks that every route
 # needing ``admin`` is either here or listed as personal (PERSONAL_ADMIN_ROUTES).
 SERVER_ADMIN_PREFIXES = (
-    "/api/v1/users", "/api/v1/settings", "/api/v1/updates", "/api/v1/db/", "/api/v1/banlists", "/api/v1/images/",
+    "/api/v1/users", "/api/v1/invitations", "/api/v1/registration", "/api/v1/settings", "/api/v1/updates", "/api/v1/db/", "/api/v1/banlists", "/api/v1/images/",
     "/api/v1/backup/", "/api/v1/scan/lab", "/api/v1/scan/second-look", "/api/v1/advisor/index", "/api/v1/editions/index",
     "/api/v1/history/legacy-import",
     "/api/v1/jobs/",  # every job is the server's (pictures, prices, backups, updates)

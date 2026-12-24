@@ -66,7 +66,9 @@ async def get_session(request: Request) -> SessionState:
     """Whether this browser is signed in. Answers 200 either way."""
     principal = getattr(request.state, PRINCIPAL_STATE_ATTR, None)
     if principal is None or principal.kind != "user":
-        return SessionState(signed_in=False)
+        from src.services.invitations import invitations
+
+        return SessionState(signed_in=False, registration=await _io_bound(invitations.mode))
     user = await _io_bound(user_store.get, principal.user_id or "")
     return SessionState(signed_in=False) if user is None else await _signed_in(user)
 

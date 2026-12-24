@@ -23,6 +23,8 @@ from src.web.session_cookie import cookie_header, session_token, sets_session_co
 PROTECTED_PREFIXES = ('/api', '/media')
 # Signing in, asking whether one is signed in, and signing out work without a session.
 SESSION_PATH = '/api/v1/session'
+# Making an account with an invitation (or with open registration) works without a session as well (routes_users).
+REGISTER_PATH = '/api/v1/session/register'
 # The guest of a duel room has no account: its routes check the room's guest token themselves (routes_duel_public).
 DUEL_GUEST_PREFIX = '/api/v1/duel-public/'
 # Without a session nobody can send more than a sign-in needs.
@@ -170,7 +172,7 @@ class AuthenticationMiddleware:
 
     async def _session_request(self, request: Request, scope: Scope, receive: Receive, send: Send) -> None:
         principal, renew = await session_principal(request)
-        public = scope['path'] == SESSION_PATH or scope['path'].startswith(DUEL_GUEST_PREFIX)
+        public = scope['path'] in (SESSION_PATH, REGISTER_PATH) or scope['path'].startswith(DUEL_GUEST_PREFIX)
         if principal is None and not public:
             response = json_error(401, 'Not authenticated', {'WWW-Authenticate': 'Bearer'})
             await response(scope, receive, send)

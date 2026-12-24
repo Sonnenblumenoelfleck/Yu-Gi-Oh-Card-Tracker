@@ -100,6 +100,10 @@ def own_accounts(tmp_path, monkeypatch):
     monkeypatch.setattr(users.user_store, "path", str(tmp_path / "users.json"))
     monkeypatch.setattr(users.user_store, "_users", {})
     monkeypatch.setattr(users.user_store, "_signature", None)
+    from src.services import invitations
+
+    monkeypatch.setattr(invitations.invitations, "path", str(tmp_path / "invitations.json"))
+    monkeypatch.setattr(invitations.invitations, "policy_path", str(tmp_path / "registration.json"))
     return users.user_store
 
 

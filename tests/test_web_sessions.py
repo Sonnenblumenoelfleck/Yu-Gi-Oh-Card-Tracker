@@ -119,7 +119,7 @@ def test_device_label(agent, label):
 def test_sign_in_sets_a_strict_cookie_and_opens_the_api(server):
     client = server.browser(signed_in=False)
     assert client.get(SESSION).json() == {"signed_in": False, "username": None, "default_password": False, "live": None,
-                                          "user_id": None, "display_name": None, "email": None, "role": None}
+                                          "user_id": None, "display_name": None, "email": None, "role": None, "registration": "invite"}
     assert client.get(DATA).status_code == 401
 
     response = client.post(SESSION, json=ACCOUNT, headers=WEB)
