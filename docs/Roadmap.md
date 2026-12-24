@@ -21,20 +21,23 @@ Progress on `feature/multi-user-support`:
 | D migration | done: nothing moves; account taken over with name and password; old keys stay its own; old sessions end once; tested on a built old installation and a copy of a real one (`65b798e4`) |
 | E interface | done: Settings → Users, invitations, registration policy, account link in the menu, profile, own data download and restore, `/register` (`dcdd0650`) |
 | J backups | personal backup and restore done (`6d0aeae4`); administrator restore for another account: open |
-| H, I, K, L | open: concurrency limits per account, audit of every route with two sentinel accounts, measurements with 1–20 accounts, release |
+| H resources | done: at most 2 generations and 3 engine duels per account, on top of the server's limits (`3d3fd563`) |
+| I audit | done: every GET route (146) and every write route (237 calls, path parameters with the first account's names and ids) by a second account: no sentinel in any answer, the same answer as for a name that never existed, and no file of the first account changed (`tests/test_user_leak_scan.py`) |
+| K measurements | done: 1, 2, 5, 10, 20 accounts, 538 MB each time (docs/MultiUser.md) |
+| L release | open |
 
 Checkpoints: `f8d12c57` (B1), `ecc2e6ae` (B2, C start), `0de5a295` (ledger family, history), `c611840a` (live,
 storage pictures, preferences), `6a12faec` (values), `af2e15fc` (server-only price changes), `97fe2518` (role check on
 the matched path, scanner held back), `796aa738` (duels), `e9a57da3` (advisor, generator), `58a5cce6` (playtest,
 recovery). Tests: `tests/test_users.py`, `tests/test_user_isolation.py`, `tests/test_user_values.py`.
 
-Next steps, in order: scanner lent per account; I audit of every route with two sentinel accounts; H concurrency
-limits per account; K measurements with 1–20 accounts; personal price overrides, pricing mode and scanner settings
-per account; administrator restore of another account; L release.
+Next steps, in order: L release (show the push, release PR into the fork's main); then scanner lent per account,
+personal price overrides, pricing mode and scanner settings per account, administrator restore of another account,
+deleting an account with its export.
 
-**Not releasable yet.** Until every personal service is kept per account, a standard user's `write` routes still reach
-the taken-over account's ledger, purchases, scans and the other services not yet isolated. Nothing of this branch is
-published before milestone C is complete and audited.
+**Known limits of this branch** (in the release notes): the scanner is for administrators only; prices, the pricing
+mode and price overrides are the server's; an administrator cannot restore another account's backup; accounts cannot
+be deleted yet (only deactivated).
 
 ## Done
 
@@ -57,6 +60,7 @@ browser 1736 passed, 16 failed (13 identical with the original project, 3 pass a
 
 - Tests failing on the original project as well: `test_interrupted_rename` (2), `test_scan_filing` (changing),
   `test_history_lines::test_a_corrected_card_was_not_bought_again` (order of equal times).
+- Multi-user branch, full run at `91dcaf68`: 6620 passed, 3 failed (the three above), 9 skipped.
 - WebKit cannot run on the development machine.
 - Deck Generator euro budget bug is still in the fork's earlier published branches (fixed from the React release on).
 
