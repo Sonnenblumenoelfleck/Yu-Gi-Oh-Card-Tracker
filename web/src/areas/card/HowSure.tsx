@@ -36,7 +36,7 @@ const METHODS: Record<string, string> = {
 };
 const FIGURES = [["trend", "Trend"], ["low", "Lowest offer"], ["avg", "Average sale"], ["avg1", "1-day average"], ["avg7", "7-day average"], ["avg30", "30-day average"]] as const;
 
-export function HowSure({ item }: { item: string }) {
+export function HowSure({ item, settled = true }: { item: string; settled?: boolean }) {
   const { data, error } = useQuery(certaintyQuery(item));
   if (!data) return error ? <Note kind="bad">{messageOf(error)}</Note> : null;
   const sure = SURE[data.certainty] ?? SURE.unknown!;
@@ -65,7 +65,7 @@ export function HowSure({ item }: { item: string }) {
           {data.rate && data.tcgplayer_date && <p className="small">TCGplayer of {data.tcgplayer_date}; 1 EUR = {data.rate.toFixed(4)} USD (ECB, {data.rate_date}).</p>}
         </Fold>
       )}
-      <OwnPrice item={item} />
+      {settled && <OwnPrice item={item} />}
     </section>
   );
 }

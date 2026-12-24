@@ -213,3 +213,15 @@ def test_the_engine_calling_back_while_a_request_holds_the_session_never_deadloc
     reader.join(10)
     assert not reader.is_alive(), "the reading waits for the request, which waits for the reading"
     assert finished and "card-a1" in alex.state.items
+
+
+def test_the_scan_session_answers_where_the_scanners_packages_are_missing(monkeypatch):
+    """The core's package is there, its packages (OpenCV) are not: no text reader to choose, never an error."""
+    from src.services import scan_core
+
+    def missing():
+        raise ModuleNotFoundError("No module named 'cv2'")
+
+    monkeypatch.setattr(scan_core, "installed", lambda: True)
+    monkeypatch.setattr(scan_core, "_engine_type", missing)
+    assert ScanCore(SimpleNamespace(_cards_cache={})).readers() == []
