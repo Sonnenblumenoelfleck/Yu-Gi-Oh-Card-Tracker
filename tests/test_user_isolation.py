@@ -177,3 +177,29 @@ def test_duel_history_is_per_account(two, monkeypatch, tmp_path):
     assert os.path.exists(tmp_path / "data" / "users" / alex_id / "duels" / "replays" / "duelalex1.json")
     with acting_as(Actor(kind="user", name="admin", user_id=None)):
         assert history.load_replay("duelalex1") is None  # another account's replay is not found
+
+
+def test_advisor_set_aside_cards_are_per_account(two, tmp_path):
+    admin, alex, alex_id = two
+    assert admin.put("/api/v1/advisor/set-aside", json={"deck": "main/Same Deck", "cards": [1001, 1002]}, headers=WEB).status_code == 200
+    assert alex.get("/api/v1/advisor/set-aside", params={"deck": "main/Same Deck"}).json()["cards"] == []
+    assert alex.put("/api/v1/advisor/set-aside", json={"deck": "main/Same Deck", "cards": [1003]}, headers=WEB).status_code == 200
+    assert [c for c in admin.get("/api/v1/advisor/set-aside", params={"deck": "main/Same Deck"}).json()["cards"]] == [1001, 1002]
+    assert os.path.exists(tmp_path / "data" / "users" / alex_id / "advisor" / "exclusions.json")
+
+
+def test_a_generation_job_is_its_starters_only(two, monkeypatch):
+    from src.services.advisor.runtime import generator_service
+
+    async def nothing(job):  # the job itself is not the point here
+        job.status = "done"
+
+    monkeypatch.setattr(generator_service, "_run_job", nothing)
+    admin, alex, _ = two
+    started = admin.post("/api/v1/generator/jobs", json={"ownership": "any", "count": 1, "effort": "fast"}, headers=WEB)
+    assert started.status_code == 202, started.text
+    job = started.json()["id"]
+    assert admin.get(f"/api/v1/generator/jobs/{job}").status_code == 200
+    assert alex.get(f"/api/v1/generator/jobs/{job}").status_code == 404
+    assert alex.delete(f"/api/v1/generator/jobs/{job}", headers=WEB).status_code == 404
+    assert admin.get(f"/api/v1/generator/jobs/{job}").status_code == 200

@@ -52,7 +52,9 @@ async def generation(job_id: str) -> Dict[str, Any]:
 
 @router.delete("/generator/jobs/{job_id}", status_code=204)
 async def stop_generation(job_id: str) -> Response:
-    """Stop a generation; its worker is gone when this answers."""
+    """Stop a generation; its worker is gone when this answers. Another account's generation is not found."""
+    if not generator.is_own(job_id):
+        raise HTTPException(404, "There is no such generation")
     if not await generator.cancel(job_id):
         raise HTTPException(409, "This generation is not running")
     return Response(status_code=204)

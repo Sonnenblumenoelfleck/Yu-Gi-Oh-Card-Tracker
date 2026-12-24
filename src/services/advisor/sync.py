@@ -27,7 +27,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
 
-from src.core import change_feed
+from src.core import change_feed, user_scope
 
 from .builder import _atomic_write
 from .inventory import InventoryIndex
@@ -45,6 +45,16 @@ INTERVALS = [1, 5, 10, 15, 30, 60]
 DEBOUNCE_SECONDS = 2.0
 
 
+class _Holding:
+    """One account's availability index and its state."""
+
+    def __init__(self, inventory: InventoryIndex, state: Dict[str, Any], save: Callable[[], None]) -> None:
+        self.inventory, self.state, self.save = inventory, state, save
+        inventory.revision = int(state.get("collection_revision", 0))
+        self.loaded = False
+        self.pending = False
+
+
 class IndexSync:
     def __init__(self, data_dir: str, advisor_dir: str, advisor_service: Any, edition_service: Any,
                  config_get: Optional[Callable[[str, Any], Any]] = None):
@@ -52,11 +62,11 @@ class IndexSync:
         self.dir = advisor_dir
         self.advisor = advisor_service
         self.editions = edition_service
-        self.inventory = InventoryIndex(data_dir)
+        # Multi-user (fork): what an account owns is its own; the synergy and edition indexes stay shared.
+        self._holdings = user_scope.UserScoped(self._holding_for)
         self._cfg = config_get
         self.state_path = os.path.join(advisor_dir, "sync_state.json")
         self.state: Dict[str, Any] = self._load_state()
-        self.inventory.revision = int(self.state.get("collection_revision", 0))
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._debounce: Optional[asyncio.TimerHandle] = None
         self._refreshing = False
@@ -65,7 +75,6 @@ class IndexSync:
         self._lock = threading.Lock()
         self._unsubscribe = change_feed.subscribe(self._on_change)
         self._bg: Optional[asyncio.Task] = None
-        self.loaded = False
 
     # ------------------------------------------------------------------ config / state
     def cfg(self, key: str) -> Any:
@@ -94,40 +103,70 @@ class IndexSync:
     def attach(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
 
-    # ------------------------------------------------------------------ collections
+    # ------------------------------------------------------------------ collections (per account)
+    def _holding_for(self, root: str) -> "_Holding":
+        if root == user_scope.DATA_ROOT:  # the taken-over account: its state stays in sync_state.json
+            return _Holding(InventoryIndex(self.data_dir), self.state, self._save_state)
+        path = os.path.join(root, "advisor", "collections_state.json")
+        try:
+            with open(path, encoding="utf-8") as fh:
+                state = json.load(fh)
+        except (OSError, ValueError):
+            state = {}
+
+        def save() -> None:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".tmp", "w", encoding="utf-8") as fh:
+                json.dump(state, fh)
+            os.replace(path + ".tmp", path)
+        return _Holding(InventoryIndex(root), state, save)
+
+    @property
+    def inventory(self) -> InventoryIndex:
+        """What the current account owns."""
+        return self._holdings.inventory
+
+    @property
+    def loaded(self) -> bool:
+        return self._holdings.loaded
+
     def refresh_collections(self, force: bool = False) -> Dict[str, Any]:
-        """Synchronous (thread-safe) refresh of the collection availability index."""
+        """Synchronous (thread-safe) refresh of the current account's collection availability index."""
+        holding: _Holding = self._holdings.current()
         with self._lock:
             t0 = time.perf_counter()
             full = force or not self.cfg("advisor_sync_incremental")
-            known = self.state.get("collections") or {}
-            res = self.inventory.refresh(force=full, known=known if not self.loaded else None)
-            if not self.loaded:
+            state, inventory = holding.state, holding.inventory
+            known = state.get("collections") or {}
+            res = inventory.refresh(force=full, known=known if not holding.loaded else None)
+            if not holding.loaded:
                 # first load after start: the revision only changes if content differs from the persisted state
-                self.loaded = True
-                shas = self.inventory.shas()
-                changed = shas != known
-                self.inventory.revision = int(self.state.get("collection_revision", 0)) + (1 if changed else 0)
-                res["revision"] = self.inventory.revision
-            self.state["collections"] = self.inventory.shas()
-            self.state["collection_revision"] = self.inventory.revision
-            self.state["last_collection_refresh"] = time.strftime("%Y-%m-%dT%H:%M:%S")
-            self.state["last_collection_ms"] = round((time.perf_counter() - t0) * 1000, 2)
-            self._save_state()
-            self.pending.pop("collections", None)
+                holding.loaded = True
+                changed = inventory.shas() != known
+                inventory.revision = int(state.get("collection_revision", 0)) + (1 if changed else 0)
+                res["revision"] = inventory.revision
+            state["collections"] = inventory.shas()
+            state["collection_revision"] = inventory.revision
+            state["last_collection_refresh"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+            state["last_collection_ms"] = round((time.perf_counter() - t0) * 1000, 2)
+            holding.save()
+            holding.pending = False
             return res
 
     def ensure_collections_current(self) -> Dict[str, Any]:
         """Cheap check used before every ownership-dependent result (stat only when unchanged)."""
-        changed, gone = self.inventory.stat_changes()
-        if changed or gone or not self.loaded or self.pending.get("collections"):
+        holding: _Holding = self._holdings.current()
+        changed, gone = holding.inventory.stat_changes()
+        if changed or gone or not holding.loaded or holding.pending:
             return self.refresh_collections()
-        return {"unchanged": True, "revision": self.inventory.revision}
+        return {"unchanged": True, "revision": holding.inventory.revision}
 
     # ------------------------------------------------------------------ change feed (debounced)
     def _on_change(self, kind: str, name: str) -> None:
         if kind not in ("collection", "deck"):
             return
+        if kind == "collection":
+            self._holdings.pending = True  # the account whose collection changed (the context of the write)
         self.pending["collections" if kind == "collection" else "decks"] = time.time()
         if kind != "collection" or not self.cfg("advisor_sync_on_change") or self._loop is None:
             return
