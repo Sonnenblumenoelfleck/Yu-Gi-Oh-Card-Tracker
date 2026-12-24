@@ -100,3 +100,63 @@ def test_the_ledger_is_per_account(two, tmp_path):
         for path in ("/api/v1/ledger/lots", "/api/v1/ledger/status", "/api/v1/ledger/balance", "/api/v1/ledger/operations", "/api/v1/purchases"):
             assert other not in client.get(path).text, path
     assert os.path.exists(tmp_path / "data" / "users" / alex_id / "ledger" / "journal.jsonl")
+
+
+def _png() -> bytes:
+    import io
+
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (8, 8), (200, 30, 30)).save(out, "PNG")
+    return out.getvalue()
+
+
+PNG = _png()
+
+
+def test_storages_their_pictures_and_preferences_are_per_account(two, tmp_path):
+    admin, alex, alex_id = two
+    assert admin.post("/api/v1/collections", json={"name": SENTINEL_A}, headers=WEB).status_code == 201
+    made = admin.post(f"/api/v1/collections/{SENTINEL_A}.json/storage", json={"name": "Vault Box", "type": "Box"}, headers=WEB)
+    assert made.status_code in (200, 201), made.text
+    uploaded = admin.post(f"/api/v1/collections/{SENTINEL_A}.json/storage/Vault Box/image", files={"file": ("x.png", PNG, "image/png")}, headers=WEB)
+    assert uploaded.status_code in (200, 201), uploaded.text
+    picture = uploaded.json()["image_path"]
+    assert admin.get(f"/media/storage/{picture}").status_code == 200
+    assert alex.get(f"/media/storage/{picture}").status_code == 404  # not by guessing its name
+    assert not os.path.exists(tmp_path / "data" / "users" / alex_id / "collections" / "storage" / picture)
+    # Preferences: the collection last opened is the account's own choice.
+    assert alex.post("/api/v1/collections", json={"name": SENTINEL_B}, headers=WEB).status_code == 201
+    assert admin.patch("/api/v1/preferences", json={"collection": f"{SENTINEL_A}.json"}, headers=WEB).status_code == 200
+    assert alex.patch("/api/v1/preferences", json={"collection": f"{SENTINEL_B}.json"}, headers=WEB).status_code == 200
+    assert admin.get("/api/v1/preferences").json()["collection"] == f"{SENTINEL_A}.json"
+    assert alex.get("/api/v1/preferences").json()["collection"] == f"{SENTINEL_B}.json"
+    assert SENTINEL_A not in alex.get("/api/v1/preferences").text
+
+
+def test_live_news_of_one_account_never_reaches_another(two, monkeypatch):
+    from src.web import live
+
+    channel = live.Channel(server_id="here", keep=50)
+    monkeypatch.setattr(live, "channel", channel)
+    channel.start()
+    try:
+        admin, alex, _ = two
+        start = channel.position
+        assert admin.post("/api/v1/collections", json={"name": SENTINEL_A}, headers=WEB).status_code == 201
+        _buy(admin, SENTINEL_A)
+        live.channel.publish("changes", "changed", {"areas": ["app"]}, owner=None)  # the server's own news
+
+        def news(client):
+            answer = client.get("/api/v1/live/poll", params={"after": start, "server_id": "here", "topics": ["collection", "changes", "jobs", "scan"]})
+            assert answer.status_code == 200, answer.text
+            return answer.json()["events"]
+
+        mine, theirs = news(admin), news(alex)
+        assert any(SENTINEL_A in json.dumps(event) for event in mine)
+        assert not any(SENTINEL_A in json.dumps(event) for event in theirs)
+        # Alex hears the server's news, and nothing of the other account.
+        assert [(e["topic"], e["data"]) for e in theirs] == [("changes", {"areas": ["app"]})]
+    finally:
+        channel.stop()

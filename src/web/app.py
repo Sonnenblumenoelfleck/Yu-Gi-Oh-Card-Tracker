@@ -111,8 +111,17 @@ def _with_api(app: FastAPI) -> FastAPI:
     return app
 
 
+def _accounts_ready() -> None:
+    """Multi-user (fork): the account list exists before anything else, so the single-user version's account is taken
+    over at one known moment (docs/MultiUser.md). A damaged list stops the start: nobody could sign in."""
+    from src.services.users import user_store
+
+    user_store.list()
+
+
 def create_app() -> FastAPI:
     fork_services.install()  # before any card database is loaded
+    _accounts_ready()
     atexit.register(fork_services.kill_engine_workers)
     # The built-in docs pages would load scripts from another site; see src/api/docs.py.
     app = FastAPI(title=TITLE, version=API_VERSION, lifespan=lifespan, openapi_url=None, docs_url=None, redoc_url=None)

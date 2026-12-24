@@ -392,9 +392,13 @@ _owner_cache: Dict[str, str] = {}  # users file -> id of its taken-over account 
 
 
 def _owner() -> Optional[str]:
+    """Reads only, never makes the first account: without an account list the installation is still a single-user one,
+    whose data is in data/ (``user_scope.DATA_ROOT``) all the same."""
     path = os.path.abspath(user_store.path)
+    if not os.path.exists(path):
+        return None
     found = _owner_cache.get(path)
-    if found is None or not os.path.exists(path):
+    if found is None:
         found = owner_of_old_keys(user_store)
         if found:
             _owner_cache[path] = found

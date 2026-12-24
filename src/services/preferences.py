@@ -8,6 +8,7 @@ import logging
 import os
 from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
+from src.core import user_scope
 from src.core import live
 from src.core import persistence as persistence_module
 from src.core.file_locks import lock_for
@@ -23,11 +24,12 @@ OLDER = "older_pages"  # marks that the choices of the pages before the web app 
 
 
 def preferences_path() -> str:
-    return os.path.join(persistence_module.DATA_DIR, "preferences.json")
+    """The current account's preferences (multi-user, fork)."""
+    return os.path.join(user_scope.current_root(), "preferences.json")
 
 
 def _files() -> List[str]:
-    return collections_in(os.path.join(persistence_module.DATA_DIR, "collections"))
+    return collections_in(os.path.join(user_scope.current_root(), "collections"))
 
 
 def _stored() -> Optional[Dict[str, Any]]:
