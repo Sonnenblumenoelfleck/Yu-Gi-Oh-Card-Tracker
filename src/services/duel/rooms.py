@@ -12,6 +12,7 @@ import asyncio
 import logging
 from typing import Any, Dict, List, Optional
 
+from src.core.actor_context import Actor, acting_as
 from src.services.duel import requests as duels
 from src.services.duel.decks import parse_ydk
 from src.services.duel.manager import Room, duel_manager, image_codes_for
@@ -88,7 +89,9 @@ def choose_deck(code: str, token: Optional[str], deck: Optional[str], ydk: Optio
     if deck:
         if mine == "guest" and deck not in room.allowed_guest_decks:
             raise PermissionError("The host did not share this deck")
-        report = duels.check(room.format_key, [duels._deck(deck)])[0]
+        # A shared deck is the host's: read from the host's decks, whoever asks (multi-user, fork).
+        with acting_as(Actor(kind="system", name="system", source="system", user_id=room.host_user_id)):
+            report = duels.check(room.format_key, [duels._deck(deck)])[0]
     elif ydk and ydk.strip():
         if len(ydk) > MAX_YDK:
             raise duels.DuelRequestError("This deck list is too long")

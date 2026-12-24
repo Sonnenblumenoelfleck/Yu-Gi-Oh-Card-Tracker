@@ -59,6 +59,8 @@ Listener = Callable[["DuelSession"], Any]
 
 
 class DuelSession:
+    owner: Any = None  # multi-user (fork): the account whose history it goes into (None: the taken-over account)
+
     def __init__(self, *, mode: str, fmt: DuelFormat, bundle_dir: str, seats: List[Seat], decks: List[Dict[str, Any]],
                  seed: Optional[List[int]] = None, first_player: int = 0, time_bank: int = 0,
                  disconnect_grace: int = 90, setup: Optional[List[Dict]] = None, extra_flags: int = 0,
@@ -345,7 +347,7 @@ class DuelSession:
             await self.worker.close()
         try:
             history.record_duel(self.summary(), {"summary": self.summary(), "record": record,
-                                                 "seats": [s.public() for s in self.seats]})
+                                                 "seats": [s.public() for s in self.seats]}, owner=self.owner)
         except OSError:
             logger.exception("could not store duel history")
         self._notify()

@@ -160,3 +160,20 @@ def test_live_news_of_one_account_never_reaches_another(two, monkeypatch):
         assert [(e["topic"], e["data"]) for e in theirs] == [("changes", {"areas": ["app"]})]
     finally:
         channel.stop()
+
+
+def test_duel_history_is_per_account(two, monkeypatch, tmp_path):
+    from src.core.actor_context import Actor, acting_as
+    from src.services.duel import history
+
+    monkeypatch.delenv("OPENYUGI_DUEL_HISTORY_DIR", raising=False)
+    admin, alex, alex_id = two
+    with acting_as(Actor(kind="user", name="alex", user_id=alex_id)):
+        history.record_duel({"id": "duelalex1", "mode": "solo", "deck": SENTINEL_B}, {"summary": {"deck": SENTINEL_B}})
+    history.record_duel({"id": "duelowner1", "mode": "solo", "deck": SENTINEL_A}, owner=None)  # the taken-over account
+    mine, theirs = admin.get("/api/v1/engine-duels/history"), alex.get("/api/v1/engine-duels/history")
+    assert "duelowner1" in mine.text and "duelalex1" not in mine.text
+    assert "duelalex1" in theirs.text and "duelowner1" not in theirs.text
+    assert os.path.exists(tmp_path / "data" / "users" / alex_id / "duels" / "replays" / "duelalex1.json")
+    with acting_as(Actor(kind="user", name="admin", user_id=None)):
+        assert history.load_replay("duelalex1") is None  # another account's replay is not found
