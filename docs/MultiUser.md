@@ -175,3 +175,28 @@ An account costs next to nothing by itself: the card database, prices and indexe
 had small collections; a large collection costs memory while it is open, as with one account. Heavy work is bounded
 per account (2 generations, 3 engine duels) on top of the server's limits; twenty accounts doing heavy work at once
 was not measured and is not claimed.
+
+## Measured under simultaneous activity (25 December 2026)
+
+Debian 12 image, Python 3.11, 2 CPUs, 4 GB, no swap, data of a real older installation (`~/oy-memtest/run_activity.sh`,
+`mem/activity.py`). For 3 minutes every account at once: its pages (collections, home, the collection, decks, history,
+preferences), saving its deck, the Advisor (3 in 10 rounds), deck generations one after another (each waited for), one
+automated duel (AI against AI), and with the scanner a picture every other round. Price and catalog updates were not
+run (they fetch from the internet); multiplayer rooms were not measured (two browsers each).
+
+| Active accounts | Copies each | Scanner | Peak memory | PSS | Pages p50 / p95 | Deck save p95 | Advisor p95 | Longest wait of a generation | OOM |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1,000 | no | 761 MB | 684 MB | 6 / 30 ms | 33 ms | 17 ms | 1.8 s | 0 |
+| 2 | 1,000 | no | 776 MB | 696 MB | 12 / 224 ms | 78 ms | 72 ms | 2.2 s | 0 |
+| 5 | 1,000 | no | 866 MB | 769 MB | 25 / 391 ms | 840 ms | 675 ms | 5.7 s | 0 |
+| 10 | 1,000 | no | 955 MB | 861 MB | 61 / 652 ms | 2.1 s | 7.1 s | 11.4 s | 0 |
+| 5 | 5,000 | no | 1,003 MB | 898 MB | 73 / 751 ms | 1.3 s | 1.1 s | 7.4 s | 0 |
+| 2 | 1,000 | yes | 2,951 MB | 2,521 MB | 80 / 1,217 ms | 683 ms | 1.4 s | 3.7 s | 0 |
+| 5 | 1,000 | yes | 2,937 MB | 2,775 MB | 124 / 2,505 ms | 3.6 s | 3.8 s | 15.3 s | 0 |
+
+No memory pressure worth naming (peak 0.4 %), no OOM. Memory grows by about 20 MB per active account; the scanner's
+engine costs about 2 GB once, also with five accounts scanning (it is lent, not copied). The two CPUs are the limit:
+from five very active accounts the answers slow down noticeably, at ten the Advisor takes up to 7 s. Generations
+never starve: each account has at most two under way, so another account's waits behind at most two of each.
+These are deliberately busy accounts (a request every 0.5 to 2 s each, generations without a pause); people at a
+table are far slower. Twenty simultaneous heavy workloads were not measured and are not claimed.

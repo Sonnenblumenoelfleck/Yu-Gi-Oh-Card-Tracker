@@ -84,3 +84,6 @@ upgrade are not reachable with the older version: download their data first (Set
 - Browser (Chromium 1440 and 390 px, `b5bdf95a`): 1738 passed, 18 failed, 80 skipped. 14 of the 18 fail on the React release as well under the same conditions (13 there in the same run); the other 4 (`search.spec.ts` ×3, `defaultPassword.spec.ts`, a contrast check during an animation) pass when run alone, repeatedly, and `search.spec.ts` fails on the React release too.
 - Web: types, lint, 822 unit tests, build within its size limits.
 - Memory, 2 CPUs, 4 GB, no swap: 538 MB with 1 account and with 20 (latency p50 1.6 ms, p95 under 7 ms).
+- Simultaneous activity (2 CPUs, 4 GB): 1, 2, 5 and 10 busy accounts at 761 to 955 MB, 5 accounts with 5,000 copies
+  each at 1,003 MB, 2 and 5 accounts scanning at about 2.9 GB (the engine once); no OOM, no memory pressure. From five
+  busy accounts the answers slow down (two CPUs); details in MultiUser.md. Twenty heavy workloads at once: not measured.
