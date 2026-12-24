@@ -853,6 +853,18 @@ What changes for the container:
 - `OPENYUGI_AUTO_UPDATES=off` now stops every automatic request of the fork as well (data sources, duel engine
   resources).
 
+Measured on 24 December 2026 in a Debian 12 container with 2 CPUs and 4 GB without swap, upgrading data of an
+earlier fork installation, with eight update cycles (Cardmarket prices, values, catalog, thinning):
+
+| | Start | After the first updates | Cycles 1 → 8 (server) | Peak of the processes | Peak with file cache |
+| --- | --- | --- | --- | --- | --- |
+| Original project `0947da05` | 438 MB | 715 MB | 758 → 1007 MB | 1.10 GB | 1.45 GB |
+| This release | 267 MB | 951 MB | 895 → 894 MB | 1.49 GB | 2.03 GB |
+
+The fork's services (Deck Advisor index, generator, duel and price services) need more memory after the start; it
+does not grow with the updates. The peak comes with the first start (migration and building the indexes). No out-of
+memory kill, no error in the log.
+
 ```bash
 APP=/opt/openyugi; VENV=$APP/.venv; SVC=openyugi.service; PORT=8095
 FORK=https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker.git
