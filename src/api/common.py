@@ -214,8 +214,10 @@ async def load_collection(filename: str) -> Collection:
 
 
 def persistence_manager() -> PersistenceManager:
-    """The current persistence manager (tests replace ``common.persistence``)."""
-    return persistence
+    """The current persistence manager: the current account's (tests replace ``common.persistence``)."""
+    from src.core.user_scope import UserScoped
+
+    return persistence.current() if isinstance(persistence, UserScoped) else persistence
 
 
 _deck_libraries: dict = {}

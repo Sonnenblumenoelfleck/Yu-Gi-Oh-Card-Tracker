@@ -1,0 +1,80 @@
+"""Multi-user isolation (fork): two accounts with deliberately different sentinel data; neither ever sees the other's.
+Through the whole app with its middleware, on the real per-account folders (src/core/user_scope.py) in a temporary
+working directory."""
+
+import json
+import os
+
+import pytest
+
+from src.api import common
+from src.core import persistence as persistence_module
+from src.core import user_scope
+from tests.api_coverage_helpers import CARDS
+from tests.web_helpers import WEB, server  # noqa: F401  (fixture)
+
+SENTINEL_A, SENTINEL_B = "Sentinel Admin Vault", "Sentinel Alex Binder"
+
+
+@pytest.fixture
+def two(server, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.chdir(tmp_path)  # data/ of this test only
+    scoped = user_scope.UserScoped(persistence_module._for_account, shared=persistence_module.SHARED_LISTENERS)
+    monkeypatch.setattr(common, "persistence", scoped)
+    monkeypatch.setattr(persistence_module, "persistence", scoped)
+
+    async def catalog(language: str = "en"):
+        return CARDS
+
+    monkeypatch.setattr(common.ygo_service, "load_card_database", catalog)  # no internet in tests
+    admin = server.browser()
+    made = admin.post("/api/v1/users", json={"username": "alex", "password": "alex-password"}, headers=WEB).json()
+    alex = server.browser(signed_in=False)
+    assert alex.post("/api/v1/session", json={"username": "alex", "password": "alex-password"}, headers=WEB).status_code == 200
+    return admin, alex, made["id"]
+
+
+def test_collections_are_per_account(two, tmp_path):
+    admin, alex, alex_id = two
+    assert admin.post("/api/v1/collections", json={"name": SENTINEL_A}, headers=WEB).status_code == 201
+    assert alex.post("/api/v1/collections", json={"name": SENTINEL_B}, headers=WEB).status_code == 201
+    admin_list = json.dumps(admin.get("/api/v1/collections").json())
+    alex_list = json.dumps(alex.get("/api/v1/collections").json())
+    assert SENTINEL_A in admin_list and SENTINEL_B not in admin_list
+    assert SENTINEL_B in alex_list and SENTINEL_A not in alex_list
+    # Where the files are: the taken-over account keeps data/, the other its own folder.
+    assert os.path.exists(tmp_path / "data" / "collections" / f"{SENTINEL_A}.json")
+    assert os.path.exists(tmp_path / "data" / "users" / alex_id / "collections" / f"{SENTINEL_B}.json")
+    # Asking by name for the other's collection finds nothing.
+    for client, other in ((alex, SENTINEL_A), (admin, SENTINEL_B)):
+        found, missing = client.get(f"/api/v1/collections/{other}.json"), client.get("/api/v1/collections/Never There.json")
+        assert found.status_code == missing.status_code == 404
+        assert found.json()["code"] == missing.json()["code"]  # the same answer as for a name that never existed
+        assert found.json()["detail"].replace(other, "X") == missing.json()["detail"].replace("Never There", "X")
+
+
+def test_the_same_name_in_two_accounts_are_two_collections(two):
+    admin, alex, _ = two
+    for client in (admin, alex):
+        assert client.post("/api/v1/collections", json={"name": "Main"}, headers=WEB).status_code == 201
+    assert alex.delete("/api/v1/collections/Main.json", headers=WEB).status_code == 200  # the own one
+    assert alex.get("/api/v1/collections/Main.json").status_code == 404
+    assert admin.get("/api/v1/collections/Main.json").status_code == 200  # never the other's
+
+
+def test_decks_are_per_account(two, tmp_path):
+    admin, alex, alex_id = two
+    deck = {"main": [1001] * 40, "extra": [], "side": []}
+    made = admin.post("/api/v1/decks", json={"name": SENTINEL_A, **deck}, headers=WEB)
+    assert made.status_code in (200, 201), made.text
+    assert alex.post("/api/v1/decks", json={"name": SENTINEL_B, **deck}, headers=WEB).status_code in (200, 201)
+    assert SENTINEL_B not in json.dumps(admin.get("/api/v1/decks").json())
+    assert SENTINEL_A not in json.dumps(alex.get("/api/v1/decks").json())
+    assert os.path.exists(tmp_path / "data" / "users" / alex_id / "decks" / f"{SENTINEL_B}.ydk")
+    assert alex.get(f"/api/v1/decks/{SENTINEL_A}.ydk").status_code == 404
+
+
+def test_a_folder_is_named_by_an_account_id_only():
+    for wrong in ("../etc", "alex", "A" * 32, "0" * 31, "../../" + "0" * 32):
+        with pytest.raises(ValueError):
+            user_scope.user_root(wrong)

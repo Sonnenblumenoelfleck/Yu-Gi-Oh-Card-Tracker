@@ -27,6 +27,7 @@ from typing import Callable, Dict, List, Optional
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from src.core.audit import audit
+from src.core import user_scope
 from src.core.file_locks import lock_across_processes
 
 logger = logging.getLogger(__name__)
@@ -341,8 +342,9 @@ SCOPE_ORDER = ("suggest", "read", "write", "admin")  # as api_key_service.SCOPES
 
 
 def highest_scope(role: Optional[str]) -> str:
-    """What an account of this role may do at most: administrators everything, users their own data (``write``)."""
-    return "admin" if role == "admin" else "write"
+    """How strong a session of this role is over the account's own data: complete for every role. What only
+    administrators of the server may do is decided by the role (``src/api/auth.py``, ``SERVER_ADMIN_PREFIXES``)."""
+    return "admin"
 
 
 def capped_scope(scope: str, role: Optional[str]) -> str:
@@ -385,3 +387,18 @@ def _from_config() -> tuple[str, str]:
 
 
 user_store = UserStore(bootstrap=_from_config)
+
+_owner_cache: Dict[str, str] = {}  # users file -> id of its taken-over account (never changes once made)
+
+
+def _owner() -> Optional[str]:
+    path = os.path.abspath(user_store.path)
+    found = _owner_cache.get(path)
+    if found is None or not os.path.exists(path):
+        found = owner_of_old_keys(user_store)
+        if found:
+            _owner_cache[path] = found
+    return found
+
+
+user_scope.set_owner_lookup(_owner)

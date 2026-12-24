@@ -76,15 +76,26 @@ names a folder; no migration of formats, only of places.
 - **Shared caches** (card database, search index, price book, advisor card index) stay single instances.
 - **Duel guests** stay outside the account system: room token only.
 
+### Decisions taken while building (24 December 2026)
+
+- **The taken-over account keeps `data/`.** Instead of moving its personal data into `data/users/<id>/`, the account
+  taken over from the single-user installation keeps the original layout; only further accounts get
+  `data/users/<id>/`. Nothing of an existing installation moves, the original project's paths and tests stay valid,
+  and every further account is still completely separate. A personal backup of that account selects its personal
+  paths (section 2) instead of one folder. (`src/core/user_scope.py`)
+- **Scope and role are two things.** The scope says how strong a credential is over its account's own data (sessions:
+  complete; keys: as made, never stronger than their maker). Administering the server is the role's: a central list of
+  server routes (`SERVER_ADMIN_PREFIXES` in `src/api/auth.py`) needs an administrator, whatever the scope. A test keeps
+  every route needing `admin` classified as server or personal. Routes whose data is not yet kept per account are on
+  the server list until they are.
+
 ## 4. Migration of an existing installation
 
 At the first start of this version (a new data version, so the original project's automatic backup
 `openyugi-before-update-v3-*.zip` runs first):
 
 1. The account in `config.json` becomes the first user, role `admin`, same username and password hash.
-2. Its personal data moves into `data/users/<id>/` by renaming within the same file system (no copy, no download).
-   A journal (`data/users/migration.json`) records every step; an interrupted migration continues where it stopped;
-   a finished one does nothing again.
+2. Its personal data stays where it is (see the decisions above); nothing is moved or copied.
 3. Sessions and API keys get this user as owner.
 4. Before it is marked done, the migration counts collections, cards, decks, storage entries and ledger lines before
    and after; a difference stops it with the reason (Settings shows it, the data stays where it was).

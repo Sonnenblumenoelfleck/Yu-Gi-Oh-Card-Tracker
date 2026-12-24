@@ -101,10 +101,36 @@ def require_scope(scope: str) -> Callable[..., Principal]:
     return dependency
 
 
+# Multi-user (fork): the scope says how strong a credential is over its account's own data; administering the server is
+# the role's. These routes are for administrators of the server only, whatever the scope (docs/MultiUser.md). A route
+# whose data is not yet kept per account is here as well, until it is. tests/test_users.py checks that every route
+# needing ``admin`` is either here or listed as personal (PERSONAL_ADMIN_ROUTES).
+SERVER_ADMIN_PREFIXES = (
+    "/api/v1/users", "/api/v1/settings", "/api/v1/updates", "/api/v1/db/", "/api/v1/banlists", "/api/v1/images/",
+    "/api/v1/backup/", "/api/v1/scan/lab", "/api/v1/scan/second-look", "/api/v1/advisor/index", "/api/v1/editions/index",
+    "/api/v1/history/legacy-import",
+    # not yet kept per account (milestone C):
+    "/api/v1/card-scans/", "/api/v1/jobs/", "/api/v1/ledger/", "/api/v1/recovery/",
+)
+# Routes needing ``admin`` that are about the account's own data: every account may, with a credential strong enough.
+PERSONAL_ADMIN_ROUTES = (
+    "/api/v1/collections/", "/api/v1/deck-folders", "/api/v1/decks/",
+)
+
+
+def server_admin_only(path: str) -> bool:
+    return path == "/api/v1/settings" or any(path.startswith(prefix) for prefix in SERVER_ADMIN_PREFIXES)
+
+
 def _check(request: HTTPConnection, principal: Principal, scope: str) -> Principal:
     allowed = scope != "admin" and suggest_may(request) if principal.scope == SUGGEST else scope_allows(principal.scope, scope)
     if not allowed:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Insufficient scope: requires '{scope}'")
+    if scope == "admin" and principal.role not in (None, "admin"):  # reading the shared catalog stays open to all
+        route = request.scope.get("route")
+        path = getattr(route, "path", None) or request.url.path
+        if server_admin_only(path):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only an administrator of the server can do this")
     return principal
 
 

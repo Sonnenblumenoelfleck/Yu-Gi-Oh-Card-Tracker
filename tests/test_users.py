@@ -41,11 +41,13 @@ def test_two_accounts_sign_in_independently_with_their_own_roles(server, two):  
     admin, alex, made = two
     assert alex.get(SESSION).json()["user_id"] == made["id"] != admin.get(SESSION).json()["user_id"]
     me = alex.get("/api/v1/auth/me", headers=WEB).json()
-    assert me["scope"] == "write" and me["name"] == "Alex"
-    # A standard user reaches no administration: neither accounts nor server settings.
+    assert me["scope"] == "admin" and me["name"] == "Alex"  # complete over the own data
+    # A standard user reaches no administration of the server: neither accounts nor server settings.
     for method, path in (("GET", "/api/v1/users"), ("POST", "/api/v1/users"), ("PATCH", "/api/v1/settings/memory"),
                          ("PATCH", f"/api/v1/users/{made['id']}"), ("POST", f"/api/v1/users/{made['id']}/password")):
-        assert alex.request(method, path, json={}, headers=WEB).status_code == 403, (method, path)
+        answer = alex.request(method, path, json={}, headers=WEB)
+        assert answer.status_code == 403 and answer.json()["detail"] == "Only an administrator of the server can do this", (method, path)
+    assert alex.get("/api/v1/db/sets").status_code not in (401, 403)  # the shared catalog is everybody's to read
     assert alex.patch(f"{SESSION}/profile", json={"display_name": "Alex Again"}, headers=WEB).json()["display_name"] == "Alex Again"
     assert sign_in(server, "alex", "wrong-password")[1].status_code == 403
 
@@ -98,13 +100,14 @@ def test_the_last_active_administrator_stays_one(server, two):  # noqa: F811
 
 def test_a_key_never_gets_more_than_its_owners_role(server, two):  # noqa: F811
     admin, alex, made = two
-    assert alex.post("/api/v1/keys", json={"name": "escalate", "scope": "admin"}, headers=WEB).status_code == 403
+    alex_key = alex.post("/api/v1/keys", json={"name": "own-admin", "scope": "admin"}, headers=WEB).json()["key"]
+    assert server.browser(signed_in=False).get("/api/v1/users", headers={"Authorization": f"Bearer {alex_key}"}).status_code == 403
     admin_key = admin.post("/api/v1/keys", json={"name": "ops", "scope": "admin"}, headers=WEB).json()["key"]
     keyed = server.browser(signed_in=False)
     assert keyed.get("/api/v1/users", headers={"Authorization": f"Bearer {admin_key}"}).status_code == 200
     me = admin.get(SESSION).json()["user_id"]
     admin.patch(f"/api/v1/users/{made['id']}", json={"role": "admin"}, headers=WEB)
-    admin.patch(f"/api/v1/users/{me}", json={"role": "user"}, headers=WEB)  # its admin key is worth a write key now
+    admin.patch(f"/api/v1/users/{me}", json={"role": "user"}, headers=WEB)  # its admin key no longer administers the server
     assert keyed.get("/api/v1/users", headers={"Authorization": f"Bearer {admin_key}"}).status_code == 403
     assert not alex.get(SESSION).json()["signed_in"]  # a role change signs the account out
     alex, _ = sign_in(server, "alex", "alex-password")
@@ -119,3 +122,14 @@ def test_the_environment_still_sets_the_first_account(server, monkeypatch):  # n
     monkeypatch.setenv("OPENYUGI_ADMIN_PASSWORD_HASH", generate_password_hash("from-the-environment", method="scrypt"))
     assert sign_in(server, "owner", "from-the-environment")[1].status_code == 200
     assert sign_in(server, *ACCOUNT.values())[1].status_code == 403
+
+
+def test_every_route_needing_admin_is_classified_as_server_or_personal(server):  # noqa: F811
+    from src.api.auth import PERSONAL_ADMIN_ROUTES, declared_scopes, iter_routes, server_admin_only
+
+    unclassified = sorted(
+        f"{method} {route.path}" for route in iter_routes(server.app.router.routes)
+        if hasattr(route, "dependant") and "admin" in declared_scopes(route.dependant)
+        for method in route.methods
+        if not server_admin_only(route.path) and not any(route.path.startswith(p) for p in PERSONAL_ADMIN_ROUTES))
+    assert unclassified == []

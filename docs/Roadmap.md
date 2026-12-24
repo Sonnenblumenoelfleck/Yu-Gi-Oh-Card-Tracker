@@ -8,6 +8,19 @@ multi-user support → per-user persistence and backups → multi-user resource 
 
 **B – multi-user architecture**, branch `feature/multi-user-support`, plan in [MultiUser](MultiUser.md).
 
+Progress on `feature/multi-user-support`:
+
+| Stage | State |
+| --- | --- |
+| B1 accounts | done: users store, per-account sessions and keys, admin routes, profile (`f8d12c57`) |
+| B2 roles | done: scope against role, central server-route list, classification test |
+| C isolation | started: collections, decks, UI state per account (`persistence` through `UserScoped`); next: ledger, purchases, sales, sealed, storage pictures, operations, preferences, scans, imports, history, totals, advisor and generator state, duels, jobs, backups |
+| B3, D–L | open |
+
+**Not releasable yet.** Until every personal service is kept per account, a standard user's `write` routes still reach
+the taken-over account's ledger, purchases, scans and the other services not yet isolated. Nothing of this branch is
+published before milestone C is complete and audited.
+
 ## Done
 
 | Milestone | Result | Where |
