@@ -398,6 +398,9 @@ class PersistenceManager:
 
     @property
     def ui_state_path(self) -> str:
+        """Beside the collections; the taken-over account's in ``DATA_DIR`` as before (multi-user, fork)."""
+        if self.data_dir == COLLECTIONS_DIR:
+            return os.path.join(DATA_DIR, "ui_state.json")
         return os.path.join(os.path.dirname(os.path.normpath(self.data_dir)) or ".", "ui_state.json")
 
     @staticmethod

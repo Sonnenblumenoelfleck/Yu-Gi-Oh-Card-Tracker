@@ -68,6 +68,13 @@ async def _stop() -> None:
 
 
 @asynccontextmanager
+def _take_over_account() -> None:
+    """Multi-user (fork): the single-user version's account becomes the first administrator (docs/MultiUser.md)."""
+    from src.services.users import user_store
+
+    user_store.list()
+
+
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     for folder in DATA_FOLDERS:
         try:
@@ -77,6 +84,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     data_guard.start()
     live.channel.start()
     await background.run("backup before the update", automatic_backup.before_update)  # before anything changes the data
+    await background.run("accounts", _take_over_account)  # multi-user (fork): at one known moment, after that backup
     # Write history entries that were spooled because a previous write failed, and keep retrying.
     await background.run("history recovery", audit.recover)
     await background.run("interrupted renames", persistence.finish_renames)  # first, so that every collection is there
@@ -112,17 +120,8 @@ def _with_api(app: FastAPI) -> FastAPI:
     return app
 
 
-def _accounts_ready() -> None:
-    """Multi-user (fork): the account list exists before anything else, so the single-user version's account is taken
-    over at one known moment (docs/MultiUser.md). A damaged list stops the start: nobody could sign in."""
-    from src.services.users import user_store
-
-    user_store.list()
-
-
 def create_app() -> FastAPI:
     fork_services.install()  # before any card database is loaded
-    _accounts_ready()
     atexit.register(fork_services.kill_engine_workers)
     # The built-in docs pages would load scripts from another site; see src/api/docs.py.
     app = FastAPI(title=TITLE, version=API_VERSION, lifespan=lifespan, openapi_url=None, docs_url=None, redoc_url=None)

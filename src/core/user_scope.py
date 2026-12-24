@@ -119,6 +119,10 @@ class UserScoped:
     def __getattr__(self, name: str) -> Any:
         return getattr(self.current(), name)
 
+    @property  # type: ignore[misc]
+    def __dict__(self) -> Dict[str, Any]:  # what tools that read an object's attributes (pytest's monkeypatch) see
+        return vars(self.current())
+
     def __setattr__(self, name: str, value: Any) -> None:
         setattr(self.current(), name, value)
 

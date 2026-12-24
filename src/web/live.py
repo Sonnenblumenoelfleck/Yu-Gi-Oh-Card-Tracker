@@ -104,6 +104,8 @@ class Channel:
 
     def _history_entry(self, entry: Dict[str, Any]) -> None:
         entity = entry.get("entity_type", "")
+        if entity == "account":  # multi-user (fork): accounts change no page that follows the live news
+            return
         areas = {"purchases", "sealed"} if entity in _LEDGER else {_AREAS.get(entity, "history")}
         owner = get_current_actor().user_id
         with self._lock:

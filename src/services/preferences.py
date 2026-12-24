@@ -23,13 +23,19 @@ STORAGE_CHOICES = ("decks", "new_copies")  # each may name a storage of the open
 OLDER = "older_pages"  # marks that the choices of the pages before the web app were taken over
 
 
+def _root() -> str:
+    """The current account's data folder; the taken-over account's is ``persistence.DATA_DIR`` as before (multi-user, fork)."""
+    root = user_scope.current_root()
+    return persistence_module.DATA_DIR if root == user_scope.DATA_ROOT else root
+
+
 def preferences_path() -> str:
-    """The current account's preferences (multi-user, fork)."""
-    return os.path.join(user_scope.current_root(), "preferences.json")
+    """The current account's preferences."""
+    return os.path.join(_root(), "preferences.json")
 
 
 def _files() -> List[str]:
-    return collections_in(os.path.join(user_scope.current_root(), "collections"))
+    return collections_in(os.path.join(_root(), "collections"))
 
 
 def _stored() -> Optional[Dict[str, Any]]:

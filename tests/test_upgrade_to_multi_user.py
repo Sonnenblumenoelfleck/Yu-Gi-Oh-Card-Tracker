@@ -18,6 +18,7 @@ from src.web.sessions import SessionStore
 from tests.web_helpers import WEB
 
 PASSWORD = "the-owners-own-password"
+_OPEN: list = []  # apps started by a test, stopped at its end
 
 
 @pytest.fixture
@@ -47,13 +48,19 @@ def old_installation(tmp_path, monkeypatch):
 
     user_scope.forget_instances()
     yield tmp_path, old_key
+    while _OPEN:
+        _OPEN.pop().__exit__(None, None, None)
     user_scope.forget_instances()
 
 
 def _app():
+    """The app as it starts in operation: with its start (lifespan), where the account is taken over."""
     from src.web.app import create_app
 
-    return TestClient(create_app(), follow_redirects=False)
+    client = TestClient(create_app(), follow_redirects=False)
+    client.__enter__()
+    _OPEN.append(client)
+    return client
 
 
 def test_the_first_start_takes_the_account_over_and_moves_nothing(old_installation):

@@ -75,7 +75,10 @@ class ValueJob:
     def _stamps(self) -> Dict[str, Any]:
         from src.services.users import each_account
 
-        return {str(user_id): self.totals.stamps() for user_id in each_account()}
+        from src.core import user_scope
+
+        # The taken-over account under one name, whether the account list exists yet or not.
+        return {("owner" if user_id in (None, user_scope.owner_id()) else str(user_id)): self.totals.stamps() for user_id in each_account()}
 
     def _owned(self) -> List[Any]:
         """The printings owned in any account: values are market data, the same for everybody."""
