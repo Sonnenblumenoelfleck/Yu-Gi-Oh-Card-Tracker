@@ -77,9 +77,12 @@ async def get_session(request: Request) -> SessionState:
 async def sign_in(body: SignInRequest, request: Request, response: Response) -> SessionState:
     user = await _check_password(request, body.username, body.password, field="password",
                                  wrong="The user name or password is wrong.")
-    await _start_session(request, response, user.id)
+    # Before the session: starting it ends the one this browser held, and the page has no valid one until the answer is
+    # there; nothing slow goes in between (as in the original project).
     await _io_bound(user_store.record_login, user.id)
-    return await _signed_in(user)
+    state = await _signed_in(user)
+    await _start_session(request, response, user.id)
+    return state
 
 
 @public_router.delete("/session", response_model=SessionState)

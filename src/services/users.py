@@ -353,14 +353,22 @@ def capped_scope(scope: str, role: Optional[str]) -> str:
     return SCOPE_ORDER[min(SCOPE_ORDER.index(scope), top)] if scope in SCOPE_ORDER else "suggest"
 
 
+_DEFAULT_CHECKED: Dict[str, bool] = {}  # by password hash: scrypt is slow, and the answer only changes with the hash
+
+
 def uses_default_password(user: User) -> bool:
     """Whether anybody who knows OpenYuGi knows this password (the taken-over account of a new installation)."""
     if not user.bootstrap or os.environ.get("OPENYUGI_ADMIN_PASSWORD_HASH"):
         return False
-    try:
-        return check_password_hash(user.password_hash, "admin")
-    except (TypeError, ValueError):
-        return False
+    known = _DEFAULT_CHECKED.get(user.password_hash)
+    if known is None:
+        try:
+            known = check_password_hash(user.password_hash, "admin")
+        except (TypeError, ValueError):
+            known = False
+        _DEFAULT_CHECKED.clear()  # one hash at a time is enough
+        _DEFAULT_CHECKED[user.password_hash] = known
+    return known
 
 
 def owner_of_old_keys(store: "UserStore") -> Optional[str]:
