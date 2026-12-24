@@ -30,3 +30,7 @@
 .settings-engine-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .settings-engine-run p { margin: 0 0 var(--s2); }
 .settings-engine-output { max-height: 240px; overflow: auto; margin: 0; padding: var(--s3); border: 1px solid var(--line); border-radius: 8px; font-size: var(--t-small); white-space: pre-wrap; }
+.settings-users-new { display: grid; gap: var(--s3); margin-top: var(--s4); }
+.settings-users-new h3 { margin: 0; }
+.settings-users-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: var(--s3) var(--s4); align-items: start; }
+.settings-users-file { display: grid; gap: var(--s1); max-width: 480px; }

@@ -1,4 +1,4 @@
-import { Suspense, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { RouterProvider } from "react-router/dom";
 
 import { ConnectionError, messageOf } from "../api/errors";
@@ -13,11 +13,15 @@ import { ConnectionLine } from "./ConnectionLine";
 import { appRouter } from "./router";
 import { signInPage } from "./signIn";
 
+// Multi-user (fork): making an account works without signing in.
+const Register = lazy(() => import("./RegisterPage").then((page) => ({ default: page.RegisterPage })));
+
 export function App() {
   return (
     <>
       <ConnectionLine />
-      {isGuestAddress(window.location.pathname) ? <Suspense fallback={null}><GuestApp /></Suspense> : <Gate />}
+      {isGuestAddress(window.location.pathname) ? <Suspense fallback={null}><GuestApp /></Suspense>
+        : window.location.pathname === "/register" ? <Suspense fallback={null}><Register /></Suspense> : <Gate />}
       <Messages />
     </>
   );
