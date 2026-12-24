@@ -7628,7 +7628,8 @@ export interface paths {
         };
         /**
          * Export Backup
-         * @description Download a backup bundle of the whole instance (streamed from a temporary file).
+         * @description Download a backup bundle of the whole instance (streamed from a temporary file). Multi-user (fork): it holds every
+         *     account's data, so it is for administrators and is written to the history.
          *
          *     Refused with 409 while the catalog overlay migration is not ``done`` for every
          *     language (run ``POST /api/v1/db/overlay/migration`` first), unless

@@ -35324,7 +35324,7 @@
           "backup"
         ],
         "summary": "Export Backup",
-        "description": "Download a backup bundle of the whole instance (streamed from a temporary file).\n\nRefused with 409 while the catalog overlay migration is not ``done`` for every\nlanguage (run ``POST /api/v1/db/overlay/migration`` first), unless\n``allow_pending_migration=true``: the manifest's ``overlay_migration`` then lists each\nlanguage's status and the restored instance migrates with the same result.",
+        "description": "Download a backup bundle of the whole instance (streamed from a temporary file). Multi-user (fork): it holds every\naccount's data, so it is for administrators and is written to the history.\n\nRefused with 409 while the catalog overlay migration is not ``done`` for every\nlanguage (run ``POST /api/v1/db/overlay/migration`` first), unless\n``allow_pending_migration=true``: the manifest's ``overlay_migration`` then lists each\nlanguage's status and the restored instance migrates with the same result.",
         "operationId": "export_backup_api_v1_backup_export_get",
         "security": [
           {
