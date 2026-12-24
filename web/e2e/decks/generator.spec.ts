@@ -64,7 +64,7 @@ test("decks are generated with progress, their proposals explained and compared,
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "YDK file" }).first().click();
   const file = await downloading;
-  expect(file.suggestedFilename()).toBe("Lantern – Azure Dragon.ydk");
+  expect(file.suggestedFilename().replaceAll("_", " ")).toBe("Lantern – Azure Dragon.ydk"); // WebKit puts _ for spaces, as in cards/whole.spec.ts
 
   await page.getByRole("button", { name: "Compare the proposals" }).click();
   const table = page.getByRole("dialog", { name: "Compare the proposals" }).getByRole("table");
