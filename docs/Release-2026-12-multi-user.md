@@ -9,8 +9,9 @@ Branch `feature/multi-user-support`, built on the React release (`release/2026-1
   sales, sealed products, openings, imports), history and undo, preferences, set-aside cards, Deck Advisor and Deck
   Generator results, duel history and replays, card scans and backups. Accounts are named inside by an immutable id;
   user names and display names can change.
-- **Roles.** `admin` runs the server (settings, updates, prices, the catalog, accounts, invitations, the scanner);
-  `user` works on own data only. Every route's need is checked on the server, by the route the server matched.
+- **Roles.** `admin` runs the server (settings, updates, the server's prices and product links, the catalog, accounts,
+  invitations, the scan lab); `user` works on own data only. Every route's need is checked on the server, by the route
+  the server matched.
 - **Invitations and sign-up.** Single-use invitations that expire and can be revoked; sign-up by invitation is the
   default; open sign-up (accounts with the role `user`) only when an administrator turns it on. Existing installations
   get no public sign-up.
@@ -18,6 +19,21 @@ Branch `feature/multi-user-support`, built on the React release (`release/2026-1
   (only into the own account).
 - **Fair use of the server.** At most 2 deck generations and 3 engine duels per account at once, on top of the server's
   limits.
+- **The scanner for everybody.** Every account scans into its own collections: its own scan session (queue, results,
+  questions, target collection, pictures) in its own folder. The recognition engine exists once and is lent to the
+  account that reads: the others' pictures wait in their own queues; the engine passes after 20 s without pictures, or
+  after 120 s while another account waits. The scan lab and the second look stay with administrators.
+- **Own price decisions.** Each account chooses its pricing mode, the fallback for copies without a price, and its own
+  prices of printings and sealed products (card page, under How sure; Settings → Prices). They count in that account's
+  sums only: collection values, value history, deck values and budgets, missing cards, the Advisor's price filter. The
+  market data and which product a printing is stay the server's; accounts without a choice follow the server's settings.
+- **Administrators' backups and recovery.** One account's backup (collections and decks, or all of its own data), a
+  backup of every account (accounts and keys only when asked, as hashes), restoring into one account after typing its
+  name, and bringing back a single deleted or damaged collection. All in the history.
+- **Deleting accounts.** Recoverable: the account is signed out, its keys and invitations revoked, its work stopped and
+  its data moved to a quarantine, from where it can be brought back (deactivated) or removed for good. Not the own
+  account, not the last active administrator, not the account taken over from the single-user version. An interrupted
+  deletion is finished at the next start.
 - **Recovery.** `python -m src.cli users list | reset-password | make-admin | activate` for a server where no
   administrator can sign in.
 
@@ -50,9 +66,15 @@ upgrade are not reachable with the older version: download their data first (Set
 
 ## Known limits
 
-- The scanner and the scan review are for administrators only, until the scanner is lent to one account at a time.
-- Prices, the pricing mode and price overrides are the server's, for every account.
-- An administrator cannot restore another account's backup; accounts can be deactivated, not deleted.
+- One recognition engine per server: while one account reads cards, another account's pictures wait (fairly, see
+  above). A server with more memory could lend more than one; not built.
+- The account taken over from the single-user version cannot be deleted (its `data/` holds the server's data too);
+  it can be deactivated once another account is an administrator.
+- Own prices for sealed products count in the server's sums; the browser's sums show the market's value for sealed
+  products until the page asks the server.
+- Browser test `app/live.spec.ts:12` (390 px) failed in 2 of 3 full runs of this branch and in none of 3 of the React
+  release; it passes alone (20 of 20) and under parallel load (210 of 210). Under investigation: in the failed runs a page
+  loads a collection again right after the answer to its own change.
 - Tests that fail on the unchanged original project as well: `test_interrupted_rename` (2),
   `test_history_lines::test_a_corrected_card_was_not_bought_again`, `test_scan_filing` (changing).
 

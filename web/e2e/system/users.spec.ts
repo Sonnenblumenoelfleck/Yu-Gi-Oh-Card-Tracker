@@ -33,7 +33,7 @@ test("an administrator makes an account, and its user sees only the own data", a
   await part.getByLabel("User name").fill(username);
   await part.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await part.getByRole("button", { name: "Make the account" }).click();
-  await expect(page.getByRole("list", { name: "Accounts" })).toContainText(username);
+  await expect(page.getByRole("list", { name: "Accounts", exact: true })).toContainText(username);
   await expectNoSidewaysScroll(page);
   await expectAccessible(page);
   try {
@@ -83,4 +83,34 @@ test("an invitation link makes one account, without signing in first", async ({ 
     await context.close();
     await deactivate(page, username);
   }
+});
+
+test("an account is deleted only with its name typed, waits as deleted, comes back, and can be removed for good", async ({ page }) => {
+  const username = name("gone");
+  await openSignedIn(page, "/settings?tab=users");
+  await change(page, "POST", "/users", { username, password: PASSWORD });
+  await page.reload();
+  const row = page.getByRole("list", { name: "Accounts", exact: true }).getByRole("listitem").filter({ hasText: username });
+  await row.getByRole("button", { name: "Delete…" }).click();
+  const remove = row.getByRole("button", { name: "Delete the account" });
+  await expect(remove).toBeDisabled();
+  await row.getByLabel(`Type ${username} to delete this account`).fill(username);
+  await remove.click();
+  await expect(page.getByRole("list", { name: "Accounts", exact: true })).not.toContainText(username);
+  const deleted = page.getByRole("list", { name: "Deleted accounts" }).getByRole("listitem").filter({ hasText: username });
+  await expect(deleted).toBeVisible();
+  await expectNoSidewaysScroll(page);
+  await expectAccessible(page);
+  await deleted.getByRole("button", { name: "Bring back" }).click();
+  await expect(page.getByRole("list", { name: "Accounts", exact: true }).getByRole("listitem").filter({ hasText: username })).toContainText("Deactivated");
+  // Deleted again, and removed for good.
+  const accounts = (await (await page.request.get("/api/v1/users", { headers: { "X-OpenYuGi-Client": "web" } })).json()) as { id: string; username: string }[];
+  const id = accounts.find((one) => one.username === username)!.id;
+  await change(page, "DELETE", `/users/${id}?confirm=${username}`, undefined);
+  await page.reload();
+  const again = page.getByRole("list", { name: "Deleted accounts" }).getByRole("listitem").filter({ hasText: username });
+  await again.getByRole("button", { name: "Remove for good…" }).click();
+  await again.getByLabel(`Type ${username} to remove its data for good`).fill(username);
+  await again.getByRole("button", { name: "Remove for good" }).click();
+  await expect(page.getByRole("list", { name: "Deleted accounts" }).getByText(username)).toHaveCount(0);
 });

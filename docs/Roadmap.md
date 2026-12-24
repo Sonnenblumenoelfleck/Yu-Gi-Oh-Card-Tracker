@@ -6,38 +6,29 @@ multi-user support → per-user persistence and backups → multi-user resource 
 
 ## Current milestone
 
-**B – multi-user architecture**, branch `feature/multi-user-support`, plan in [MultiUser](MultiUser.md).
+**Multi-user**, branch `feature/multi-user-support`, published; draft PR #2 into `release/2026-12-upstream-merge`
+(its base moves to `main` once PR #1 is merged). Plan and decisions in [MultiUser](MultiUser.md); release notes in
+[Release-2026-12-multi-user](Release-2026-12-multi-user.md).
 
-Progress on `feature/multi-user-support`:
-
-| Stage | State |
+| Part | State |
 | --- | --- |
-| B1 accounts | done: users store, per-account sessions and keys, admin routes, profile (`f8d12c57`) |
-| B2 roles | done: scope against role, central server-route list, classification test |
-| C isolation | per account: collections, decks, UI state, ledger, purchases, sales, sealed products, openings, imports, operations, undo logs, history (audit) and its indexes, live news, storage pictures, preferences, collection values, own card scans, recovery files, duel history and replays, playtest duels (by account id); server-only: prices that change everybody's values. **Open:** scanner session lent per account (administrators only until then), personal price overrides, personal pricing mode and scanner settings |
-| F advisor and generator | per account: availability index, set-aside cards, recommendation cache, generation jobs (owner, 404 for others, per-account retention); shared: synergy and edition indexes |
-| G duels | per account: history and replays (rooms: the host's); shared room decks read from the host's decks |
-| B3 invitations | done: single-use, expiring, revocable invitations (role from the server's record), registration by invitation by default or open (users only), public registration route with limit (`82ac7615`) |
-| D migration | done: nothing moves; account taken over with name and password; old keys stay its own; old sessions end once; tested on a built old installation and a copy of a real one (`65b798e4`) |
-| E interface | done: Settings → Users, invitations, registration policy, account link in the menu, profile, own data download and restore, `/register` (`dcdd0650`) |
-| J backups | personal backup and restore done (`6d0aeae4`); administrator restore for another account: open |
-| H resources | done: at most 2 generations and 3 engine duels per account, on top of the server's limits (`3d3fd563`) |
-| I audit | done: every GET route (146) and every write route (237 calls, path parameters with the first account's names and ids) by a second account: no sentinel in any answer, the same answer as for a name that never existed, and no file of the first account changed (`tests/test_user_leak_scan.py`) |
-| K measurements | done: 1, 2, 5, 10, 20 accounts, 538 MB each time (docs/MultiUser.md) |
-| L release | ready to publish (`877443ef`): pytest and browser results as on the React release (see [Release-2026-12-multi-user](Release-2026-12-multi-user.md)); fixed on the way: sign-in race, scan saving, a second Operations per request that made undo wait 15 s for itself, per-account limits on the server's own work |
+| Accounts, roles, invitations, migration, interface | done |
+| Isolation of every personal service | done; leak scans of every GET (146) and write route (241 calls) |
+| Scanner for every account | done: a session per account, one engine lent fairly (`scan_lending.py`) |
+| Personal price decisions | done: mode, fallback, own prices; sums, browser, budgets, Advisor |
+| Administrators' backups and restore | done: routine/full, one account, every account, one collection back |
+| Account deletion | done: recoverable, journal, quarantine, bring back, purge |
+| Limits per account | done: 2 generations, 3 engine duels; the server's limits apply first |
+| Measurements | idle 1–20 accounts done (538 MB); simultaneous heavy activity: open |
+| Security audit repeated over the new parts | open (scanner and pricing are in the scans; backup/deletion tests) |
 
-Checkpoints: `f8d12c57` (B1), `ecc2e6ae` (B2, C start), `0de5a295` (ledger family, history), `c611840a` (live,
-storage pictures, preferences), `6a12faec` (values), `af2e15fc` (server-only price changes), `97fe2518` (role check on
-the matched path, scanner held back), `796aa738` (duels), `e9a57da3` (advisor, generator), `58a5cce6` (playtest,
-recovery). Tests: `tests/test_users.py`, `tests/test_user_isolation.py`, `tests/test_user_values.py`.
+PR #1 (React release): every check green at `54f2a376` after fixing the generator page on narrow screens (CI font),
+the WebKit download name in a test, a forced click during an opening animation, and ruff F821 imports.
 
-Next steps, in order: L release (show the push, release PR into the fork's main); then scanner lent per account,
-personal price overrides, pricing mode and scanner settings per account, administrator restore of another account,
-deleting an account with its export.
-
-**Known limits of this branch** (in the release notes): the scanner is for administrators only; prices, the pricing
-mode and price overrides are the server's; an administrator cannot restore another account's backup; accounts cannot
-be deleted yet (only deactivated).
+Next steps, in order: browser and full test runs of the new parts; CI of PR #2 (workflows run only for PRs into main:
+start them by workflow_dispatch); simultaneous-activity measurements (1/2/5/10 active accounts, 2 CPUs, 4 GB); the
+repeated security audit with guests; `app/live.spec.ts:12` (390 px, full runs only); then the social branch
+`feature/user-sharing-and-social` from the tested multi-user checkpoint.
 
 ## Done
 

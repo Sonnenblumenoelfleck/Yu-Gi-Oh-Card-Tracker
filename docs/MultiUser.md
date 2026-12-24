@@ -89,13 +89,22 @@ names a folder; no migration of formats, only of places.
   every route needing `admin` classified as server or personal. Routes whose data is not yet kept per account are on
   the server list until they are.
 
-- **The scanner is lent to one account at a time.** Its recognition engine (OCR and picture models) exists once; a
-  scan session binds itself to it (`core.on_item`, `core.on_status`). An engine per account would multiply the models
-  (out of memory with 4 GB); one session for all would show one account's scans to another. Plan: one engine, a session
-  per account (its folder, queue and review), the engine lent to the account that reads and returned when it is idle;
-  another account meanwhile hears "the scanner is in use by another account". Until this is built, the scanner and the
-  scan review are for administrators only (`SERVER_ADMIN_ANY_METHOD`). Own card scans (`/api/v1/card-scans`) are
-  already kept per account.
+- **The scanner is lent to one account at a time** (`src/services/scan_lending.py`). Its recognition engine (OCR and
+  picture models) exists once: an engine per account would multiply the models (out of memory with 4 GB), and pictures
+  of two tables must not be mixed (the engine follows the cards on one table). Every account has its own scan session
+  (folder, queue, review, saving); the engine is lent to the account that reads and passes after 20 s without pictures,
+  or after 120 s while another waits. Waiting sessions ask again every 3 s; one that stopped asking loses its place.
+  On a change of holder the engine forgets the old table and learns the new account's last cards. The pool's lock
+  guards only who holds the engine: the engine has its own lock and calls back into sessions (holding both deadlocked
+  the first version; a test keeps it so). Each session's worker acts for its account. The scan lab is administrators'.
+- **Price decisions are personal, market data is shared** (`src/services/personal_prices.py`). The pricing mode, the
+  fallback for copies without a price and own prices of printings and sealed products are an account's; price series,
+  the bulk file and product links (corrected by administrators) are the server's. The price book applies an account's
+  own prices in `values()`, so every server sum follows; the browser's prices are finished per account from the shared
+  columns; budgets (`cheapest_by_card`) replace the market's value of exactly the printing with an own price.
+- **Deleting is recoverable** (`src/services/account_deletion.py`): a journal of repeatable steps, then the account's
+  folder moves in one rename to `data/users/.deleted/`, with its record. Duels with it stay in the other participants'
+  histories (their own folders), under the name it had; rooms it hosted are closed; nothing shared is touched.
 - **Roles are checked on the path the router matched** (`scope["path"]`): the route object of an included router knows
   only its own part of the path, so a check on it missed every route of such a router (found by a test).
 

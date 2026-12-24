@@ -6,7 +6,7 @@ import type { components } from "../../api/schema";
 import { messageOf } from "../../api/errors";
 import { useSession } from "../../data/session";
 import { Button } from "../../ui/Button";
-import { PasswordField, Select, TextField } from "../../ui/Field";
+import { PasswordField, Select, Switch, TextField } from "../../ui/Field";
 import { LoadingRows } from "../../ui/Loading";
 import { Note } from "../../ui/Note";
 import { List, Row } from "../../ui/Row";
@@ -60,6 +60,11 @@ export function Users() {
                 </Button>
                 <ResetPassword account={account} busy={busy !== undefined} onReset={(password) => run(`${account.id}-password`,
                   () => take(api.POST("/api/v1/users/{user_id}/password", { params: { path: { user_id: account.id } }, body: { password } })), `New password set for ${account.username}`)} />
+                <a className="btn btn--small" href={`/api/v1/users/${account.id}/backup`} download>Back up</a>
+                <RestoreAccount account={account} busy={busy !== undefined} />
+                {account.id !== me && <DeleteAccount account={account} busy={busy !== undefined}
+                  onDelete={(exportFirst) => run(`${account.id}-delete`, () => take(api.DELETE("/api/v1/users/{user_id}", {
+                    params: { path: { user_id: account.id }, query: { confirm: account.username, export: exportFirst } } })), `${account.username} is deleted; the data waits under Deleted accounts`)} />}
                 {account.sessions > 0 && account.id !== me && (
                   <Button small disabled={busy !== undefined} onClick={() => void run(`${account.id}-out`,
                     () => take(api.DELETE("/api/v1/users/{user_id}/sessions", { params: { path: { user_id: account.id } } })), `${account.username} is signed out`)}>Sign out everywhere</Button>
@@ -72,7 +77,129 @@ export function Users() {
       <NewAccount busy={busy !== undefined} onCreate={(body) => run("create", () => take(api.POST("/api/v1/users", { body })), `Account ${body.username} made`)} />
       <Invitations />
       <Registration />
+      <section aria-label="Backups of the accounts" className="settings-users-new">
+        <h3>Backups of the accounts</h3>
+        <p className="settings-text">Every account's own data, one backup each, in one file. Card data, pictures, prices, the duel engine and scanner models are never in it.</p>
+        <div className="settings-engine-actions">
+          <a className="btn btn--small" href="/api/v1/users/backup?parts=routine" download>Collections and decks of every account</a>
+          <a className="btn btn--small" href="/api/v1/users/backup" download>All personal data of every account</a>
+        </div>
+      </section>
+      <DeletedAccounts />
     </>
+  );
+}
+
+/** Deleting asks for the user name: a slip of the finger must not delete an account. The data waits in the quarantine. */
+function DeleteAccount({ account, busy, onDelete }: { account: Account; busy: boolean; onDelete: (exportFirst: boolean) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [exportFirst, setExportFirst] = useState(true);
+  if (!open) return <Button small look="danger" disabled={busy} onClick={() => setOpen(true)}>Delete…</Button>;
+  return (
+    <span className="settings-engine-actions">
+      <TextField label={`Type ${account.username} to delete this account`} autoComplete="off" value={typed} onChange={({ target }) => setTyped(target.value)} />
+      <Switch label="Keep a backup of its data first" checked={exportFirst} onChange={({ target }) => setExportFirst(target.checked)} />
+      <Button small look="danger" disabled={busy || typed !== account.username} onClick={() => void onDelete(exportFirst).then(() => setOpen(false))}>Delete the account</Button>
+      <Button small look="quiet" onClick={() => setOpen(false)}>Cancel</Button>
+    </span>
+  );
+}
+
+/** An administrator's recovery: check a backup of this account, then bring back all of it or one collection. */
+function RestoreAccount({ account, busy }: { account: Account; busy: boolean }) {
+  const client = useQueryClient();
+  const [file, setFile] = useState<File>();
+  const [plan, setPlan] = useState<components["schemas"]["BackupPlan"]>();
+  const [only, setOnly] = useState("");
+  const [typed, setTyped] = useState("");
+  const [working, setWorking] = useState(false);
+  const [open, setOpen] = useState(false);
+  if (!open) return <Button small disabled={busy} onClick={() => setOpen(true)}>Restore…</Button>;
+  const send = async (path: "check" | "restore") => {
+    if (!file) return;
+    setWorking(true);
+    try {
+      const query = path === "restore" ? `?confirm=${encodeURIComponent(typed)}${only ? `&only=${encodeURIComponent(`collections/${only}`)}` : ""}` : "";
+      const answer = await fetch(`/api/v1/users/${account.id}/backup/${path}${query}`, {
+        method: "POST", body: file, headers: { "Content-Type": "application/zip", "X-OpenYuGi-Client": "web" } });
+      const body = await answer.json();
+      if (!answer.ok) throw new Error(body.detail ?? `Not done (${answer.status})`);
+      if (path === "check") setPlan(body);
+      else {
+        say(`Restored for ${account.username}: ${body.replaced.join(", ") || "nothing"}`);
+        setOpen(false);
+        await client.invalidateQueries({ queryKey: ["settings"] });
+      }
+    } catch (failed) {
+      say(messageOf(failed), { bad: true });
+    } finally {
+      setWorking(false);
+    }
+  };
+  return (
+    <span className="settings-engine-actions">
+      <label className="btn btn--small">
+        {file ? file.name : "Choose a backup"}
+        <input type="file" accept=".zip,application/zip" className="sr" onChange={({ target }) => { setFile(target.files?.[0]); setPlan(undefined); }} />
+      </label>
+      {!plan && <Button small disabled={!file || working} busy={working} onClick={() => void send("check")}>Check it</Button>}
+      {plan && (
+        <>
+          <Select label="What to bring back" value={only} onChange={({ target }) => setOnly(target.value)}>
+            <option value="">{plan.kind === "routine" ? "Its collections and decks" : "All of its data"}</option>
+            {plan.collections.map((name) => <option key={name} value={name}>Only the collection {name.replace(/\.json$/, "")}</option>)}
+          </Select>
+          <TextField label={`Type ${account.username} to restore`} autoComplete="off" value={typed} onChange={({ target }) => setTyped(target.value)} />
+          <Button small look="danger" disabled={working || typed !== account.username} busy={working} onClick={() => void send("restore")}>Restore</Button>
+        </>
+      )}
+      <Button small look="quiet" onClick={() => setOpen(false)}>Cancel</Button>
+    </span>
+  );
+}
+
+const deletedQuery = { queryKey: ["settings", "deleted-accounts"] as const, queryFn: ({ signal }: { signal: AbortSignal }) => take(api.GET("/api/v1/users/deleted", { signal })) };
+
+function DeletedAccounts() {
+  const client = useQueryClient();
+  const { data } = useQuery(deletedQuery);
+  const [purging, setPurging] = useState<string>();
+  const [typed, setTyped] = useState("");
+  if (!data || data.length === 0) return null;
+  const act = async (work: () => Promise<unknown>, done: string) => {
+    try {
+      await work();
+      say(done);
+      setPurging(undefined);
+      await client.invalidateQueries({ queryKey: ["settings"] });
+    } catch (failed) {
+      say(messageOf(failed), { bad: true });
+    }
+  };
+  return (
+    <section aria-label="Deleted accounts" className="settings-users-new">
+      <h3>Deleted accounts</h3>
+      <p className="settings-text">Their data waits here until it is brought back (the account comes back deactivated) or removed for good.</p>
+      <List label="Deleted accounts">
+        {data.map((one) => (
+          <Row key={one.id} title={one.username ?? one.id} detail={[one.role === "admin" ? "Administrator" : "User", one.deleted && `deleted ${one.deleted}`].filter(Boolean).join(" · ")}
+            actions={
+              <span className="settings-engine-actions">
+                <Button small onClick={() => void act(() => take(api.POST("/api/v1/users/deleted/{entry}/restore", { params: { path: { entry: one.id } } })), `${one.username} is back, deactivated`)}>Bring back</Button>
+                {purging === one.id ? (
+                  <>
+                    <TextField label={`Type ${one.username} to remove its data for good`} autoComplete="off" value={typed} onChange={({ target }) => setTyped(target.value)} />
+                    <Button small look="danger" disabled={typed !== one.username} onClick={() => void act(() => take(api.DELETE("/api/v1/users/deleted/{entry}", {
+                      params: { path: { entry: one.id }, query: { confirm: typed } } })), `The data of ${one.username} is removed`)}>Remove for good</Button>
+                  </>
+                ) : <Button small look="danger" onClick={() => { setPurging(one.id); setTyped(""); }}>Remove for good…</Button>}
+              </span>
+            }
+          />
+        ))}
+      </List>
+    </section>
   );
 }
 
