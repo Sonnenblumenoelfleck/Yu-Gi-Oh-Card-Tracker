@@ -406,3 +406,20 @@ def _owner() -> Optional[str]:
 
 
 user_scope.set_owner_lookup(_owner)
+
+
+def account_ids() -> List[str]:
+    """The active accounts, the taken-over one first: what a job for every account goes through."""
+    found = [u for u in user_store.list() if u.active]
+    return [u.id for u in sorted(found, key=lambda u: (not u.bootstrap, u.created_at))]
+
+
+def each_account():
+    """``for user_id in each_account():`` runs the loop body in the context of every active account in turn (their own
+    data, ``src/core/user_scope.py``). Without an account list: once, for the single-user installation."""
+    from src.core.actor_context import Actor, acting_as
+
+    ids = account_ids() if os.path.exists(user_store.path) else [None]
+    for user_id in ids or [None]:
+        with acting_as(Actor(kind="system", name="system", source="system", user_id=user_id)):
+            yield user_id
