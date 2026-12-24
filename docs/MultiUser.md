@@ -101,16 +101,18 @@ names a folder; no migration of formats, only of places.
 
 ## 4. Migration of an existing installation
 
-At the first start of this version (a new data version, so the original project's automatic backup
-`openyugi-before-update-v3-*.zip` runs first):
+At the first start of this version (data version 3, so the original project's automatic backup
+`openyugi-before-update-v3-*.zip` of `data/` and `config.json` is made first; the account is taken over after it):
 
-1. The account in `config.json` becomes the first user, role `admin`, same username and password hash.
-2. Its personal data stays where it is (see the decisions above); nothing is moved or copied.
-3. Sessions and API keys get this user as owner.
-4. Before it is marked done, the migration counts collections, cards, decks, storage entries and ledger lines before
-   and after; a difference stops it with the reason (Settings shows it, the data stays where it was).
-5. Data whose owner cannot be told (none expected in a single-user installation) is not guessed: it stays in place and
-   is listed for an administrator.
+1. The account in `config.json` becomes the first user, role `admin`, same username and password hash
+   (`OPENYUGI_ADMIN_USERNAME` / `OPENYUGI_ADMIN_PASSWORD_HASH` still win, as before).
+2. Its personal data stays where it is (see the decisions above); nothing is moved, copied or rewritten, so there is
+   nothing that could be half moved, and nothing to count or to journal.
+3. API keys without an owner act for this account; sessions of the older version end once (sign in again).
+4. A single-user installation has no data of unknown owner: everything in `data/` was that account's. Nothing is
+   guessed for other accounts; they begin empty.
+5. A second start changes nothing (`users.json` exists; it is read, never made again). A damaged `users.json` stops
+   the sign-in with a reason instead of making a new administrator.
 
 Tested (`tests/test_upgrade_to_multi_user.py`, and on a copy of a real older fork installation: 4 collections, 374
 copies, 8 decks, 9 duels, the same before and after; nothing moved): the account is taken over with its name and

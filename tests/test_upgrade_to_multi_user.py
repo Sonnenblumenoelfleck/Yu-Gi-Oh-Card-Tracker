@@ -80,6 +80,14 @@ def test_the_first_start_takes_the_account_over_and_moves_nothing(old_installati
     assert keyed.get("/api/v1/collections", headers={"Authorization": f"Bearer {old_key}"}).status_code == 200
     assert keyed.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {old_key}"}).json()["name"] == "old script"
     assert all(s.user_id for s in sessions.session_store.list())
+    # Before the account was taken over, the original project's backup of the older state was made (data version 3).
+    import zipfile
+
+    made = [p for p in (root / "data" / "backups").glob("openyugi-before-update-v3-*.zip")]
+    assert len(made) == 1, list((root / "data" / "backups").glob("*"))
+    with zipfile.ZipFile(made[0]) as archive:
+        names = archive.namelist()
+    assert any(n.endswith("Binder.json") for n in names) and not any(n.endswith("users.json") for n in names), names
 
 
 def test_starting_again_changes_nothing(old_installation):
