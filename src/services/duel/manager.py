@@ -77,7 +77,8 @@ class DuelManager:
         if self.active_count() >= MAX_SESSIONS:
             raise SessionError("busy", f"the server already runs {MAX_SESSIONS} duels; try again later")
         who = get_current_actor().user_id if owner is ... else owner
-        if sum(1 for s in self.sessions.values() if s.owner == who and s.status in ("created", "active")) >= PER_ACCOUNT:
+        # Between accounts; the server's own work (no account: command line, system) only has the server's limit.
+        if who is not None and sum(1 for s in self.sessions.values() if s.owner == who and s.status in ("created", "active")) >= PER_ACCOUNT:
             raise SessionError("busy", f"you already play {PER_ACCOUNT} duels; finish or surrender one first")
         bundle_dir = bundle_dir or current_bundle()
         if not bundle_dir:

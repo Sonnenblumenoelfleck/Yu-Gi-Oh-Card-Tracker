@@ -206,7 +206,7 @@ class GeneratorService:
         from src.core.actor_context import get_current_actor
 
         owner = get_current_actor().user_id
-        if sum(1 for j in self.jobs.values() if j.owner == owner and j.status in ("queued", "running")) >= PER_ACCOUNT:
+        if owner is not None and sum(1 for j in self.jobs.values() if j.owner == owner and j.status in ("queued", "running")) >= PER_ACCOUNT:
             raise TooManyJobs(f"You have {PER_ACCOUNT} generations under way; wait for one or stop it")
         job = Job(uuid.uuid4().hex[:12], op, {}, settings=dict(settings), owner=owner)
         self.jobs[job.id] = job
