@@ -334,3 +334,9 @@ def test_index_memory_is_bounded(ix):
     total = sum(a.nbytes for a in (ix.ids, ix.kind, ix.attr, ix.race, ix.level, ix.a_card, ix.a_pred))
     assert total < 1_000_000
     assert isinstance(AdvisorIndex, type)
+
+
+def test_an_empty_deck_gets_no_suggestions_and_the_weights_all_the_same(rec):
+    """The answer always names the weights it used; without them the API answered 500 for an empty deck (fork)."""
+    res = rec.recommend([], [], [], Options(limit=10))
+    assert res["recommendations"] == [] and isinstance(res["weights"], dict) and res["weights"]

@@ -475,7 +475,7 @@ class Recommender:
         prof = DeckProfile(self.ix, main, extra, side, opts.seed_archetypes)
         ix = self.ix
         if not prof.copies:
-            return {"profile": profile_summary(prof, []), "recommendations": [], "candidates": 0}
+            return {"profile": profile_summary(prof, []), "recommendations": [], "candidates": 0, "weights": weights}
         cands = self.candidates(prof, opts, mode)
         placement = mode.get("placement") or opts.placement
         prior = mode.get("prior", 0.5)
