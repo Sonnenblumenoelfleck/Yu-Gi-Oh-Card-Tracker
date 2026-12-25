@@ -78,6 +78,7 @@ class PlannerPool:
             except asyncio.TimeoutError:
                 self.stats["timeouts"] += 1
                 return None
+            answered = False
             try:
                 self.stats["waited_ms"] += (time.perf_counter() - t0) * 1000
                 if slot.worker is None or not slot.worker.alive or slot.used >= RECYCLE_AFTER:
@@ -91,6 +92,7 @@ class PlannerPool:
                 answer = await slot.worker.request("plan", timeout=left, **request)
                 self.stats["plans"] += 1
                 self.stats["ms"] += float(answer.get("ms", 0.0))
+                answered = True
                 return answer
             except (WorkerError, OSError, asyncio.TimeoutError) as exc:
                 self.stats["failed"] += 1
@@ -100,6 +102,13 @@ class PlannerPool:
                     slot.worker = None
                 return None
             finally:
+                if not answered and slot.worker is not None:
+                    # Cancelled while it planned (the duel ended): its answer would come to the next request.
+                    try:
+                        await asyncio.shield(slot.worker.kill("plan not finished"))
+                    except BaseException:  # noqa: BLE001 - the slot must go back whatever happens
+                        pass
+                    slot.worker = None
                 self._queue().put_nowait(slot)
                 self._start_reaper()
 

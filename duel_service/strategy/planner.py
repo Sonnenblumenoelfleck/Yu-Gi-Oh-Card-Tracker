@@ -194,7 +194,7 @@ def major_options(p: Dict[str, Any], branch: int, normal_used: bool) -> List[Dic
         return acts[:branch] if len(acts) <= branch else acts[:branch - 1] + [{"action": "end"}]
     acts = []
     for key, action in (("activatable", "activate"), ("spsummonable", "spsummon"), ("summonable", "summon"),
-                        ("msetable", "mset"), ("ssetable", "sset")):
+                        ("msetable", "mset"), ("ssetable", "sset"), ("repositionable", "repos")):
         if normal_used and action in ("summon", "mset"):
             continue
         seen = set()
@@ -224,6 +224,7 @@ class Search:
         self.phase = "main1"
         self.lp_shift = (0, 0)
         self.real_lp = (0, 0)
+        self._reply_used: Set[Tuple[int, int]] = set()
 
     def out_of_budget(self) -> bool:
         return time.perf_counter() > self.deadline or self.nodes >= int(self.budget["nodes"])
@@ -269,6 +270,62 @@ class Search:
             except DuelError:
                 return "stuck"
         return "stuck"
+
+    def _attack_of(self, code: int) -> int:
+        rec = self.cards.get(code)
+        return int(getattr(rec, "attack", 0) or 0) if rec is not None else 0
+
+    def _role(self, code: int, role: str) -> bool:
+        return role in (self.roles.get(str(int(code))) or ())
+
+    def reply(self, runner: DuelRunner) -> None:
+        """The opponent's next turn, played by a simple model, until the player's next turn begins: it summons its
+        strongest monster that it can, attacks with everything that can attack (directly, or the weakest monster),
+        and uses the risks planted for its unknown cards; the player answers with its interruptions, as in the real
+        duel. Ends after ``MAX_STEPS`` answers whatever happens."""
+        summoned = False
+        for _ in range(MAX_STEPS):
+            p = runner.prompt
+            if runner.result is not None or p is None:
+                return
+            if runner.turn > self.root_turn + 1 or (runner.turn == self.root_turn + 1 and runner.turn_player == ME):
+                return
+            mine = p.get("player") == ME
+            t = p["type"]
+            if mine:
+                if t == "select_chain" and p.get("chains") and not p.get("forced"):
+                    pick = next((i for i, c in enumerate(p["chains"]) if self._role(c.get("code", 0), "interrupt")), None)
+                    choice = {"index": pick} if pick is not None else {"pass": True}
+                elif t in MAJOR:  # the player's own turn has begun: stop there
+                    return
+                else:
+                    choice = default_choice(p)
+            elif t == "idle":
+                monsters = p.get("summonable") or []
+                if monsters and not summoned:
+                    best = max(range(len(monsters)), key=lambda i: self._attack_of(int(monsters[i]["code"])))
+                    choice, summoned = {"action": "summon", "index": best}, True
+                elif p.get("can_battle"):
+                    choice = {"action": "battle"}
+                else:
+                    choice = {"action": "end"}
+            elif t == "battle":
+                attackers = p.get("attackable") or []
+                choice = {"action": "attack", "index": 0} if attackers else {"action": "end"}
+            elif t == "select_card" and runner.phase & 0xF8 and runner.phase < 0x100:
+                cards = p["cards"]  # an attack's target: the weakest
+                weakest = min(range(len(cards)), key=lambda i: int(cards[i].get("atk", 0) or 0)) if cards else 0
+                choice = {"indices": [weakest] if cards else []}
+            else:
+                choice = self._opponent(runner, self._reply_used)
+            try:
+                runner.respond(p["seq"], choice)
+            except DuelError:
+                fallback = {"action": "end"} if t in MAJOR else default_choice(p)
+                try:
+                    runner.respond(p["seq"], fallback)
+                except DuelError:
+                    return
 
     def value(self, runner: DuelRunner) -> float:
         if runner.result is not None:
@@ -335,6 +392,9 @@ class Search:
                     status = self.settle(runner)
                 if status == "stuck":
                     continue
+                if status == "over" and runner.result is None and self.budget.get("reply"):
+                    self._reply_used = set()
+                    self.reply(runner)
                 leaves.append((self.value(runner), status, list(runner.responses), st, runner.result is not None))
             finally:
                 runner.close()
@@ -356,13 +416,19 @@ class Search:
         start.close()
         beam = [(0.0, root_responses, [])]
         finished: List[Tuple[float, List[Dict[str, Any]]]] = []
+        complete: List[Tuple[float, List[Dict[str, Any]]]] = []
         roots: Dict[str, float] = {}
+        roots_complete: Dict[str, float] = {}
 
-        def note(value: float, line: List[Dict[str, Any]]) -> None:
+        def note(value: float, line: List[Dict[str, Any]], done: bool) -> None:
             key = repr(line[0])
             if key not in roots or value > roots[key]:
                 roots[key] = value
             finished.append((value, line))
+            if done:  # a whole turn (and, with "reply", the opponent's next one)
+                if key not in roots_complete or value > roots_complete[key]:
+                    roots_complete[key] = value
+                complete.append((value, line))
 
         for _depth in range(int(self.budget["depth"])):
             candidates = []
@@ -378,7 +444,7 @@ class Search:
                     if self.out_of_budget():
                         break
                     for value, status, responses, line, _over in self.expand(resp, steps, action):
-                        note(value, line)
+                        note(value, line, status == "over")
                         if status == "major" and action.get("action") not in ("end",):
                             candidates.append((value, responses, line))
             if not candidates or self.out_of_budget():
@@ -392,6 +458,11 @@ class Search:
                 seen.add(key)
                 kept.append(c)
             beam = kept[: int(self.budget["beam"])]
+        if self.budget.get("reply"):
+            # Only whole turns judged after the opponent's reply count; a position in the middle of a turn was not
+            # answered. A first decision without any whole turn in the budget keeps its value from the middle.
+            roots = {key: roots_complete.get(key, value) for key, value in roots.items()}
+            finished = complete or finished
         finished.sort(key=lambda f: -f[0])
         return {"roots": roots, "best": finished[0] if finished else None}
 

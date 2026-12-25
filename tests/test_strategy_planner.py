@@ -141,3 +141,16 @@ def test_damage_of_phases_already_over_in_the_real_duel_does_not_end_the_plan():
     k["me"]["lp"] = 500
     res = run(k)
     assert res["found"] and res["value"] >= 999  # Lava Golem (3000) attacks directly: the duel is won
+
+
+@requires_engine
+def test_with_the_reply_turn_a_monster_that_would_be_attacked_goes_into_defense():
+    """Giant Soldier of Stone (1300/2000) against Vorse Raider (1900): judged at the end of its own turn, attack
+    position counts more (1300 against half of 2000); with the opponent's turn played, Vorse Raider attacks, and
+    in defense the Soldier survives while the attacker takes the damage."""
+    vorse = next(r.code for r in shared_engine()["cards"].iter_all() if r.name == "Vorse Raider" and not r.alias)
+    k = knowledge([], my_monsters=[(2, GIANT_SOLDIER)], opp_monsters=[(1, vorse, 1)], opp_hand=0)
+    without = main_actions(run(k, dict(BUDGET, reply=False, worlds=1))["line"])
+    with_reply = main_actions(run(k, dict(BUDGET, reply=True, worlds=1))["line"])
+    assert not any(a == "repos" for a, _ in without), without
+    assert any(a == "repos" for a, _ in with_reply), with_reply
