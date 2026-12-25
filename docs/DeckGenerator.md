@@ -595,6 +595,30 @@ be cancelled.
 
 
 
+## Simulated duels (roadmap phase C)
+
+With the effort **Expert** (or a custom budget with simulated duels) the best proposals also play whole duels,
+through the shared simulation of the strategic AI (`src/services/strategy/simulation.py`, docs/StrategicAI.md):
+
+- **Measurement.** The best three proposals each play against two opponents: the decks the user chose for it
+  (`gauntlet`, up to five of the own deck library), then the other proposals of the run. Every seed is played from
+  both sides; both sides are played by the computer opponent at level easy (planning costs time, and the budget is
+  the run's). The result is shown as won, lost and drawn, the share of the decided duels, and its 95 % range
+  (Wilson): with a few duels the range is wide, and the page says so. No proposal is called competitive or strong
+  because of it: the duels are between computer opponents, not people.
+- **Optimisation.** An improvement round keeps a variant only if it is better on the measured first turns (paired,
+  beyond noise), confirmed on hands it was never optimised on, **and** wins the direct comparison against the deck
+  it would replace: the same seeds from both sides, more wins than losses. A comparison that did not finish in the
+  time left does not count as a win. Every attempt, kept or not, is in `optimization_log` with what was measured.
+- **Bounds.** Duels never change a deck, so every hard constraint (ownership, prices, ban list, history) stays as
+  validated before; prices that are unknown are still never free. The stage runs within the run's time budget, stops
+  when the job is cancelled or the time is up and keeps what it measured (`stopped`), and runs inside the
+  simulation's limits (one simulation per account, `OPENYUGI_SIMULATIONS` for the server, the memory budget's slot
+  for expensive work). A deck of the gauntlet that is gone or unreadable is left out.
+
+Before this, the engine's measurements of a proposal (the searched first turns, what an improvement round changed)
+were computed but not part of the answer of the API; they are now (`engine`, `optimization`, `optimization_log`).
+
 ## Automatic index synchronisation
 
 There are three indexes, each refreshed only when its own inputs change:

@@ -332,7 +332,7 @@ class GeneratorService:
         settings = job.settings
         res["collection_revision"] = job.revision
         budget = budget_for(settings.get("effort") or self.cfg("generator_effort"), settings.get("custom"))
-        res["budget"] = {k: budget[k] for k in ("name", "label", "time", "opening", "lines", "rounds")}
+        res["budget"] = {k: budget.get(k) for k in ("name", "label", "time", "opening", "lines", "rounds", "duels")}
         validate = settings.get("engine_validation", self.cfg("generator_engine_validation"))
         ix = self.advisor._index or self.advisor._load()
         # 1. independent constraint validation of every final proposal (never skipped)
@@ -371,10 +371,68 @@ class GeneratorService:
                     break
                 await self._lines(d, lines, seed, deadline)
                 used_engine = used_engine or bool((d.get("engine") or {}).get("lines"))
-        # 4. iterative improvement guided by the measured lines
+        # 4. iterative improvement guided by the measured lines (and, with duels, by a direct comparison)
         if validate and decks and lines and budget["rounds"] and used_engine:
             await self._improve(job, req, res, budget, deadline)
+        # 5. whole simulated duels of the final proposals (src/services/strategy/simulation.py)
+        if validate and decks and budget.get("duels") and budget["duels"].get("seeds"):
+            await self._duels(job, res, budget["duels"], seed, deadline)
         res["engine_validation"] = used_engine
+
+    def _gauntlet(self, settings: Dict[str, Any], deck: Dict[str, Any], others: List[Dict[str, Any]],
+                  wanted: int) -> List[Dict[str, Any]]:
+        """Opponents of a proposal: the decks the user chose (``gauntlet``, from the own deck library), then the
+        other proposals of this run."""
+        out: List[Dict[str, Any]] = []
+        for deck_id in (settings or {}).get("gauntlet") or []:
+            try:
+                from src.services.duel.decks import load_saved_deck
+                chosen = load_saved_deck(str(deck_id))
+                out.append({"name": chosen.name, "main": list(chosen.main), "extra": list(chosen.extra)})
+            except Exception as exc:  # a deck that is gone or unreadable: said, and left out
+                logger.info("A gauntlet deck could not be loaded: %s", exc)
+        for other in others:
+            if other is not deck and 40 <= len(other["main"]) <= 60:
+                out.append({"name": other.get("name") or other.get("id"), "main": other["main"], "extra": other["extra"]})
+        return out[:max(1, wanted)]
+
+    async def _duels(self, job: Job, res: Dict[str, Any], duels: Dict[str, Any], seed: int, deadline: float) -> None:
+        from src.services.strategy.simulation import simulate
+        decks = res["decks"]
+        stop = lambda: job.status == "cancelled" or time.time() > deadline - 5  # noqa: E731
+        for pos, d in enumerate(decks[: int(duels.get("decks", 3))]):
+            if stop() or not 40 <= len(d["main"]) <= 60:
+                break
+            opponents = self._gauntlet(job.settings, d, decks, int(duels.get("opponents", 2)))
+            if not opponents:
+                continue
+            job.stage, job.message = f"Engine: simulated duels of proposal {pos + 1}", ""
+
+            def progress(p: Dict[str, Any]) -> None:
+                job.message = f"{p['played']} of {p['planned']} duels"
+            try:
+                report = await simulate({"name": d.get("name"), "main": d["main"], "extra": d["extra"]}, opponents,
+                                        seeds=int(duels["seeds"]), level=str(duels.get("level", "easy")), owner=job.owner,
+                                        seed=seed, on_progress=progress, stop=stop)
+            except Exception as exc:
+                d.setdefault("engine", {})["duels_error"] = f"{type(exc).__name__}: {exc}"
+                continue
+            d.setdefault("engine", {})["duels"] = {
+                k: report.get(k) for k in ("played", "planned", "stopped", "wins", "losses", "draws", "win_rate", "interval",
+                                           "level", "opponents", "seconds")}
+
+    async def _head_to_head(self, job: Job, cand: Dict[str, Any], best: Dict[str, Any], seeds: int, seed: int,
+                            deadline: float) -> Optional[Dict[str, Any]]:
+        """The candidate against the deck it would replace, the same seeds from both sides."""
+        from src.services.strategy.simulation import simulate
+        stop = lambda: job.status == "cancelled" or time.time() > deadline - 5  # noqa: E731
+        try:
+            report = await simulate({"name": "candidate", "main": cand["main"], "extra": cand["extra"]},
+                                    [{"name": "current", "main": best["main"], "extra": best["extra"]}], seeds=seeds,
+                                    level="easy", owner=job.owner, seed=seed + 4242, stop=stop)
+        except Exception as exc:
+            return {"error": f"{type(exc).__name__}: {exc}"}
+        return {k: report.get(k) for k in ("played", "planned", "stopped", "wins", "losses", "draws", "win_rate", "interval")}
 
     def _roles(self, d: Dict[str, Any]) -> Dict[str, Set[int]]:
         ix = self.advisor._index
@@ -480,6 +538,15 @@ class GeneratorService:
                 entry["confirmation"] = {"gain": round(cand_conf["engine_score"] - orig_conf["engine_score"], 3),
                                          "paired": cpair}
                 if cand_conf["engine_score"] > orig_conf["engine_score"] and cpair["mean"] > 0:
+                    h2h = int((budget.get("duels") or {}).get("head_to_head") or 0)
+                    if h2h:
+                        # 3. it must also beat the deck it replaces in whole duels (more wins than losses; a duel
+                        #    comparison that did not finish in time does not count as a win)
+                        duel = await self._head_to_head(job, cand, best, h2h, seed, deadline)
+                        entry["head_to_head"] = duel
+                        if not duel or duel.get("stopped") or duel.get("error") or \
+                                not (duel.get("wins", 0) > duel.get("losses", 0)):
+                            continue
                     entry["accepted"] = True
                     cand["_confirm"] = cand_conf
                     best, best_sum = cand, cand_sum
