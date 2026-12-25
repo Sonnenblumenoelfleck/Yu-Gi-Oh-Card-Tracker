@@ -75,6 +75,13 @@ that comes while its account is being released waits for that (in a thread, not 
 instances. The taken-over account (`data/`) always stays. Nothing is lost when an account goes: every change is
 saved when it is made, and the next request reads the account's files again.
 
+Measured (25 December 2026, 2 CPUs / 4 GB, 10 accounts with 1000 copies each, 5 minutes of browsing, deck building,
+generator runs, advisor and duels, then idle): an account's own services hold little, about 1 MB (its collections,
+history, ledger); releasing the ten frees 8.5 of their 9.5 MB. The container's memory did not go down after the
+release (anon about 800 MB before and after, the same as without it): what grows with more busy accounts is the work
+itself (duels, generator runs, their peaks) and the heap the server keeps after it, not the accounts' instances. So
+the release is above all a fix of consistency; it matters for memory only with many accounts or large collections.
+
 ## Measuring memory correctly
 
 In a container, `free` and most dashboards add the **file cache** to the used memory. The kernel keeps file
