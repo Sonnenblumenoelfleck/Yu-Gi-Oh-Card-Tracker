@@ -164,3 +164,23 @@ def test_a_harmful_selection_names_the_opponents_cards_first():
     keep = dict(harm, hint_text="Select the card to add to your hand")
     assert default_choice(harm) == {"indices": [1]}   # the opponent's (player 0) strongest
     assert default_choice(keep) == {"indices": [0]}   # the player's own first, in the prompt's order
+
+
+@requires_engine
+def test_a_whole_simulation_runs_through_the_apps_duel_sessions(tmp_path, monkeypatch):
+    import asyncio
+    import os
+    from src.services.duel.planning import planner_pool
+    from src.services.strategy import simulation
+    monkeypatch.setenv("OPENYUGI_DUEL_DIR", os.path.dirname(os.path.dirname(shared_engine()["bundle"])))
+    monkeypatch.chdir(tmp_path)  # the duels' history goes here
+    deck = {"name": "Normals", "main": [BEWD] * 3 + [ELF] * 20 + [GIANT_SOLDIER] * 17, "extra": []}
+
+    async def run_it():
+        try:
+            return await simulation.simulate(deck, [dict(deck, name="Mirror")], seeds=1, level="easy", max_turns=6)
+        finally:
+            await planner_pool.close()
+    report = asyncio.run(run_it())
+    assert report["played"] == 2 and report["errors"] == 0
+    assert report["wins"] + report["losses"] + report["draws"] == 2

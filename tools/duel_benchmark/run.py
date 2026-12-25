@@ -40,39 +40,10 @@ def load_decks(path: str, names: List[str]) -> Dict[str, Dict[str, Any]]:
 
 
 async def one_duel(deck_a, deck_b, kind_a: str, kind_b: str, seed: int, first: int, max_turns: int) -> Dict[str, Any]:
-    from src.services.duel.engine_cards import current_bundle
-    from src.services.duel.formats import get_format
-    from src.services.duel.session import DuelSession, Seat
-    seats = [Seat(0, kind_a, "A", deck_a["name"]), Seat(1, kind_b, "B", deck_b["name"])]
-    decks = [{"name": deck_a["name"], "main": deck_a["main"], "extra": deck_a["extra"]},
-             {"name": deck_b["name"], "main": deck_b["main"], "extra": deck_b["extra"]}]
-    session = DuelSession(mode="ai", fmt=get_format("unrestricted"), bundle_dir=current_bundle(), seats=seats, decks=decks,
-                          seed=[seed * 7 + 1, seed * 13 + 3, seed * 17 + 5, seed * 19 + 7], first_player=first)
-    session.owner = f"{seed:016x}{first:016x}"  # an account id of its own (in the temporary folder): the per-account limit applies per duel
-    t0 = time.perf_counter()
-    await session.start()
-    while session.status == "active":
-        await asyncio.sleep(0.05)
-        if (session.state or {}).get("turn", 0) > max_turns or time.perf_counter() - t0 > 900:
-            break
-    turns = (session.state or {}).get("turn", 0)
-    result = session.result
-    if session.status == "active":
-        session.status = "finished"
-        if session._ai_task:
-            session._ai_task.cancel()
-        if session.worker:
-            await session.worker.kill("benchmark turn limit")
-    winner_seat = None
-    if result and result.get("winner") in (0, 1):
-        winner_seat = session.seat_of_engine_player(result["winner"])
-    stats = []
-    for seat in session.seats:
-        s = getattr(seat.ai, "stats", None)
-        stats.append(dict(s, trace=list(getattr(seat.ai, "trace", []))[-120:]) if s else {})
-    return {"seed": seed, "first": first, "winner": winner_seat, "reason": (result or {}).get("reason_text") or (result or {}).get("reason"),
-            "turns": turns, "seconds": round(time.perf_counter() - t0, 2), "engine_ms": round(session.engine_ms, 1),
-            "ai": stats, "error": session.error}
+    """One duel, through the shared simulation (src/services/strategy/simulation.py)."""
+    from src.services.strategy.simulation import play
+    # An account id of its own (in the temporary folder): the per-account planning limit applies per duel.
+    return await play(deck_a, deck_b, kind_a, kind_b, seed, first, owner=f"{seed:016x}{first:016x}", max_turns=max_turns)
 
 
 async def main_async(args) -> Dict[str, Any]:
