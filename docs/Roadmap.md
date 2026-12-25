@@ -24,10 +24,15 @@ GitHub (Chromium and WebKit, 390 and 1440 px). WebKit runs in the Playwright con
 Open (under investigation, not dismissed):
 - `app/live.spec.ts:12` failed in full runs of the multi-user branch only: a page whose own change was answered before
   it heard of a change made just before loaded the collection again; the news reached it late because every live
-  channel looked up every session's account (fixed in c1262cbe); to be confirmed by full runs.
+  channel looked up every session's account (fixed in c1262cbe). Since then it passed in the full local runs of all
+  four projects and on GitHub; it also failed once on upstream's own code (upstream PR #743, WebKit 390, a change
+  that touches neither collections nor the live channel), so part of it is the test's timing on loaded runners.
 - WebKit, once each on the release branch and not on upstream so far: `money/orders.spec.ts:35` (an import's save
   answered 409, the plan's base changed while parallel tests ran) and `sealed/more.spec.ts:70`; neither repeats alone,
   in repetition or under parallel load. `system/updates.spec.ts:199` fails in WebKit on upstream too.
+
+Upstream contributions opened: #742 (scan session without OpenCV, missing imports, four browser tests that depended
+on timing) and #743 (file-based update jobs in a child process). Both are the owner's to decide on.
 
 Next steps, in order: the full local CI of the multi-user branch, then push and GitHub checks; merge the multi-user
 branch into the social branch, its full local CI, publish it as a draft PR into the multi-user branch; upstream
