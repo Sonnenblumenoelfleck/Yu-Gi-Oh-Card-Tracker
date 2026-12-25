@@ -110,10 +110,15 @@ def default_choice(p: Dict[str, Any]) -> Dict[str, Any]:
         return {"indices": idx}
     if t == "select_sum":
         must = [m["param"] for m in p.get("must", [])]
-        for k in range(1, len(p["cards"]) + 1):  # the shortest prefix that reaches the total (as analysis.py)
-            if sum_ok(must + [c["param"] for c in p["cards"][:k]], p["acc"], p["exact"]):
+        cards = p["cards"]
+        for k in range(1, len(cards) + 1):  # the shortest prefix that reaches the total (as analysis.py)...
+            if sum_ok(must + [c["param"] for c in cards[:k]], p["acc"], p["exact"]):
                 return {"indices": list(range(k))}
-        return {"indices": list(range(len(p["cards"])))}
+        for size in range(1, min(len(cards), 6) + 1):  # ...else any combination that does
+            for combo in combinations(range(len(cards)), size):
+                if sum_ok(must + [cards[i]["param"] for i in combo], p["acc"], p["exact"]):
+                    return {"indices": list(combo)}
+        return {"indices": list(range(len(cards)))}
     if t == "select_unselect":
         return {"finish": True} if p.get("finishable") else {"index": 0}
     if t in ("sort_chain", "sort_card"):
@@ -176,6 +181,23 @@ def alternatives(p: Dict[str, Any], k: int, me: int, in_battle: bool) -> List[Di
                 total += max(1, cards[i].get("release_param", 1))
             if total >= p["min"] and sorted(idx) not in [sorted(o["indices"]) for o in out]:
                 out.append({"indices": idx})
+            if len(out) >= k:
+                break
+    elif t == "select_sum":
+        # Materials by a sum of levels (Synchro, Ritual): other combinations that are valid, by different cards.
+        must = [m["param"] for m in p.get("must", [])]
+        cards = p["cards"]
+        seen = {tuple(sorted(int(cards[i].get("code", 0)) for i in first["indices"]))}
+        lo, hi = max(0, p.get("min", 0)), p.get("max", 0) or len(cards)
+        for size in range(max(1, lo), min(hi, 4, len(cards)) + 1):
+            for combo in combinations(range(len(cards)), size):
+                codes = tuple(sorted(int(cards[i].get("code", 0)) for i in combo))
+                if codes in seen or not sum_ok(must + [cards[i]["param"] for i in combo], p["acc"], p["exact"]):
+                    continue
+                seen.add(codes)
+                out.append({"indices": list(combo)})
+                if len(out) >= k:
+                    break
             if len(out) >= k:
                 break
     elif t in ("effect_yn", "yes_no"):

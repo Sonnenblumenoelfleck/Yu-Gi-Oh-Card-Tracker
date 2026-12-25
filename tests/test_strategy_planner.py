@@ -184,3 +184,15 @@ def test_a_whole_simulation_runs_through_the_apps_duel_sessions(tmp_path, monkey
     report = asyncio.run(run_it())
     assert report["played"] == 2 and report["errors"] == 0
     assert report["wins"] + report["losses"] + report["draws"] == 2
+
+
+def test_materials_by_a_sum_of_levels_are_tried_in_other_valid_combinations():
+    from duel_service.strategy.planner import alternatives
+    from duel_service.responses import sum_ok
+    cards = [{"code": 10 + i, "con": 1, "loc": 4, "seq": i, "param": level} for i, level in enumerate((1, 3, 4, 2, 4))]
+    p = {"type": "select_sum", "player": 1, "cards": cards, "must": [{"param": 3}], "acc": 8, "exact": True, "min": 1, "max": 4}
+    alts = alternatives(p, 3, 1, in_battle=False)
+    assert len(alts) == 3
+    for alt in alts:  # every one is valid
+        assert sum_ok([3] + [cards[i]["param"] for i in alt["indices"]], 8, True)
+    assert len({tuple(sorted(cards[i]["code"] for i in a["indices"])) for a in alts}) == 3

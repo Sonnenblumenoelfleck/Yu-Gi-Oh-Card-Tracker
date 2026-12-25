@@ -106,13 +106,8 @@ def _sub_choice(p: Dict[str, Any]) -> Dict[str, Any]:
     if t in ("select_card", "select_tribute"):
         return {"indices": list(range(max(1, p.get("min", 1))))}
     if t == "select_sum":
-        from .responses import sum_ok
-        vals_must = [m["param"] for m in p.get("must", [])]
-        cards_ = p["cards"]
-        for k in range(1, len(cards_) + 1):           # smallest prefix that reaches the total
-            if sum_ok(vals_must + [c["param"] for c in cards_[:k]], p["acc"], p["exact"]):
-                return {"indices": list(range(k))}
-        return {"indices": list(range(len(cards_)))}
+        from .strategy.planner import default_choice  # one answer for both: a valid combination, not only a prefix
+        return default_choice(p)
     if t == "select_unselect":
         return {"finish": True} if p.get("finishable") else {"index": 0}
     if t in ("sort_chain", "sort_card"):
