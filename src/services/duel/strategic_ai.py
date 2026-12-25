@@ -109,6 +109,9 @@ class StrategicAI(BasicAI):
         self.normal_used = False
         self.stats = {"plans": 0, "planned_ms": 0.0, "followed": 0, "fallback": 0, "replans": 0, "decisions": 0,
                       "max_decision_ms": 0.0}
+        self.trace: List[Dict[str, Any]] = []
+        self._last_value: Optional[float] = None
+        self._last_knowledge: Optional[Dict[str, Any]] = None  # the last decisions and where they came from (benchmarks, diagnosis)
         self._profile: Dict[str, Any] = {}
         self._roles: Dict[str, list] = {}
         self._seed = random.Random(seed)
@@ -156,6 +159,11 @@ class StrategicAI(BasicAI):
             return None
         self.stats["plans"] += 1
         self.stats["planned_ms"] += float(answer.get("ms", 0.0))
+        self._last_value = answer.get("value")
+        me, opp = knowledge["me"], knowledge["opp"]
+        self._last_knowledge = {"hand": me["hand"], "mine": [s["code"] for s in me["mzone"] + me["szone"] if s],
+                                "theirs": [s["code"] for s in opp["mzone"] + opp["szone"] if s], "lp": [me["lp"], opp["lp"]],
+                                "alternatives": answer.get("alternatives", [])[:4]}
         return answer
 
     def _follow(self, prompt: Dict[str, Any], me: int) -> Optional[Dict[str, Any]]:
@@ -208,9 +216,19 @@ class StrategicAI(BasicAI):
 
     async def decide(self, prompt: Dict[str, Any], view: Dict[str, Any]) -> Dict[str, Any]:
         t0 = time.perf_counter()
+        before = dict(self.stats)
+        choice: Dict[str, Any] = {}
         try:
-            return await self._decide(prompt, view)
+            choice = await self._decide(prompt, view)
+            return choice
         finally:
+            source = next((k for k in ("followed", "plans", "fallback") if self.stats.get(k) != before.get(k)), "rule")
+            state = view.get("state") or {}
+            self.trace.append({"turn": state.get("turn"), "phase": state.get("phase"), "prompt": prompt.get("type"),
+                               "source": source, "choice": choice, "value": self._last_value,
+                               "knowledge": self._last_knowledge if source == "plans" else None})
+            if len(self.trace) > 300:
+                del self.trace[:100]
             ms = (time.perf_counter() - t0) * 1000
             self.stats["decisions"] += 1
             self.stats["max_decision_ms"] = max(self.stats["max_decision_ms"], round(ms, 1))

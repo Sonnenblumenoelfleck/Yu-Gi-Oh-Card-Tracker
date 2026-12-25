@@ -69,7 +69,7 @@ async def one_duel(deck_a, deck_b, kind_a: str, kind_b: str, seed: int, first: i
     stats = []
     for seat in session.seats:
         s = getattr(seat.ai, "stats", None)
-        stats.append(dict(s) if s else {})
+        stats.append(dict(s, trace=list(getattr(seat.ai, "trace", []))[-120:]) if s else {})
     return {"seed": seed, "first": first, "winner": winner_seat, "reason": (result or {}).get("reason_text") or (result or {}).get("reason"),
             "turns": turns, "seconds": round(time.perf_counter() - t0, 2), "engine_ms": round(session.engine_ms, 1),
             "ai": stats, "error": session.error}
