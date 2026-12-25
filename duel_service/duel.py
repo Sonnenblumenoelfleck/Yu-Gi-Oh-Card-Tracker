@@ -94,11 +94,14 @@ class DuelRunner:
         if not (isinstance(seed, list) and len(seed) == 4):
             raise DuelError("bad_config", "seed must be a list of four integers")
         lp = int(config.get("lp", 8000))
+        lps = config.get("lps")  # per player (planning from a position, duel_service.strategy); else ``lp`` for both
+        if lps is not None and not (isinstance(lps, list) and len(lps) == 2 and all(isinstance(v, int) and 0 < v <= 10 ** 6 for v in lps)):
+            raise DuelError("bad_config", "lps must be two positive integers")
         hand = int(config.get("hand", 5))
         draw = int(config.get("draw", 1))
         try:
             self.native = NativeDuel(lib, cards, scripts, seed=seed, flags=int(config.get("flags", K.DUEL_MODE_MR5)),
-                                     lp=(lp, lp), hand=(hand, hand), draw=(draw, draw))
+                                     lp=tuple(lps) if lps else (lp, lp), hand=(hand, hand), draw=(draw, draw))
         except EngineError as exc:
             raise DuelError("engine_init", str(exc)) from exc
         pseudo = bool(int(config.get("flags", K.DUEL_MODE_MR5)) & K.DUEL_PSEUDO_SHUFFLE)

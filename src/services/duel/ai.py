@@ -299,3 +299,8 @@ class BasicAI:
 
 
 AI_KINDS = {"passive": PassiveOpponent, "basic": BasicAI}
+
+
+# The strategic opponents register themselves (src/services/duel/strategic_ai.py imports this module); loading them
+# here makes them known wherever the duel package is used.
+import src.services.duel.strategic_ai  # noqa: E402,F401
