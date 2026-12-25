@@ -124,7 +124,8 @@ class Worker:
                                  max_branch=int(req.get("max_branch", 10)), opponent=str(req.get("opponent", "passive")),
                                  interrupts=int(req.get("interrupts", 1)), interaction=req.get("interaction") or (),
                                  payoff=req.get("payoff") or (), flags=req.get("flags"), hand=int(req.get("hand", 5)),
-                                 time_limit=float(req.get("time_limit", 60)))
+                                 time_limit=float(req.get("time_limit", 60)), weights=req.get("weights") or None,
+                                 roles=req.get("roles") or None)
         if op == "plan":
             if self.runner is not None:
                 raise DuelError("already_started", "this worker hosts a duel")

@@ -42,6 +42,13 @@ async def explore(deck: Dict[str, List[int]], *, hands: int, beam: int, depth: i
     out: Dict[str, Any] = {"ok": True, "hands": hands, "beam": beam, "depth": depth, "seed": seed}
     seeds = seeds_for(seed, hands)
     per = max(5.0, float(time_limit) / max(1, len(opponents)))
+    # The shared evaluation (src/services/strategy): a line is judged as the computer opponent judges a turn.
+    from src.services.duel.engine_cards import card_index
+    from src.services.strategy.profile import deck_profile
+    from src.services.strategy.roles import role_map
+    info = card_index(bundle).get
+    profile = deck_profile(deck["main"], deck.get("extra") or [], info)
+    out["profile"] = profile["profile"]
     for opp in opponents:
         worker = DuelWorker(bundle)
         t0 = time.perf_counter()
@@ -50,7 +57,8 @@ async def explore(deck: Dict[str, List[int]], *, hands: int, beam: int, depth: i
             res = await worker.request("explore_lines", timeout=per + 30, deck={
                 "main": list(deck["main"]), "extra": list(deck.get("extra") or [])}, seeds=seeds, beam=beam,
                 depth=depth, opponent=opp, interrupts=1, interaction=sorted(set(interaction)),
-                payoff=sorted(set(payoff)), time_limit=per)
+                payoff=sorted(set(payoff)), time_limit=per, weights=profile["weights"],
+                roles=role_map(list(deck["main"]) + list(deck.get("extra") or []), info))
         except WorkerError as exc:
             return {"ok": False, "error": f"{exc.code}: {exc}"}
         finally:
