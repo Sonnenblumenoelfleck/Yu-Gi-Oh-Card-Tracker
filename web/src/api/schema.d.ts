@@ -2746,6 +2746,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/simulations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Own Simulations */
+        get: operations["own_simulations_api_v1_simulations_get"];
+        put?: never;
+        /**
+         * Start Simulation
+         * @description Simulated duels of an own deck against own decks, both sides played by the computer opponent.
+         */
+        post: operations["start_simulation_api_v1_simulations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/simulations/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Simulation */
+        get: operations["simulation_api_v1_simulations__job_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Stop Simulation
+         * @description Stops it; what it measured so far stays its result.
+         */
+        delete: operations["stop_simulation_api_v1_simulations__job_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/history": {
         parameters: {
             query?: never;
@@ -26743,6 +26785,148 @@ export interface components {
              */
             action: "clear_log" | "flip_coin" | "next_phase" | "next_turn" | "redo" | "reset_duel" | "roll_die" | "undo";
         };
+        /** Simulation */
+        Simulation: {
+            /** Id */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "stopping" | "stopped" | "done" | "error";
+            /** Deck */
+            deck: string;
+            /** Opponents */
+            opponents: string[];
+            /** Seeds */
+            seeds: number;
+            /** Level */
+            level: string;
+            /**
+             * Played
+             * @default 0
+             */
+            played: number;
+            /**
+             * Planned
+             * @default 0
+             */
+            planned: number;
+            /** Started */
+            started: number;
+            /** Error */
+            error?: string | null;
+            result?: components["schemas"]["SimulationResult"] | null;
+        };
+        /** SimulationAsk */
+        SimulationAsk: {
+            /**
+             * Deck
+             * @description A deck file of the own library
+             */
+            deck: string;
+            /**
+             * Opponents
+             * @description Deck files of the own library
+             */
+            opponents: string[];
+            /**
+             * Seeds
+             * @description Every seed is played from both sides
+             * @default 2
+             */
+            seeds: number;
+            /**
+             * Level
+             * @default easy
+             * @enum {string}
+             */
+            level: "easy" | "normal" | "hard" | "basic";
+        };
+        /** SimulationOpponent */
+        SimulationOpponent: {
+            /** Name */
+            name?: string | null;
+            /**
+             * Wins
+             * @default 0
+             */
+            wins: number;
+            /**
+             * Losses
+             * @default 0
+             */
+            losses: number;
+            /**
+             * Draws
+             * @default 0
+             */
+            draws: number;
+            /** Win Rate */
+            win_rate?: number | null;
+            /**
+             * Interval
+             * @default []
+             */
+            interval: number[];
+            /** Turns Median */
+            turns_median?: number | null;
+        };
+        /** SimulationResult */
+        SimulationResult: {
+            /**
+             * Played
+             * @default 0
+             */
+            played: number;
+            /**
+             * Planned
+             * @default 0
+             */
+            planned: number;
+            /**
+             * Stopped
+             * @default false
+             */
+            stopped: boolean;
+            /**
+             * Wins
+             * @default 0
+             */
+            wins: number;
+            /**
+             * Losses
+             * @default 0
+             */
+            losses: number;
+            /**
+             * Draws
+             * @default 0
+             */
+            draws: number;
+            /**
+             * Errors
+             * @default 0
+             */
+            errors: number;
+            /**
+             * Win Rate
+             * @description Of the decided duels
+             */
+            win_rate?: number | null;
+            /**
+             * Interval
+             * @description 95 % range of the win rate (Wilson)
+             */
+            interval?: number[];
+            /**
+             * Opponents
+             * @default []
+             */
+            opponents: components["schemas"]["SimulationOpponent"][];
+            /** Seconds */
+            seconds?: number | null;
+        };
         /** SkippedAnswer */
         SkippedAnswer: {
             /** Id */
@@ -35887,6 +36071,164 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GeneratorHands"];
                 };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    own_simulations_api_v1_simulations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Simulation"][];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_simulation_api_v1_simulations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimulationAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Simulation"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    simulation_api_v1_simulations__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Simulation"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The server failed */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    stop_simulation_api_v1_simulations__job_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request was refused */
             "4XX": {
