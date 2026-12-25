@@ -42,3 +42,35 @@ relations, shares, notifications and open proposals are removed with it; its qua
 4. **Trading**: mark owned copies as for trade; compare duplicates and wish lists (decks' missing cards); exact
    printing, rarity, language, condition; reference values; proposals (accept, decline, cancel) with confirmation by
    both, no double acceptance, no over-allocation, transfers as one recoverable operation per side.
+
+## Built and tested (25 December 2026)
+
+All four stages are built: `src/services/social.py`, `src/services/sharing.py`, `src/services/trading.py`,
+`src/api/routes_social.py`, Settings → Friends (requests, friends, privacy, blocking, notifications, shares, trading),
+"Invite a friend" in an engine duel room.
+
+### Decisions
+
+- **No reservation of offered copies.** An offer is a mark, not a hold: the copies stay usable in the owner's
+  collection. Whether they are still there is checked when a trade runs, inside that account's operation, so a copy can
+  never be traded twice or traded after it was sold: the first accepted proposal wins, any later one that needed the
+  same copies fails and changes nothing.
+- **"Not a friend" answers as "nothing there" (404)**, so that nobody learns whether an account exists or has offers.
+- **A blocked account loses everything at once**: friendship, open requests both ways, named shares, the duel
+  invitations sent to it (and a room's guest token, if nobody joined yet); friends' shares follow by themselves, as
+  their audience is worked out at each read.
+- **Deactivated accounts** are hidden in friends, shares, offers and notifications, and cannot take part in a trade.
+- **Deleted accounts**: their relations, notifications, shares and offers go with them, and their open proposals are
+  cancelled. Trades already done stay done in the other account's collection and history; duels with them stay in the
+  other participants' own histories.
+
+### Security tests
+
+`tests/test_social.py`, `tests/test_sharing.py`, `tests/test_trading.py`, `tests/test_social_audit.py`, and the leak
+scans of `tests/test_user_leak_scan.py` (the shared files of social features are written only with the writer's own
+entries): requests (accept, decline, withdraw, both asking, no account enumeration), blocking (requests, shares,
+notifications, duel links), notifications (only one's own; a revoked share leaves no name), sharing (named accounts,
+friends, revoke, no access for others, the same answer as for nothing, no path the reader names, prices and storage
+only when allowed), trading (both confirm, the same proposal accepted twice at once trades once, two proposals for one
+copy accepted at once trade it once, the second side failing undoes the first, a trade cut off between its sides is
+finished at the next start, nobody trades into or out of another account's collection), deactivation and deletion.
