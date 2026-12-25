@@ -12,10 +12,11 @@ LEVELS: Dict[str, Dict[str, Any]] = {
     # beam: lines kept per step; depth: own actions per line; branch: actions tried per position;
     # sub: alternatives tried for a choice inside an action (targets, materials); worlds: sampled positions of the
     # unknown cards; seconds and nodes: the hard limits of one decision; reply: lines that end the turn are judged after
-    # the opponent's next turn, played by a simple model (duel_service/strategy/planner.Search.reply).
+    # the opponent's next turn, played by a simple model (duel_service/strategy/planner.Search.reply). Off for every
+    # level: measured, it made the opponent lose (2:28 against itself without it, docs/StrategicAI-Benchmarks.md).
     "easy": {"beam": 2, "depth": 6, "branch": 6, "sub": 1, "worlds": 1, "seconds": 0.6, "nodes": 60, "caution": 0.0, "reply": False},
     "normal": {"beam": 3, "depth": 10, "branch": 10, "sub": 2, "worlds": 2, "seconds": 1.5, "nodes": 180, "caution": 0.15, "reply": False},
-    "hard": {"beam": 4, "depth": 14, "branch": 14, "sub": 3, "worlds": 3, "seconds": 4.0, "nodes": 500, "caution": 0.25, "reply": True},
+    "hard": {"beam": 4, "depth": 14, "branch": 14, "sub": 3, "worlds": 3, "seconds": 4.0, "nodes": 500, "caution": 0.25, "reply": False},
 }
 ORDER = ["easy", "normal", "hard"]
 

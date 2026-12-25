@@ -61,12 +61,18 @@ only with the planted risks. Several *worlds* (samples of the unknown cards) are
 best average over them is taken. The rest of the best line is kept, and followed while the real duel goes as
 planned; otherwise the opponent plans again.
 
-**The opponent's next turn (multi-turn, first step).** At level hard (budget option `reply`) a line that ends the turn
+**The opponent's next turn (multi-turn, first step; measured harmful, off).** With the budget option `reply` a line that ends the turn
 is played on into the opponent's next turn by a simple model: it summons the strongest monster it can (its hand holds
 the stand-ins, an "average" threat), attacks with everything that can attack (directly or into the weakest monster)
 and uses the risks planted for its unknown cards; the player answers with its interruptions. The line is judged at the
 start of the player's next turn, and then only whole turns count: a position in the middle of a turn was not answered.
 So a monster that would be attacked goes into defense, and a blocker is kept (`tests/test_strategy_planner.py`).
+Measured in whole duels it made the opponent much weaker (2 wins, 28 losses against the same level without it;
+docs/StrategicAI-Benchmarks.md): the model of the opponent's turn summons a stand-in from the hand and attacks with
+everything every turn, which no real opponent does, so the planner became too defensive, and at low life points every
+line lost to it alike. It is therefore off for every level; a line lost in the reply is now graded (a smaller defeat
+scores better) and the life points cannot end the built duel there. A better model of the opponent's turn (from
+the public information only) is the next step of multi-turn planning; until it is measured to help, it stays off.
 
 **Choices inside an action.** Targets of harmful effects are tried from the opponent's strongest cards on (the hint
 of the selection says destroy, banish, return...), own cards otherwise in the prompt's order; tributes from the
@@ -94,7 +100,7 @@ server (default one), inside the memory budget's slot for expensive work, one pe
 |---|---|---|---|---|---|---|---|---|---|
 | easy | 2 | 6 | 6 | 1 | 1 | 0.6 | 60 | 0 | no |
 | normal | 3 | 10 | 10 | 2 | 2 | 1.5 | 180 | 0.15 | no |
-| hard | 4 | 14 | 14 | 3 | 3 | 4.0 | 500 | 0.25 | yes |
+| hard | 4 | 14 | 14 | 3 | 3 | 4.0 | 500 | 0.25 | no |
 
 - `OPENYUGI_AI_MAX_LEVEL` caps the level a server offers (and the choice on the engine page); in Low Memory mode
   every plan uses "easy". `OPENYUGI_AI_REPLY=on|off` switches the opponent's next turn for every level (to measure it).

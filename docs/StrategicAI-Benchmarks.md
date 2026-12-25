@@ -52,6 +52,33 @@ What the numbers do **not** show:
 - The opponent's own turn is not searched (see the limits in docs/StrategicAI.md); strength against human players is
   not measured.
 
+## v3 and the levels (commit 33c23da0)
+
+After the fixes of a Monarch's targets (the planner destroyed its own monster) and of material choice:
+
+| | Wins : losses (draws) | Share of decided | z |
+|---|---|---|---|
+| normal against Basic | 78:34 (8) | 70 % | 4.2 |
+| easy against Basic | 73:41 (6) | 64 % | 3.0 |
+| easy against Basic, before the target fix (v2) | 68:43 (9) | 61 % | 2.4 |
+| **hard against normal** | **8:42 (10)** | **16 %** | **−4.8** |
+
+Per deck in v3 (normal against Basic) every deck won more than it lost: Burn 8:4 (4:8 in v2), Monarch 6:5,
+Sky Striker 10:2, Salamangreat 12:0.
+
+Hard losing clearly to normal was a defect, not a property of more planning. One change at a time against normal
+(commit 877caf0a, 40 duels each, every deck twice from both sides):
+
+| Variant | Wins : losses (draws) |
+|---|---|
+| normal with the opponent's next turn (`reply`) | **2:28 (10)** |
+| hard without the opponent's next turn | 17:21 (2) |
+| normal with hard's caution (0.25) | 16:21 (3) |
+
+The opponent's next turn as modelled was the cause (see docs/StrategicAI.md); it is off for every level now. Without
+it, hard's larger budget is not measurably stronger than normal (17:21 is within chance). **Hard therefore costs more
+time without a proven gain**; the engine page says what each level costs, not that it plays better.
+
 ## Cost and resources
 
 Decision latency at level normal, as measured in the benchmark: the slowest decision per duel had a median of 1.51 s
