@@ -8592,6 +8592,18 @@ export interface components {
              */
             temporal: string;
         };
+        /** AiChoice */
+        AiChoice: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
         /** Allocation */
         Allocation: {
             /** Decks */
@@ -14476,6 +14488,11 @@ export interface components {
             unsupported: components["schemas"]["Choice"][];
             /** Modes */
             modes: components["schemas"]["Choice"][];
+            /**
+             * Ai Kinds
+             * @default []
+             */
+            ai_kinds: components["schemas"]["AiChoice"][];
         };
         /** EngineVersion */
         EngineVersion: {

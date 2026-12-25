@@ -38142,6 +38142,29 @@
         ],
         "title": "AdvisorWarning"
       },
+      "AiChoice": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "AiChoice"
+      },
       "Allocation": {
         "properties": {
           "decks": {
@@ -54288,6 +54311,14 @@
             },
             "type": "array",
             "title": "Modes"
+          },
+          "ai_kinds": {
+            "items": {
+              "$ref": "#/components/schemas/AiChoice"
+            },
+            "type": "array",
+            "title": "Ai Kinds",
+            "default": []
           }
         },
         "type": "object",

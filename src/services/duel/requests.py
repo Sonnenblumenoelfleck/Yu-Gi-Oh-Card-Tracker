@@ -13,6 +13,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.core.config import config_manager
+from src.services.duel.ai import AI_KINDS
 from src.services.duel import history as duel_history
 from src.services.duel import presenter
 from src.services.duel.board_view import CardText
@@ -24,8 +25,22 @@ from src.services.duel.manager import duel_manager
 from src.services.duel.session import DuelSession, Seat, SessionError
 
 MODES = {"auto": "Two players at this device (hot seat)", "solo": "Solo practice against a passive opponent",
-         "ai": "Against the Basic AI"}
-SEAT_NAMES = {"auto": ("Player 1", "Player 2"), "solo": ("You", "Dummy"), "ai": ("You", "Basic AI")}
+         "ai": "Against the computer"}
+SEAT_NAMES = {"auto": ("Player 1", "Player 2"), "solo": ("You", "Dummy"), "ai": ("You", "Computer")}
+
+
+def ai_choices() -> List[Dict[str, str]]:
+    """The computer opponents this server offers (src/services/strategy/budgets.py caps the strategic levels)."""
+    from src.services.strategy.budgets import ORDER, max_level
+    allowed = ORDER[: ORDER.index(max_level()) + 1]
+    notes = {"basic": "Quick; plays by simple rules", "strategic-easy": "Plans each turn briefly",
+             "strategic-normal": "Plans each turn; a second or two per decision",
+             "strategic-hard": "Plans longer and is more careful; several seconds per decision"}
+    out = [{"key": "basic", "label": "Basic AI", "note": notes["basic"]}]
+    for level in allowed:
+        key = f"strategic-{level}"
+        out.append({"key": key, "label": AI_KINDS[key].label, "note": notes[key]})
+    return out
 
 
 class DuelRequestError(ValueError):
@@ -51,7 +66,7 @@ def setup() -> Dict[str, Any]:
     return {"installed": bool(bundle), "bundle": os.path.basename(bundle) if bundle else None,
             "formats": [{"key": key, "label": f.label, "status": f.status, "note": getattr(f, "note", "") or ""} for key, f in FORMATS.items()],
             "unsupported": [{"key": key, "label": text} for key, text in UNSUPPORTED_FORMATS.items()],
-            "modes": [{"key": key, "label": label} for key, label in MODES.items()]}
+            "modes": [{"key": key, "label": label} for key, label in MODES.items()], "ai_kinds": ai_choices()}
 
 
 def _deck(deck_id: str) -> DeckList:
@@ -120,6 +135,8 @@ async def start(mode: str, format_key: str, deck: str, deck2: str, first: str = 
     """A duel at this device. Returns its id and the token of seat 0 (in a hot seat the page decides for both)."""
     if mode not in MODES:
         raise DuelRequestError(f"Unknown mode: {mode}")
+    if mode == "ai" and (ai_kind or "basic") not in {c["key"] for c in ai_choices()}:
+        raise DuelRequestError(f"Unknown computer opponent: {ai_kind}")
     reports = check_saved(format_key, [deck, deck2], collection)
     problems = [f"{r['name']}: {e}" for r in reports for e in r["errors"]]
     if problems:
