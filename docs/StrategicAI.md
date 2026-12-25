@@ -61,21 +61,43 @@ only with the planted risks. Several *worlds* (samples of the unknown cards) are
 best average over them is taken. The rest of the best line is kept, and followed while the real duel goes as
 planned; otherwise the opponent plans again.
 
+**The opponent's next turn (multi-turn, first step).** At level hard (budget option `reply`) a line that ends the turn
+is played on into the opponent's next turn by a simple model: it summons the strongest monster it can (its hand holds
+the stand-ins, an "average" threat), attacks with everything that can attack (directly or into the weakest monster)
+and uses the risks planted for its unknown cards; the player answers with its interruptions. The line is judged at the
+start of the player's next turn, and then only whole turns count: a position in the middle of a turn was not answered.
+So a monster that would be attacked goes into defense, and a blocker is kept (`tests/test_strategy_planner.py`).
+
+**Choices inside an action.** Targets of harmful effects are tried from the opponent's strongest cards on (the hint
+of the selection says destroy, banish, return...), own cards otherwise in the prompt's order; tributes from the
+weakest; materials by a sum of levels (Synchro, Ritual) in several valid combinations. Each level tries a number of
+alternatives (`sub`), attack targets all of them.
+
 What the built duel cannot hold, and the plan therefore does not know: Xyz materials, counters, effects already used
 this turn (the real prompt never offers them, so the first decision is always legal; later steps may assume one),
 how a monster was summoned (properly or not), continuous effects of the past. The opponent's own turn is not searched;
 there the strategic opponent responds by rules: it interrupts (negation first, then removal) when the opponent is
 activating something or a threatening monster is on the field, and keeps its interruptions otherwise.
 
+### Whole duels: simulation
+
+`src/services/strategy/simulation.py` plays whole duels between computer opponents through the app's `DuelSession`
+(`play`) and judges a deck against opponents, every seed from both sides (`simulate`), with win rates and their 95 %
+Wilson interval. It is the one way features judge a deck by playing it: the benchmark tool uses it, and the Deck
+Generator's simulation-driven optimisation (roadmap phase C) will. Limits: `OPENYUGI_SIMULATIONS` at a time for the
+server (default one), inside the memory budget's slot for expensive work, one per account; progress, stop at any time
+(it returns what it measured), a failing duel is counted and the rest goes on.
+
 ### Levels and limits
 
-| Level | beam | depth | branch | sub | worlds | seconds | nodes | caution |
-|---|---|---|---|---|---|---|---|---|
-| easy | 2 | 6 | 6 | 1 | 1 | 0.6 | 60 | 0 |
-| normal | 3 | 10 | 10 | 2 | 2 | 1.5 | 180 | 0.15 |
-| hard | 4 | 14 | 14 | 3 | 3 | 4.0 | 500 | 0.25 |
+| Level | beam | depth | branch | sub | worlds | seconds | nodes | caution | reply |
+|---|---|---|---|---|---|---|---|---|---|
+| easy | 2 | 6 | 6 | 1 | 1 | 0.6 | 60 | 0 | no |
+| normal | 3 | 10 | 10 | 2 | 2 | 1.5 | 180 | 0.15 | no |
+| hard | 4 | 14 | 14 | 3 | 3 | 4.0 | 500 | 0.25 | yes |
 
-- `OPENYUGI_AI_MAX_LEVEL` caps the level a server offers; in Low Memory mode every plan uses "easy".
+- `OPENYUGI_AI_MAX_LEVEL` caps the level a server offers (and the choice on the engine page); in Low Memory mode
+  every plan uses "easy". `OPENYUGI_AI_REPLY=on|off` switches the opponent's next turn for every level (to measure it).
 - `OPENYUGI_AI_PLANNERS` workers plan at a time for the whole server (default one; two with more than two CPUs),
   each account one plan at a time. Planners run at nice 10, below the server and the duels themselves; one that was
   idle for two minutes ends, one that made 400 plans is replaced. A plan that does not come in time is no plan: the
