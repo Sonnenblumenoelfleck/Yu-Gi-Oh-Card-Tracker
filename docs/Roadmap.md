@@ -6,29 +6,33 @@ multi-user support → per-user persistence and backups → multi-user resource 
 
 ## Current milestone
 
-**Multi-user**, branch `feature/multi-user-support`, published; draft PR #2 into `release/2026-12-upstream-merge`
-(its base moves to `main` once PR #1 is merged). Plan and decisions in [MultiUser](MultiUser.md); release notes in
-[Release-2026-12-multi-user](Release-2026-12-multi-user.md).
+State of 25 December 2026. Branches and pull requests in the fork (nothing goes upstream without the owner's decision):
 
-| Part | State |
-| --- | --- |
-| Accounts, roles, invitations, migration, interface | done |
-| Isolation of every personal service | done; leak scans of every GET (146) and write route (241 calls) |
-| Scanner for every account | done: a session per account, one engine lent fairly (`scan_lending.py`) |
-| Personal price decisions | done: mode, fallback, own prices; sums, browser, budgets, Advisor |
-| Administrators' backups and restore | done: routine/full, one account, every account, one collection back |
-| Account deletion | done: recoverable, journal, quarantine, bring back, purge |
-| Limits per account | done: 2 generations, 3 engine duels; the server's limits apply first |
-| Measurements | idle 1–20 accounts done (538 MB); simultaneous heavy activity: open |
-| Security audit repeated over the new parts | open (scanner and pricing are in the scans; backup/deletion tests) |
+| Branch | PR | Base | State |
+| --- | --- | --- | --- |
+| `release/2026-12-upstream-merge` (local `merge/upstream-2026-12-23`) | #1 | `main` | React release; head 1d6271a9; CI fixes for narrow screens, WebKit, timing; Advisor empty deck; scanner without OpenCV |
+| `feature/multi-user-support` | #2 (draft) | the release branch | accounts, isolation, scanner per account, personal prices, admin backups, deletion; head 23a252be |
+| `feature/user-sharing-and-social` | (local; draft PR into the multi-user branch once its checks pass) | the multi-user branch | friends, blocking, notifications, duel invitations, deck and collection sharing, trading; audit |
 
-PR #1 (React release): every check green at `54f2a376` after fixing the generator page on narrow screens (CI font),
-the WebKit download name in a test, a forced click during an opening animation, and ruff F821 imports.
+How changes are checked before a push (since 25 December): ruff, the contract and security tests, the full pytest
+suite (`--basetemp` on the disk: the scanner tests need 18 GB), and the whole browser suite in all four projects of
+GitHub (Chromium and WebKit, 390 and 1440 px). WebKit runs in the Playwright container (`pw-webkit`,
+`PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:3123/`), as it cannot run on the development machine; script
+`scratchpad/ci_local.sh`. GitHub's workflows run only for pull requests into `main`: PR #2 and later ones are started by
+`gh workflow run ... --ref <branch>`.
 
-Next steps, in order: browser and full test runs of the new parts; CI of PR #2 (workflows run only for PRs into main:
-start them by workflow_dispatch); simultaneous-activity measurements (1/2/5/10 active accounts, 2 CPUs, 4 GB); the
-repeated security audit with guests; `app/live.spec.ts:12` (390 px, full runs only); then the social branch
-`feature/user-sharing-and-social` from the tested multi-user checkpoint.
+Open (under investigation, not dismissed):
+- `app/live.spec.ts:12` failed in full runs of the multi-user branch only: a page whose own change was answered before
+  it heard of a change made just before loaded the collection again; the news reached it late because every live
+  channel looked up every session's account (fixed in c1262cbe); to be confirmed by full runs.
+- WebKit, once each on the release branch and not on upstream so far: `money/orders.spec.ts:35` (an import's save
+  answered 409, the plan's base changed while parallel tests ran) and `sealed/more.spec.ts:70`; neither repeats alone,
+  in repetition or under parallel load. `system/updates.spec.ts:199` fails in WebKit on upstream too.
+
+Next steps, in order: the full local CI of the multi-user branch, then push and GitHub checks; merge the multi-user
+branch into the social branch, its full local CI, publish it as a draft PR into the multi-user branch; upstream
+contribution `contrib/job-child-processes` (full test run under way); then the roadmap phases A (memory and I/O), B
+(strategic duel AI), C (simulation-driven generator), D (historical formats), E (REST and MCP), F (mobile and scanner).
 
 ## Done
 
