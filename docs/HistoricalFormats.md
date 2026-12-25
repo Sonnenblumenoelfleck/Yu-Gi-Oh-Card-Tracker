@@ -9,7 +9,7 @@ The code is `src/services/duel/historical.py`; tests are in `tests/test_historic
 | Part | Source | Never assumed |
 |---|---|---|
 | Card pool | The edition index (Settings → Card history, the same as the Deck Generator's historical pool): a card is allowed if it was released in the region on or before the day. | A card whose release in the region is unknown is not allowed. |
-| Ban list | The newest list of the region's family (TCG or OCG) dated on or before the day, among the server's ban lists: downloaded ones and the owner's own (Settings → Ban lists). | An undated list says nothing about a day; without a list of that time the format is *incomplete*. |
+| Ban list | The newest list of the region's family dated on or before the day, among the server's ban lists: the downloaded `TCG`/`OCG` ones and the owner's own historical ones, named `TCG-historical` or `OCG-historical` with the day they took effect (Settings → Ban lists; an own list may not take an official name). | An undated list says nothing about a day; without a list of that time the format is *incomplete*. |
 | Rule | The Master Rule of the time, from the data: the first verified release in the region of a Synchro, Xyz, Pendulum and Link card ends MR1, MR2, MR3 and MR4; from 1 April 2020 MR5. Card types not yet in the game are not allowed. | — |
 | Card behaviour | Today's: current card texts and errata. | Historical rulings, pre-errata texts and the order of old rulings are **not** reproduced. |
 
@@ -32,6 +32,7 @@ TCG; the rule boundaries follow those days.
 
 - The historical ban lists are **not** shipped and not downloaded from a source without a licence. Project Ignis's
   `LFLists` repository (December 2026: current TCG and OCG lists and the GOAT list, no historical TCG lists) states no
-  licence, like BabelCDB; it is not used for this. An owner adds a list of a past day as an own list with that date.
+  licence, like BabelCDB; it is not used for this. An owner adds a list of a past day as an own list named
+  `TCG-historical` (or `OCG-historical`) with the day it took effect.
 - The edition index is the one the app already builds for the Deck Generator (docs/DeckGenerator.md, "Historical card
   pool"); nothing new is fetched.

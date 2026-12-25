@@ -76,10 +76,14 @@ def banlist_file(prefix: Optional[str], banlist_dir: Optional[str] = None, day: 
     banlist_dir = banlist_dir or os.path.join(os.getcwd(), "data", "banlists")
     if not os.path.isdir(banlist_dir):
         return None
+    if day:
+        # A day in the past: the official dated lists and the owner's own historical ones ("<prefix>-historical",
+        # an own list may not take an official name), the newest on or before the day.
+        dated = re.compile(rf"^({re.escape(prefix)}|{re.escape(prefix)}-historical)_(\d{{4}}-\d{{2}}-\d{{2}})\.json$")
+        found = sorted((m.group(2), f) for f in os.listdir(banlist_dir) if (m := dated.match(f)) and m.group(2) <= day)
+        return os.path.join(banlist_dir, found[-1][1]) if found else None
     pat = re.compile(rf"^{re.escape(prefix)}(_\d{{4}}-\d{{2}}-\d{{2}})?\.json$")
     files = sorted(f for f in os.listdir(banlist_dir) if pat.match(f))
-    if day:
-        files = [f for f in files if "_" in f[len(prefix):] and f[len(prefix) + 1:-5] <= day]
     return os.path.join(banlist_dir, files[-1]) if files else None
 
 

@@ -104,10 +104,11 @@ def build(key: str) -> DuelFormat:
     banlist = banlist_file(family, None, day)
     if banlist is None:
         article = "an" if family[0] in "AEIOU" else "a"
-        missing.append(f"{article} {family} ban list in force on {day} (Settings → Ban lists: an own list with that date)")
+        missing.append(f"{article} {family} ban list in force on {day} (Settings → Ban lists: an own list named "
+                       f"{family}-historical with the day it took effect)")
     if ix is None:
         missing.append("the edition index (Settings → Card history) for the card pool")
-    since = os.path.basename(banlist)[len(family) + 1:-5] if banlist else None
+    since = os.path.basename(banlist)[-15:-5] if banlist else None
     note = (f"{rule}; cards released in the {label_region} by {day}; "
             + (f"{family} ban list of {since}; " if since else "")
             + "cards behave as they do today (current texts and errata), historical rulings are not reproduced.")

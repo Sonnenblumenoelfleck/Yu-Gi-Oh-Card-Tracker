@@ -44,6 +44,11 @@ def test_the_ban_list_in_force_is_the_newest_on_or_before_the_day(tmp_path):
     assert decks.load_banlist("TCG", str(tmp_path), day="2010-09-01") == {55144522: 1}
     assert decks.load_banlist("TCG", str(tmp_path), day="2009-01-01") == {}  # nothing in force yet: nothing assumed
     assert decks.load_banlist("TCG", str(tmp_path)) == {55144522: 2}  # without a day: the newest, as before
+    # The owner's own historical list (an own list may not take the official name) counts for its day too.
+    (tmp_path / "TCG-historical_2010-06-01.json").write_text(json.dumps({"cards": {"55144522": "unlimited"}}))
+    assert decks.load_banlist("TCG", str(tmp_path), day="2010-07-01") == {55144522: 3}
+    assert decks.load_banlist("TCG", str(tmp_path), day="2010-09-01") == {55144522: 1}
+    assert decks.load_banlist("TCG", str(tmp_path)) == {55144522: 2}  # it is never the current one
 
 
 def test_without_a_ban_list_of_its_time_the_format_is_incomplete_and_says_what_is_missing(tmp_path, monkeypatch):
