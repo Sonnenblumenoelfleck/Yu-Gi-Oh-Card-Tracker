@@ -46,7 +46,24 @@ async def one_duel(deck_a, deck_b, kind_a: str, kind_b: str, seed: int, first: i
     return await play(deck_a, deck_b, kind_a, kind_b, seed, first, owner=f"{seed:016x}{first:016x}", max_turns=max_turns)
 
 
+def register_variant(kind: str) -> str:
+    """``strategic-normal:reply=1,caution=0`` registers a variant of a level with other budget values (for
+    measuring one change at a time). Only for this process: the app offers only the fixed levels."""
+    if ":" not in kind:
+        return kind
+    from src.services.duel.ai import AI_KINDS
+    base, options = kind.split(":", 1)
+    values = {}
+    for part in options.split(","):
+        key, value = part.split("=", 1)
+        values[key] = float(value) if "." in value else int(value)
+    AI_KINDS[kind] = type(f"Variant_{abs(hash(kind))}", (AI_KINDS[base],), {"kind": kind, "overrides": values})
+    return kind
+
+
 async def main_async(args) -> Dict[str, Any]:
+    register_variant(args.a)
+    register_variant(args.b)
     names = [n.strip() for n in args.decks.split(",") if n.strip()]
     decks = load_decks(args.deck_file, names)
     pairs = [(a, b) for a in names for b in names if a != b] if args.cross else [(n, n) for n in names]

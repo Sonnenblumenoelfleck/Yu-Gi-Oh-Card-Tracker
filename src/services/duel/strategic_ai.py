@@ -97,6 +97,7 @@ class StrategicAI(BasicAI):
     kind = "strategic"
     label = "Strategic AI"
     level = "normal"
+    overrides: Dict[str, Any] = {}  # budget values for measurements (tools/duel_benchmark: "strategic-normal:reply=1")
 
     def __init__(self, card_info=None, seed: int = 0, deck: Optional[Dict[str, List[int]]] = None, level: Optional[str] = None,
                  planner=None):
@@ -146,7 +147,7 @@ class StrategicAI(BasicAI):
         seen = knowledge["opp"]["seen"] + [s["code"] for s in knowledge["opp"]["mzone"] + knowledge["opp"]["szone"] if s and s.get("code")]
         roles = {**self._roles, **role_map(seen, self.card_info)}
         interrupters = [int(code) for code in seen if "hand_trap" in roles.get(str(code), ())]
-        budget = level_budget(self.level, low_memory=memory_budget.low_memory())
+        budget = dict(level_budget(self.level, low_memory=memory_budget.low_memory()), **self.overrides)
         request = {"knowledge": knowledge, "budget": budget, "weights": self._profile.get("weights") or {}, "roles": roles,
                    "interrupters": interrupters, "seed": self._seed.getrandbits(32)}
         answer = await self._planner().plan(request, account=self.account, timeout=float(budget["seconds"]) + 8.0)

@@ -364,6 +364,29 @@ class Search:
                 except DuelError:
                     return
 
+    def end_now(self, responses: List[str]) -> Optional[float]:
+        """The value of ending the turn at once from an open line, after the opponent's reply (beyond the budget:
+        one replay per first decision, so that every first decision is judged the same way)."""
+        runner = self.replay(responses)
+        try:
+            for _ in range(8):
+                p = runner.prompt
+                if p is None or runner.result is not None or p.get("player") != ME or p["type"] not in MAJOR:
+                    break
+                choice = {"action": "main2"} if p["type"] == "battle" and p.get("can_main2") else {"action": "end"}
+                try:
+                    runner.respond(p["seq"], choice)
+                except DuelError:
+                    return None
+                if self.settle(runner) != "major":
+                    break
+            if runner.result is None and (runner.turn > self.root_turn or runner.turn_player != ME):
+                self._reply_used = set()
+                self.reply(runner)
+            return self.value(runner)
+        finally:
+            runner.close()
+
     def value(self, runner: DuelRunner) -> float:
         if runner.result is not None:
             return evaluate({}, ME, self.weights, self.roles, runner.result)
@@ -456,6 +479,7 @@ class Search:
         complete: List[Tuple[float, List[Dict[str, Any]]]] = []
         roots: Dict[str, float] = {}
         roots_complete: Dict[str, float] = {}
+        open_best: Dict[str, Tuple[float, List[str], List[Dict[str, Any]]]] = {}
 
         def note(value: float, line: List[Dict[str, Any]], done: bool) -> None:
             key = repr(line[0])
@@ -484,6 +508,9 @@ class Search:
                         note(value, line, status == "over")
                         if status == "major" and action.get("action") not in ("end",):
                             candidates.append((value, responses, line))
+                            key = repr(line[0])
+                            if key not in open_best or value > open_best[key][0]:
+                                open_best[key] = (value, responses, line)
             if not candidates or self.out_of_budget():
                 break
             candidates.sort(key=lambda c: -c[0])
@@ -496,9 +523,16 @@ class Search:
                 kept.append(c)
             beam = kept[: int(self.budget["beam"])]
         if self.budget.get("reply"):
-            # Only whole turns judged after the opponent's reply count; a position in the middle of a turn was not
-            # answered. A first decision without any whole turn in the budget keeps its value from the middle.
-            roots = {key: roots_complete.get(key, value) for key, value in roots.items()}
+            # Only whole turns judged after the opponent's reply count: a position in the middle of a turn was not
+            # answered, and its value would be too high beside answered ones. A first decision whose lines were all
+            # still open has its best one ended here (the turn ends at once) and answered like the others.
+            for key in [k for k in roots if k not in roots_complete and k in open_best]:
+                _value, responses, line = open_best[key]
+                ended = self.end_now(responses)
+                if ended is not None:
+                    roots_complete[key] = ended
+                    complete.append((ended, line))
+            roots = {key: roots_complete[key] for key in roots if key in roots_complete} or roots
             finished = complete or finished
         finished.sort(key=lambda f: -f[0])
         return {"roots": roots, "best": finished[0] if finished else None}
