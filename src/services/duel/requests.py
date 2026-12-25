@@ -14,6 +14,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.core.config import config_manager
 from src.services.duel.ai import AI_KINDS
+from src.services.duel.historical import offer as historical_offer
 from src.services.duel import history as duel_history
 from src.services.duel import presenter
 from src.services.duel.board_view import CardText
@@ -66,7 +67,8 @@ def setup() -> Dict[str, Any]:
     return {"installed": bool(bundle), "bundle": os.path.basename(bundle) if bundle else None,
             "formats": [{"key": key, "label": f.label, "status": f.status, "note": getattr(f, "note", "") or ""} for key, f in FORMATS.items()],
             "unsupported": [{"key": key, "label": text} for key, text in UNSUPPORTED_FORMATS.items()],
-            "modes": [{"key": key, "label": label} for key, label in MODES.items()], "ai_kinds": ai_choices()}
+            "modes": [{"key": key, "label": label} for key, label in MODES.items()], "ai_kinds": ai_choices(),
+            "historical": historical_offer()}
 
 
 def _deck(deck_id: str) -> DeckList:
@@ -85,10 +87,15 @@ def check(format_key: str, decks: List[DeckList], collection: Optional[str] = No
     bundle = current_bundle()
     if not bundle:
         raise DuelRequestError("The duel engine is not installed (Settings → Duel engine)")
-    fmt = get_format(format_key)
+    try:
+        fmt = get_format(format_key)
+    except ValueError as error:  # a historical format with a bad region or day
+        raise DuelRequestError(str(error)) from None
     index = card_index(bundle, fmt.script_set)
     resolver = IdentityResolver(index, api_lookup=card_lookup)
-    banlist = load_banlist(fmt.banlist_prefix)
+    banlist = load_banlist(fmt.banlist_prefix, day=fmt.banlist_day)
+    from src.services.duel.historical import pool_check
+    pool = pool_check(fmt)
     owned = None
     if collection:
         from src.core.persistence import persistence
@@ -99,10 +106,13 @@ def check(format_key: str, decks: List[DeckList], collection: Optional[str] = No
             return [{"name": d.name, "ok": False, "errors": [f"The collection cannot be read: {error}"], "warnings": []} for d in decks]
     out = []
     for deck in decks:
-        report = validate_deck(deck, fmt, index, resolver, banlist=banlist, owned_counts=owned).to_dict()
+        report = validate_deck(deck, fmt, index, resolver, banlist=banlist, owned_counts=owned, pool=pool).to_dict()
         warnings = list(report.get("warnings") or [])
         if fmt.banlist_prefix and not banlist:
-            warnings.append(f"No {fmt.banlist_prefix} ban list is downloaded yet; it is not checked.")
+            warnings.append(f"No {fmt.banlist_prefix} ban list in force on {fmt.banlist_day} is there; it is not checked."
+                            if fmt.banlist_day else f"No {fmt.banlist_prefix} ban list is downloaded yet; it is not checked.")
+        if fmt.status == "incomplete":
+            warnings.append(fmt.note)
         out.append({"name": deck.name, "ok": bool(report.get("ok")), "errors": list(report.get("errors") or []), "warnings": warnings,
                     "deck": {"name": deck.name, "main": list(report.get("main") or []), "extra": list(report.get("extra") or [])}})
     return out
