@@ -213,6 +213,7 @@ class Social:
         target = self._by_name(username)
         if target is None or target.id == me:
             raise SocialError("There is no such account.", "not_found", 404)
+        self._withdraw_invitations(me, target.id)
 
         def work(data):
             if not self._blocked(data, me, target.id):
@@ -255,12 +256,22 @@ class Social:
     def notifications(self, me: str) -> List[Dict[str, Any]]:
         notes = _read_json(self._notes_path(me), [])
         out = []
+        visible = None
         for note in reversed(notes):
             data = dict(note["data"])
             if "from" in data:
+                if self._blocked(self._data(), me, data["from"]):
+                    continue  # nothing of a blocked account
                 data["from"] = self._named(data["from"])
                 if data["from"]["username"] is None:
-                    continue  # the account is gone
+                    continue  # the account is gone or deactivated
+            if note["kind"] == "shared":
+                if visible is None:
+                    from src.services.sharing import sharing
+
+                    visible = {s["id"] for s in sharing.with_me(me)}
+                if data.get("share") not in visible:
+                    continue  # taken back: not even its name stays
             out.append({**note, "data": data})
         return out
 
@@ -275,6 +286,30 @@ class Social:
             if changed:
                 _write_json(path, notes)
             return changed
+
+    def _withdraw_invitations(self, me: str, other: str) -> None:
+        """Blocking: the duel invitations ``me`` sent to ``other`` go from its notifications, and a room they named that
+        nobody joined yet gets a new guest token, so that a copied link no longer opens it."""
+        path = self._notes_path(other)
+        rooms = set()
+        with self._lock, lock_across_processes(path):
+            notes = _read_json(path, [])
+            kept = []
+            for note in notes:
+                if note["data"].get("from") == me and note["kind"] in ("duel_invitation", "shared"):
+                    if note["kind"] == "duel_invitation":
+                        rooms.add(note["data"].get("room"))
+                    continue
+                kept.append(note)
+            if len(kept) != len(notes):
+                _write_json(path, kept)
+        if rooms:
+            from src.services.duel.manager import duel_manager
+
+            for code in rooms:
+                room = duel_manager.room(code)
+                if room is not None and room.host_user_id == me and not room.joined:
+                    room.guest_token = secrets.token_urlsafe(24)
 
     def invite_to_duel(self, me: str, friend: str, room_code: str) -> None:
         """A direct invitation to the engine duel room ``room_code`` that ``me`` hosts, for a friend only."""

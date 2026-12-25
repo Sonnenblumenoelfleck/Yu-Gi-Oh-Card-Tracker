@@ -106,7 +106,9 @@ class Trading:
         return list(self._data()["offers"].get(owner, []))
 
     def _can_see(self, me: str, other: str) -> bool:
-        return other != me and social.are_friends(me, other) and not social.blocked_either(me, other)
+        """Friends, neither blocked, both active (a deactivated account trades with nobody)."""
+        return (other != me and social._user(other) is not None and social._user(me) is not None
+                and social.are_friends(me, other) and not social.blocked_either(me, other))
 
     def friend_offers(self, me: str, friend: str) -> List[Dict[str, Any]]:
         """A friend's offers, with reference values in my own pricing and whether my decks miss the card."""
