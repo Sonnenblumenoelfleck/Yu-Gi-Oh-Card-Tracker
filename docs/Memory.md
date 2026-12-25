@@ -77,10 +77,12 @@ saved when it is made, and the next request reads the account's files again.
 
 Measured (25 December 2026, 2 CPUs / 4 GB, 10 accounts with 1000 copies each, 5 minutes of browsing, deck building,
 generator runs, advisor and duels, then idle): an account's own services hold little, about 1 MB (its collections,
-history, ledger); releasing the ten frees 8.5 of their 9.5 MB. The container's memory did not go down after the
-release (anon about 800 MB before and after, the same as without it): what grows with more busy accounts is the work
-itself (duels, generator runs, their peaks) and the heap the server keeps after it, not the accounts' instances. So
-the release is above all a fix of consistency; it matters for memory only with many accounts or large collections.
+history, ledger); releasing the ten frees 8.5 of their 9.5 MB. The container's memory does not go down after the
+release, and `malloc_trim` afterwards changes nothing either: what the server holds is live data, not freed heap.
+After the start the server holds about 350 MB; its first use adds about 300 MB that stay (tracemalloc): the English
+card catalog as objects with its lookup tables (about 200 MB, loaded once and shared by all accounts, no second copy),
+the Cardmarket catalog, the advisor index and the duel engine's card table (about 15 MB each). So the release is above
+all a fix of consistency; for memory it matters only with many accounts or large collections.
 
 ## Measuring memory correctly
 
