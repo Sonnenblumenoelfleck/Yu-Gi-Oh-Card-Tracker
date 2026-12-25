@@ -30,6 +30,12 @@ Open (under investigation, not dismissed):
 - WebKit, once each on the release branch and not on upstream so far: `money/orders.spec.ts:35` (an import's save
   answered 409, the plan's base changed while parallel tests ran) and `sealed/more.spec.ts:70`; neither repeats alone,
   in repetition or under parallel load. `system/updates.spec.ts:199` fails in WebKit on upstream too.
+- WebKit on GitHub, once each, not repeatable locally (25 of 25 and 20 of 20): `decks/undo.spec.ts:231` (the folder
+  button was clicked, the trace shows the click done and the button still `aria-expanded="false"`, no menu; upstream
+  code in this area is unchanged), `system/standsStill.spec.ts:13` ("Page crashed": the browser itself; the same
+  test failed on upstream's own CI), `cards/open-gone.spec.ts:236` (a held live message did not arrive within 5 s;
+  the same file failed on upstream's own CI). One job ran out of its 30 minutes because installing WebKit's system
+  packages took 28 of them on that runner.
 
 Upstream contributions opened: #742 (scan session without OpenCV, missing imports, four browser tests that depended
 on timing) and #743 (file-based update jobs in a child process). Both are the owner's to decide on.
