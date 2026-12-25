@@ -73,6 +73,20 @@ def signature(prompt: Dict[str, Any], choice: Dict[str, Any], me: int, hidden: S
     return {"type": t, "default": True}
 
 
+HOSTILE = ("destroy", "banish", "return", "negate", "send", "attack", "change", "take control", "shuffle")
+
+
+def card_order(p: Dict[str, Any]) -> List[int]:
+    """The cards of a selection in the order worth trying: the opponent's strongest first when the hint says the
+    effect harms (destroy, banish, return...), else the player's own first (as the Basic AI chooses)."""
+    me = p.get("player", 0)
+    cards = p.get("cards") or []
+    hint = str(p.get("hint_text") or "").lower()
+    hostile = any(word in hint for word in HOSTILE)
+    return sorted(range(len(cards)), key=lambda i: ((cards[i].get("con") == me) == hostile,
+                                                    -int(cards[i].get("atk", 0) or 0) if hostile else 0, i))
+
+
 def default_choice(p: Dict[str, Any]) -> Dict[str, Any]:
     """An always-legal answer for decisions that do not branch."""
     t = p["type"]
@@ -85,7 +99,7 @@ def default_choice(p: Dict[str, Any]) -> Dict[str, Any]:
     if t == "select_chain":
         return {"index": 0} if p.get("forced") else {"pass": True}
     if t == "select_card":
-        return {"indices": list(range(max(1, p.get("min", 1))))}
+        return {"indices": sorted(card_order(p)[:max(1, p.get("min", 1))])}
     if t == "select_tribute":
         total, idx = 0, []
         for i, c in sorted(enumerate(p["cards"]), key=lambda x: int(x[1].get("atk", 0) or 0)):
@@ -139,7 +153,8 @@ def alternatives(p: Dict[str, Any], k: int, me: int, in_battle: bool) -> List[Di
         cards = p["cards"]
         k = max(k, min(4, len(cards))) if in_battle else k
         seen = {tuple(map(tuple, sorted(card_key(cards[i], me) for i in first["indices"])))}
-        for combo in combinations(range(len(cards)), n):
+        for combo in combinations(card_order(p), n):
+            combo = tuple(sorted(combo))
             sig = tuple(map(tuple, sorted(card_key(cards[i], me) for i in combo)))
             codes = tuple(sorted(int(cards[i].get("code", 0)) for i in combo))
             if sig in seen or (codes, cards[combo[0]].get("loc")) in seen:

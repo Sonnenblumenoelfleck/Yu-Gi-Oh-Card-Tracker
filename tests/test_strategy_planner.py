@@ -154,3 +154,13 @@ def test_with_the_reply_turn_a_monster_that_would_be_attacked_goes_into_defense(
     with_reply = main_actions(run(k, dict(BUDGET, reply=True, worlds=1))["line"])
     assert not any(a == "repos" for a, _ in without), without
     assert any(a == "repos" for a, _ in with_reply), with_reply
+
+
+def test_a_harmful_selection_names_the_opponents_cards_first():
+    from duel_service.strategy.planner import default_choice
+    cards = [{"code": 1, "con": 1, "loc": 4, "seq": 0, "atk": 1000}, {"code": 2, "con": 0, "loc": 4, "seq": 1, "atk": 2500},
+             {"code": 3, "con": 1, "loc": 4, "seq": 2, "atk": 1800}]
+    harm = {"type": "select_card", "player": 1, "min": 1, "max": 1, "cards": cards, "hint_text": "Select the card to destroy"}
+    keep = dict(harm, hint_text="Select the card to add to your hand")
+    assert default_choice(harm) == {"indices": [1]}   # the opponent's (player 0) strongest
+    assert default_choice(keep) == {"indices": [0]}   # the player's own first, in the prompt's order
