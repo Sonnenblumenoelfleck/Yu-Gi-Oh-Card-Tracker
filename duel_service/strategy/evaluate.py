@@ -76,7 +76,10 @@ def evaluate(snapshot: Dict[str, Any], me: int, weights: Mapping[str, float], ro
         if snapshot["players"][1 - me]["lp"] <= 0:
             return WIN
         if snapshot["players"][me]["lp"] <= 0:
-            return -WIN
+            # Lost, graded: a line that loses by less (or keeps more) is still worse than any that does not lose,
+            # but better than one that loses by more, so that a player facing defeat still defends.
+            rest = sum(float(weights.get(n, 0.0)) * v for n, v in terms(snapshot, me, roles).items())
+            return -WIN / 2 + max(-WIN / 4, min(WIN / 4, rest))
     if result is not None:
         winner = result.get("winner")
         if winner == me:
