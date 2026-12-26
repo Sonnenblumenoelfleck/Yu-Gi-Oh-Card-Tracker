@@ -53,6 +53,36 @@ The setting is `low_memory_mode` in `config.json` (`auto`, `on`, `off`). Program
 |---|---|
 | `OPENYUGI_JOBS_IN_PROCESS=1` | Run the file jobs inside the server again, as before (for debugging) |
 | `MALLOC_ARENA_MAX` | If set, the app leaves glibc's arena count alone; otherwise it limits it to 2 at the start |
+| `OPENYUGI_ACCOUNT_IDLE_MINUTES` | Minutes after which an unused account's services leave memory (default 30, at least 1) |
+| `OPENYUGI_ACCOUNTS_IN_MEMORY` | Accounts whose services stay in memory at most (default 16, at least 2) |
+
+## Accounts in memory (multi-user)
+
+Each account has its own instances of the services that hold its data (persistence, operations, history, ledger,
+scan session, and so on; `src/core/user_scope.py`). They stay in memory while the account is used and leave it:
+
+- when nobody used the account for `OPENYUGI_ACCOUNT_IDLE_MINUTES` (default 30; checked every minute by
+  `src/services/account_memory.py`), and
+- when more than `OPENYUGI_ACCOUNTS_IN_MEMORY` accounts (default 16) are in memory, the one used longest ago first, at
+  the end of a request.
+
+An account goes **as a whole**: every service drops its instances of that account at the same time, because they
+refer to each other (an account's operations hold its persistence). Before, each service dropped its oldest instance
+by itself; with more than 16 active accounts an account's operations could keep a persistence that a new instance had
+replaced, and a scan session went without its worker being stopped. An account stays while a request runs for it
+(an open page's live channel counts) or while its scan session has pictures to read or cards to save; a request
+that comes while its account is being released waits for that (in a thread, not in the event loop) and then gets new
+instances. The taken-over account (`data/`) always stays. Nothing is lost when an account goes: every change is
+saved when it is made, and the next request reads the account's files again.
+
+Measured (25 December 2026, 2 CPUs / 4 GB, 10 accounts with 1000 copies each, 5 minutes of browsing, deck building,
+generator runs, advisor and duels, then idle): an account's own services hold little, about 1 MB (its collections,
+history, ledger); releasing the ten frees 8.5 of their 9.5 MB. The container's memory does not go down after the
+release, and `malloc_trim` afterwards changes nothing either: what the server holds is live data, not freed heap.
+After the start the server holds about 350 MB; its first use adds about 300 MB that stay (tracemalloc): the English
+card catalog as objects with its lookup tables (about 200 MB, loaded once and shared by all accounts, no second copy),
+the Cardmarket catalog, the advisor index and the duel engine's card table (about 15 MB each). So the release is above
+all a fix of consistency; for memory it matters only with many accounts or large collections.
 
 ## Measuring memory correctly
 

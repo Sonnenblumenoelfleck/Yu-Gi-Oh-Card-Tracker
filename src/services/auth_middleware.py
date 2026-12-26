@@ -11,6 +11,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from src.api.auth import PRINCIPAL_STATE_ATTR, READ_METHODS, Principal, suggest_may
 from src.api.errors import error_body
+from src.core import user_scope
 from src.core.actor_context import Actor, reset_current_actor, set_current_actor
 from src.core.audit import audit
 from src.services.api_key_service import SUGGEST, ApiKeyRecord, api_key_auth_limiter, api_key_service, scope_allows
@@ -268,7 +269,13 @@ class AuthenticationMiddleware:
     async def _call_as(self, principal: Principal, actor: Actor, scope: Scope, receive: Receive, send: Send) -> None:
         scope.setdefault('state', {})[PRINCIPAL_STATE_ATTR] = principal
         token = set_current_actor(actor)
+        # Multi-user (fork): this account's services stay in memory while the request runs (docs/Memory.md).
+        root = user_scope.begin(actor.user_id, wait=False)
+        if root is None:  # they are being released just now: wait in a thread, not in the loop
+            root = await asyncio.to_thread(user_scope.begin, actor.user_id)
         try:
             await self.app(scope, receive, send)
         finally:
             reset_current_actor(token)
+            if user_scope.end(root):
+                await asyncio.to_thread(user_scope.release_beyond_limit)
