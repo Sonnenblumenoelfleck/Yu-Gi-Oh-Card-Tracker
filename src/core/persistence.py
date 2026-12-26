@@ -25,6 +25,7 @@ from src.core.audit import audit, new_correlation_id
 from src.core import audit_snapshots, collection_change, live, stack_origin, ydk
 from src.core.collection_change import SavedChange
 from src.core import change_feed
+from src.core import user_scope
 from src.core.file_locks import deck_files_under, lock_for, locks_for
 from src.core.process_lock import LockTimeout, lock_if_possible
 from src.core.save_merge import SaveConflictError, merge_collection_snapshots, merge_deck_sections  # noqa: F401
@@ -394,6 +395,13 @@ class PersistenceManager:
         self.storage_listeners: list = []  # called with (file name, {old name of a storage: new name, or None if deleted}), once no file is held
         self.merge_listeners: list = []  # called with (merged file, {file it was made of: {storage: its name in the merged one}}, whether that was undone)
         self.back_listeners: list = []  # a deleted one was brought back: (its name then, its name now, history group of the deletion)
+
+    @property
+    def ui_state_path(self) -> str:
+        """Beside the collections; the taken-over account's in ``DATA_DIR`` as before (multi-user, fork)."""
+        if self.data_dir == COLLECTIONS_DIR:
+            return os.path.join(DATA_DIR, "ui_state.json")
+        return os.path.join(os.path.dirname(os.path.normpath(self.data_dir)) or ".", "ui_state.json")
 
     @staticmethod
     def _path_key(path: str) -> str:
@@ -1742,8 +1750,8 @@ class PersistenceManager:
     # --- UI State Persistence ---
 
     def load_ui_state(self) -> dict:
-        """Loads UI state from data/ui_state.json."""
-        filepath = os.path.join(DATA_DIR, "ui_state.json")
+        """Loads UI state from the account's ``ui_state.json`` (beside its collections folder)."""
+        filepath = self.ui_state_path
         if not os.path.exists(filepath):
             return {}
         try:
@@ -1754,8 +1762,8 @@ class PersistenceManager:
             return {}
 
     def save_ui_state(self, state: dict):
-        """Saves UI state to data/ui_state.json. Merges with existing state."""
-        filepath = os.path.join(DATA_DIR, "ui_state.json")
+        """Saves UI state to the account's ``ui_state.json``. Merges with existing state."""
+        filepath = self.ui_state_path
         try:
             current = self.load_ui_state()
             current.update(state)
@@ -1763,5 +1771,15 @@ class PersistenceManager:
         except Exception as e:
             logger.error(f"Error saving UI state: {e}")
 
-# Global instance (lazy directory creation preserves test/import isolation)
-persistence = PersistenceManager(create_dirs=False)
+# Listeners registered once at the start reach every account's instance.
+SHARED_LISTENERS = ("rename_listeners", "delete_listeners", "storage_listeners", "merge_listeners", "back_listeners")
+
+
+def _for_account(root: str) -> PersistenceManager:
+    if root == user_scope.DATA_ROOT:  # the taken-over account: the original layout, created lazily
+        return PersistenceManager(create_dirs=False)
+    return PersistenceManager(os.path.join(root, "collections"), os.path.join(root, "decks"), create_dirs=True)
+
+
+# Multi-user (fork): one manager per account, chosen by the account of the operation (src/core/user_scope.py).
+persistence = user_scope.UserScoped(_for_account, shared=SHARED_LISTENERS)

@@ -158,3 +158,10 @@ export const pricingQuery = queryOptions({
   queryKey: ["settings", "pricing"],
   queryFn: ({ signal }) => take(api.GET("/api/v1/settings/pricing", { signal })),
 });
+
+/** Multi-user (fork): this account's own pricing rule, and its own prices. */
+export const ownRuleQuery = queryOptions({
+  queryKey: ["settings", "own-pricing"],
+  queryFn: ({ signal }) => take(api.GET("/api/v1/prices/rule", { signal })),
+});
+export { ownPricesQuery } from "../../data/ownPrices";

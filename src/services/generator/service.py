@@ -60,6 +60,13 @@ def _limits(mem_mb: int) -> Callable[[], None]:
     return apply
 
 
+PER_ACCOUNT = 2  # multi-user (fork): generations one account may have queued or running at once
+
+
+class TooManyJobs(RuntimeError):
+    """The account has as many generations under way as it may."""
+
+
 @dataclass
 class Job:
     id: str
@@ -77,6 +84,7 @@ class Job:
     task: Optional[asyncio.Task] = None
     revision: int = 0
     settings: Dict[str, Any] = field(default_factory=dict)
+    owner: Optional[str] = None  # multi-user (fork): the account that started it; only it sees, cancels and saves it
 
     def public(self) -> Dict[str, Any]:
         return {"id": self.id, "op": self.op, "status": self.status, "stage": self.stage,
@@ -195,14 +203,27 @@ class GeneratorService:
         return self._sem
 
     def start(self, op: str, settings: Dict[str, Any]) -> Job:
-        job = Job(uuid.uuid4().hex[:12], op, {}, settings=dict(settings))
+        from src.core.actor_context import get_current_actor
+
+        owner = get_current_actor().user_id
+        if owner is not None and sum(1 for j in self.jobs.values() if j.owner == owner and j.status in ("queued", "running")) >= PER_ACCOUNT:
+            raise TooManyJobs(f"You have {PER_ACCOUNT} generations under way; wait for one or stop it")
+        job = Job(uuid.uuid4().hex[:12], op, {}, settings=dict(settings), owner=owner)
         self.jobs[job.id] = job
-        job.task = asyncio.ensure_future(self._run_job(job))
-        # keep the registry small
-        for old in sorted(self.jobs.values(), key=lambda j: j.started)[:-20]:
+        job.task = asyncio.ensure_future(self._run_job(job))  # in the starter's context: its own collections
+        # keep the registry small: the last ones of each account, so that one account's jobs never push out another's
+        own = [j for j in self.jobs.values() if j.owner == job.owner]
+        for old in sorted(own, key=lambda j: j.started)[:-10]:
             if old.status in ("done", "cancelled", "error"):
                 self.jobs.pop(old.id, None)
         return job
+
+    def own_job(self, job_id: str) -> Optional[Job]:
+        """The job, if the current account started it (another account's is not found)."""
+        from src.core.actor_context import get_current_actor
+
+        job = self.jobs.get(job_id)
+        return job if job is not None and job.owner == get_current_actor().user_id else None
 
     async def _run_job(self, job: Job) -> None:
         try:
@@ -285,7 +306,7 @@ class GeneratorService:
         return result
 
     async def cancel(self, job_id: str) -> bool:
-        job = self.jobs.get(job_id)
+        job = self.own_job(job_id)
         if job is None or job.status not in ("queued", "running"):
             return False
         job.status = "cancelled"

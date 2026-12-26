@@ -9,6 +9,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+from src.core.actor_context import get_current_actor
+
 from .engine_cards import card_index, current_bundle
 from .engine_client import DuelWorker
 from .formats import DuelFormat, get_format
@@ -17,6 +19,7 @@ from .session import DuelSession, Seat, SessionError
 logger = logging.getLogger(__name__)
 
 MAX_SESSIONS = int(os.environ.get("OPENYUGI_MAX_DUELS", "10"))
+PER_ACCOUNT = int(os.environ.get("OPENYUGI_MAX_DUELS_PER_ACCOUNT", "3"))  # multi-user (fork): duels one account plays at once
 FINISHED_TTL = 30 * 60
 IDLE_TTL = 3 * 3600
 ROOM_TTL = 2 * 3600
@@ -38,6 +41,7 @@ class Room:
     joined: bool = False
     session_id: Optional[str] = None
     created_at: float = field(default_factory=time.time)
+    host_user_id: Optional[str] = None  # multi-user (fork): the duels of the room go into the host's history
     previous_sessions: List[str] = field(default_factory=list)
 
     def role_for_token(self, token: Optional[str]) -> Optional[str]:
@@ -68,9 +72,14 @@ class DuelManager:
     async def create_session(self, *, mode: str, format_key: str, seats: List[Seat], decks: List[Dict[str, Any]],
                              first_player: int = 0, time_bank: int = 0, seed: Optional[List[int]] = None,
                              setup: Optional[List[Dict]] = None, extra_flags: int = 0,
-                             bundle_dir: Optional[str] = None) -> DuelSession:
+                             bundle_dir: Optional[str] = None, owner: Any = ...) -> DuelSession:
+        """``owner``: the account whose history the duel goes into; by default the account of the request."""
         if self.active_count() >= MAX_SESSIONS:
             raise SessionError("busy", f"the server already runs {MAX_SESSIONS} duels; try again later")
+        who = get_current_actor().user_id if owner is ... else owner
+        # Between accounts; the server's own work (no account: command line, system) only has the server's limit.
+        if who is not None and sum(1 for s in self.sessions.values() if s.owner == who and s.status in ("created", "active")) >= PER_ACCOUNT:
+            raise SessionError("busy", f"you already play {PER_ACCOUNT} duels; finish or surrender one first")
         bundle_dir = bundle_dir or current_bundle()
         if not bundle_dir:
             raise SessionError("engine_missing", "the duel engine is not installed (Settings → Duel Engine)")
@@ -79,6 +88,7 @@ class DuelManager:
             raise SessionError("not_allowed", "custom board setups are only available in solo practice")
         session = DuelSession(mode=mode, fmt=fmt, bundle_dir=bundle_dir, seats=seats, decks=decks, seed=seed,
                               first_player=first_player, time_bank=time_bank, setup=setup, extra_flags=extra_flags)
+        session.owner = get_current_actor().user_id if owner is ... else owner
         self.sessions[session.id] = session
         try:
             await session.start()
@@ -136,7 +146,8 @@ class DuelManager:
                     format_key=format_key if format_key in ("tcg", "ocg", "casual", "goat") else "tcg",
                     time_bank=max(0, min(int(time_bank), 3600)),
                     first_player=first_player if first_player in ("host", "guest", "random") else "random",
-                    host_name=host_name[:40] or "Host", allowed_guest_decks=list(allowed_guest_decks or []))
+                    host_name=host_name[:40] or "Host", allowed_guest_decks=list(allowed_guest_decks or []),
+                    host_user_id=get_current_actor().user_id)
         self.rooms[code] = room
         self.ensure_background()
         return room
@@ -158,7 +169,7 @@ class DuelManager:
                  Seat(1, "human", room.guest_name, room.decks["guest"]["name"], token=room.guest_token)]
         session = await self.create_session(mode="multiplayer", format_key=room.format_key, seats=seats,
                                             decks=[room.decks["host"], room.decks["guest"]], first_player=first,
-                                            time_bank=room.time_bank)
+                                            time_bank=room.time_bank, owner=room.host_user_id)
         if room.session_id:
             room.previous_sessions.append(room.session_id)
         room.session_id = session.id

@@ -32,6 +32,9 @@ class FakeService:
         self.cancelled.append(job_id)
         return job_id in self.jobs
 
+    def own_job(self, job_id):  # one account in these tests: every job is its own
+        return self.jobs.get(job_id)
+
     def revalidate(self, deck, settings):
         return {"collection_revision": 3, "fully_owned": False, "short": {7622360: 1}, "ineligible": [], "checked": "2026-12-24T10:00:00"}
 
@@ -72,7 +75,7 @@ def test_missing_card_suggestions_are_an_upgrade_job_with_the_deck_and_prices(cl
 def test_a_job_stops_and_an_unknown_one_is_said(client, service):
     started = client.post("/api/v1/generator/jobs", json={}).json()
     assert client.delete(f"/api/v1/generator/jobs/{started['id']}").status_code == 204
-    assert client.delete("/api/v1/generator/jobs/nope").status_code == 409
+    assert client.delete("/api/v1/generator/jobs/nope").status_code == 404  # unknown, as another account's
     assert client.get("/api/v1/generator/jobs/nope").status_code == 404
 
 

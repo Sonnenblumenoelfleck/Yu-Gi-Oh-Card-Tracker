@@ -1,10 +1,16 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { api, take } from "../../api/client";
 import { messageOf } from "../../api/errors";
 import { money } from "../../data/money";
 import { Fold } from "../../ui/Fold";
 import { Note } from "../../ui/Note";
+import { useChange } from "../../data/change";
+import { Button } from "../../ui/Button";
+import { TextField } from "../../ui/Field";
+import { NotSavedNote } from "../../ui/NotSavedNote";
+import { ownPricesQuery } from "../../data/ownPrices";
 
 // Fork (docs/Prices.md): how sure the price of a printing is, beside upstream's prices.
 const certaintyQuery = (item: string) =>
@@ -30,7 +36,7 @@ const METHODS: Record<string, string> = {
 };
 const FIGURES = [["trend", "Trend"], ["low", "Lowest offer"], ["avg", "Average sale"], ["avg1", "1-day average"], ["avg7", "7-day average"], ["avg30", "30-day average"]] as const;
 
-export function HowSure({ item }: { item: string }) {
+export function HowSure({ item, settled = true }: { item: string; settled?: boolean }) {
   const { data, error } = useQuery(certaintyQuery(item));
   if (!data) return error ? <Note kind="bad">{messageOf(error)}</Note> : null;
   const sure = SURE[data.certainty] ?? SURE.unknown!;
@@ -59,6 +65,37 @@ export function HowSure({ item }: { item: string }) {
           {data.rate && data.tcgplayer_date && <p className="small">TCGplayer of {data.tcgplayer_date}; 1 EUR = {data.rate.toFixed(4)} USD (ECB, {data.rate_date}).</p>}
         </Fold>
       )}
+      {settled && <OwnPrice item={item} />}
     </section>
+  );
+}
+
+/** Multi-user (fork): this account's own price of the printing, before the market's value in its sums only. */
+function OwnPrice({ item }: { item: string }) {
+  const key = item.replace(/^card:/, "card/").replace(/^sealed:/, "sealed/");
+  const { data } = useQuery(ownPricesQuery);
+  const mine = data?.prices.find((one) => one.key === key);
+  const [typed, setTyped] = useState<string>();
+  const save = useChange({
+    send: (price: number, once) => take(api.PUT("/api/v1/prices/own/{key}", { params: { path: { key } }, body: { price, note: "" }, headers: once })),
+    refreshes: ["app"],
+    onSaved: () => setTyped(undefined),
+  });
+  const remove = useChange({
+    send: (_: undefined, once) => take(api.DELETE("/api/v1/prices/own/{key}", { params: { path: { key } }, headers: once })),
+    refreshes: ["app"],
+  });
+  const text = typed ?? (mine ? String(mine.price) : "");
+  const number = Number(text);
+  const valid = text.trim() !== "" && Number.isFinite(number) && number > 0 && number <= 1_000_000;
+  return (
+    <div className="card-own-price">
+      <TextField label="Your own price (EUR)" type="number" inputMode="decimal" min={0.01} step={0.01} value={text}
+        hint={mine ? "Your sums count it instead of the market's value." : "Counts in your sums instead of the market's value; nobody else's."}
+        error={text === "" || valid ? undefined : "Enter more than 0"} onChange={({ target }) => setTyped(target.value)} />
+      <Button small disabled={!valid || typed === undefined} busy={save.busy} onClick={() => save.run(number)}>Save your price</Button>
+      {mine && <Button small busy={remove.busy} onClick={() => remove.run(undefined)}>Remove your price</Button>}
+      <NotSavedNote change={save} />
+    </div>
   );
 }

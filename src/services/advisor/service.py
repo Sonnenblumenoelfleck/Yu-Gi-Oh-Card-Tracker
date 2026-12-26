@@ -93,8 +93,7 @@ class AdvisorService:
         self._sem: Optional[asyncio.Semaphore] = None
         self._build_lock: Optional[asyncio.Lock] = None
         self._cache: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
-        self._price_cache: Dict[int, Tuple[Optional[float], str, Optional[str]]] = {}
-        self._price_sig: Any = None
+        self._price_cache: Dict[str, Tuple[Any, Dict[int, Tuple[Optional[float], str, Optional[str]]]]] = {}  # by account
         self.building = False
         self.last_build: Dict[str, Any] = {}
         self.last_error: Optional[str] = None
@@ -247,7 +246,10 @@ class AdvisorService:
             opts.edition_pool = await asyncio.to_thread(self._edition_pool, main + list(extra), card_lookup,
                                                         filters.editions)
         ban_sig = hashlib.sha1(json.dumps(opts.banlist, sort_keys=True).encode()).hexdigest()
-        key = json.dumps([self._index_fp, self.deck_key(main, extra, side), opts.mode, sorted(opts.weights.items()),
+        from src.core import user_scope
+
+        # Multi-user (fork): the account is part of the key; ownership and set-aside cards are its own.
+        key = json.dumps([user_scope.current_user_id(), self._index_fp, self.deck_key(main, extra, side), opts.mode, sorted(opts.weights.items()),
                           ban_sig, opts.genesys,
                           opts.include_forbidden, sorted(opts.excluded), sorted(opts.seed_archetypes),
                           bool(opts.cooccurrence), sorted(opts.edition_pool or [])[:50], opts.allowed_key])
@@ -274,20 +276,32 @@ class AdvisorService:
 
     # ------------------------------------------------------------------ filters / prices
     def price_for(self, card: Any, price_lookup) -> Tuple[Optional[float], str, Optional[str]]:
+        cache = self._prices_of_account()
         cid = int(getattr(card, "id", 0) or 0)
-        if cid in self._price_cache:
-            return self._price_cache[cid]
+        if cid in cache:
+            return cache[cid]
         try:
             res = price_lookup(card) if price_lookup else (None, "", None)
         except Exception:
             res = (None, "", None)
-        self._price_cache[cid] = res
+        cache[cid] = res
         return res
 
+    def _prices_of_account(self) -> Dict[int, Tuple[Optional[float], str, Optional[str]]]:
+        """Multi-user (fork): each account has its own pricing rule and own prices, so its own cache."""
+        from src.core import user_scope
+
+        return self._price_cache.setdefault(user_scope.current_root(), (None, {}))[1]
+
     def reset_prices(self, signature: Any = None) -> None:
-        if signature != self._price_sig:
-            self._price_cache.clear()
-            self._price_sig = signature
+        """``signature``: of the market's prices and of the current account's own decisions."""
+        from src.core import user_scope
+
+        root = user_scope.current_root()
+        if self._price_cache.get(root, (None, None))[0] != signature or root not in self._price_cache:
+            self._price_cache[root] = (signature, {})
+            while len(self._price_cache) > 16:  # accounts that asked long ago
+                self._price_cache.pop(next(iter(self._price_cache)))
 
     def _apply_filters(self, cached: Dict[str, Any], f: Filters, card_lookup, price_lookup,
                        opts: Options) -> Dict[str, Any]:
@@ -512,7 +526,14 @@ class AdvisorService:
 
     # ------------------------------------------------------------------ exclusions (persisted per deck)
     def _excl_path(self) -> str:
-        return os.path.join(self.dir, "exclusions.json")
+        """The current account's set-aside cards (multi-user, fork); the taken-over account's beside the index."""
+        from src.core import user_scope
+
+        root = user_scope.current_root()
+        if root == user_scope.DATA_ROOT:
+            return os.path.join(self.dir, "exclusions.json")
+        os.makedirs(os.path.join(root, "advisor"), exist_ok=True)
+        return os.path.join(root, "advisor", "exclusions.json")
 
     def exclusions(self, deck_key: str) -> Set[int]:
         try:

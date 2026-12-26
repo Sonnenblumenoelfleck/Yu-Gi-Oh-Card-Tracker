@@ -39,24 +39,106 @@ class PricingChange(BaseModel):
     fallback_price: Optional[float] = Field(None, ge=0, le=1000)
 
 
-def _settings() -> Dict[str, Any]:
-    found = value_rule.settings()
+def _settings(found: Dict[str, Any]) -> Dict[str, Any]:
     return {**found, "counted": list(value_rule.counted(found["mode"]))}
 
 
 @router.get("/settings/pricing", response_model=PricingSettings, dependencies=ADMIN)
 async def pricing_settings() -> Dict[str, Any]:
-    """Which values the sums of the app count, and the price of a copy without one. The values do not change."""
-    return await _io_bound(_settings)
+    """The server's pricing mode and price of a copy without one: what accounts without a choice of their own follow.
+    The values do not change. Multi-user (fork): each account may choose its own (``/prices/rule``)."""
+    return await _io_bound(lambda: _settings(value_rule.server_settings()))
 
 
 @router.patch("/settings/pricing", response_model=PricingSettings, dependencies=ADMIN)
 async def change_pricing(body: PricingChange) -> Dict[str, Any]:
     try:
+        return await _io_bound(lambda: _settings(value_rule.change_server(body.mode, body.fallback_enabled, body.fallback_price)))
+    except ValueError as error:
+        raise bad_request(str(error)) from None
+
+
+# ------------------------------------------------------------------ an account's own decisions (multi-user, fork)
+class OwnRule(PricingSettings):
+    own: List[Literal["mode", "fallback_enabled", "fallback_price"]] = Field(..., description="What this account chose itself; the rest follows the server")
+
+
+class OwnPrice(BaseModel):
+    key: str = Field(..., description="card/<card id>/<printing id> or sealed/<product id>")
+    price: float = Field(..., description="EUR")
+    currency: Literal["EUR"] = "EUR"
+    at: str
+    note: str = ""
+
+
+class OwnPrices(BaseModel):
+    prices: List[OwnPrice]
+
+
+class OwnPriceChange(BaseModel):
+    model_config = {"extra": "forbid"}
+    price: float = Field(..., gt=0, le=1_000_000, description="EUR")
+    note: str = Field("", max_length=200)
+
+
+def _own_rule() -> Dict[str, Any]:
+    from src.services.personal_prices import personal_prices
+
+    return {**_settings(value_rule.settings()), "own": sorted(personal_prices.rule())}
+
+
+@router.get("/prices/rule", response_model=OwnRule)
+async def own_pricing_rule() -> Dict[str, Any]:
+    """This account's pricing mode and price of a copy without one: its own choices, the server's for the rest. They
+    decide this account's sums only."""
+    return await _io_bound(_own_rule)
+
+
+@router.patch("/prices/rule", response_model=OwnRule)
+async def change_own_pricing_rule(body: PricingChange) -> Dict[str, Any]:
+    try:
         await _io_bound(value_rule.change, body.mode, body.fallback_enabled, body.fallback_price)
     except ValueError as error:
         raise bad_request(str(error)) from None
-    return await _io_bound(_settings)
+    return await _io_bound(_own_rule)
+
+
+@router.delete("/prices/rule", response_model=OwnRule)
+async def follow_server_pricing_rule() -> Dict[str, Any]:
+    """Follow the server's settings again."""
+    await _io_bound(value_rule.follow_server)
+    return await _io_bound(_own_rule)
+
+
+def _own_prices() -> Dict[str, Any]:
+    from src.services.personal_prices import personal_prices
+
+    return {"prices": [{"key": key, **value} for key, value in sorted(personal_prices.prices().items())]}
+
+
+@router.get("/prices/own", response_model=OwnPrices)
+async def own_prices() -> Dict[str, Any]:
+    """This account's own prices. They come before the market's value in this account's sums, and in nobody else's."""
+    return await _io_bound(_own_prices)
+
+
+@router.put("/prices/own/{key:path}", response_model=OwnPrice)
+async def set_own_price(key: str, body: OwnPriceChange) -> Dict[str, Any]:
+    from src.services.personal_prices import personal_prices
+
+    try:
+        entry = await _io_bound(personal_prices.set_price, key, body.price, body.note)
+    except ValueError as error:
+        raise bad_request(str(error)) from None
+    return {"key": key, **entry}
+
+
+@router.delete("/prices/own/{key:path}", status_code=204)
+async def remove_own_price(key: str) -> None:
+    from src.services.personal_prices import personal_prices
+
+    if not await _io_bound(personal_prices.remove_price, key):
+        raise HTTPException(404, "There is no own price for this")
 
 
 # ------------------------------------------------------------------ how sure a price is

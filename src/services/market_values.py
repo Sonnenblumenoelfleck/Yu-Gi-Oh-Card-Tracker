@@ -646,8 +646,9 @@ class PriceBook:
         products = [self.products(item) for item in items]
         context = self._context(day, products)
         found = []
+        own = _own_prices()
         for item, known in zip(items, products):
-            found.append(self._or_stated(self._market(known, context), item, day))
+            found.append(_own_value(own, item) or self._or_stated(self._market(known, context), item, day))
         return found
 
     def reaches(self, day: str) -> bool:
@@ -810,6 +811,33 @@ class PriceBook:
                  self.changed_at(self.archive.rates_path), self.changed_at(self.archive.exchange.hand_path),
                  self.changed_at(self.history().path)]
         return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:20]
+
+
+OWN_PRICE = "your own price"  # multi-user (fork): an account's own price, src/services/personal_prices.py
+
+
+def _own_prices() -> Dict[str, Dict[str, Any]]:
+    """The current account's own prices; none where the accounts are not part of the app (tests of the book alone)."""
+    try:
+        from src.services.personal_prices import personal_prices
+
+        return personal_prices.prices()
+    except Exception:  # an unreadable file of one account must not stop its sums: the market's values count
+        logger.warning("Own prices could not be read; the market's values count", exc_info=True)
+        return {}
+
+
+def _own_value(own: Mapping[str, Dict[str, Any]], item: Any) -> Optional[Value]:
+    """An own price comes before the market's value, in this account's sums only. Counted as one recorded by hand."""
+    if not own:
+        return None
+    key = f"card/{item.card_id}/{item.variant_id}" if isinstance(item, CardRef) else f"sealed/{item}"
+    found = own.get(key)
+    if not found:
+        return None
+    price = float(found["price"])
+    return Value(Combined(price, price, price, OWN_PRICE, price_rule.MEDIUM, (), None), str(found.get("at", ""))[:10] or None,
+                 True, RECORDED, source="own", raw=price, marks=(PRICE_BY_HAND, OWN_PRICE))
 
 
 def _agent(source: str) -> bool:

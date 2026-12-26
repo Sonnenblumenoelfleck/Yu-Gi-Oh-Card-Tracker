@@ -257,7 +257,8 @@ function CardView({ library, card, file, isOld, problem }: { library: Library; c
           />
           {printing >= 0 && <Prices key={id} library={library} card={card} printing={printing} />}
           {printing >= 0 && <PricesToday library={library} card={card} printing={printing} />}
-          {printing >= 0 && productLink.data && <HowSure item={productLink.data.item} />}
+          {/* The own price can be typed into: it comes once the copies in other collections are known, which stand above it. */}
+          {printing >= 0 && productLink.data && <HowSure item={productLink.data.item} settled={!file || elsewhere !== undefined} />}
           <WhatYouPaid library={library} card={card} printing={printing} file={file} />
           <Windows library={library} card={card} file={file} printing={printing} deleted={pictures?.deleted_scans ?? []} image={library.printings.image[printing] ?? cards.images[card]![0] ?? cards.id[card]!} productLink={productLink.data} open={open} onClose={close} />
         </>

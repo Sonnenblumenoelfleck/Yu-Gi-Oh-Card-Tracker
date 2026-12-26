@@ -149,7 +149,7 @@ def _clean(result: Dict[str, Any]) -> Dict[str, Any]:
 
 
 async def job(job_id: str) -> Optional[Dict[str, Any]]:
-    found = _service().jobs.get(job_id)
+    found = _service().own_job(job_id)  # multi-user (fork): another account's job is not found
     if found is None:
         return None
     out = {**found.public(), "result": None, "cards": {}}
@@ -162,6 +162,11 @@ async def job(job_id: str) -> Optional[Dict[str, Any]]:
 
 async def cancel(job_id: str) -> bool:
     return await _service().cancel(job_id)
+
+
+def is_own(job_id: str) -> bool:
+    """Whether the current account started this job (multi-user, fork)."""
+    return _service().own_job(job_id) is not None
 
 
 def check(deck: Dict[str, Any], request: Dict[str, Any]) -> Dict[str, Any]:

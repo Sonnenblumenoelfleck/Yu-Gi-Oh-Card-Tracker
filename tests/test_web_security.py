@@ -38,7 +38,8 @@ def test_only_the_session_and_duel_guest_routes_are_public(server):
     public = {(method, route.path) for route in iter_routes(server.app.router.routes)
               if hasattr(route, "dependant") and "public" in declared_scopes(route.dependant)
               for method in route.methods}
-    assert public == {(method, "/api/v1/session") for method in ("GET", "POST", "DELETE")} | DUEL_GUEST_ROUTES
+    assert public == {(method, "/api/v1/session") for method in ("GET", "POST", "DELETE")} | DUEL_GUEST_ROUTES | {
+        ("POST", "/api/v1/session/register")}  # multi-user: an account with an invitation (tests/test_invitations.py)
     assert unscoped_api_routes(server.app) == []
 
 

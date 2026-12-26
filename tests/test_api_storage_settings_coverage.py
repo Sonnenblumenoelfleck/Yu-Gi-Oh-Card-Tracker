@@ -434,9 +434,37 @@ ROUTES = [  # (method, path, minimum scope)
     ("POST", "/api/v1/engine-duels/D/surrender", "write"),
     ("GET", "/api/v1/engine-duels/D/names?token=xxxxxxxxxx", "read"),
     ("POST", "/api/v1/advisor/opening-hands", "write"),
+    ("GET", "/api/v1/users", "admin"),
+    ("POST", "/api/v1/users", "admin"),
+    ("PATCH", "/api/v1/users/U", "admin"),
+    ("POST", "/api/v1/users/U/password", "admin"),
+    ("DELETE", "/api/v1/users/U/sessions", "admin"),
+    ("DELETE", "/api/v1/users/U?confirm=x", "admin"),  # multi-user (fork): deleting, quarantine, administrators' backups
+    ("GET", "/api/v1/users/deleted", "admin"),
+    ("POST", "/api/v1/users/deleted/Q/restore", "admin"),
+    ("DELETE", "/api/v1/users/deleted/Q?confirm=x", "admin"),
+    ("GET", "/api/v1/users/backup", "admin"),
+    ("GET", "/api/v1/users/U/backup", "admin"),
+    ("POST", "/api/v1/users/U/backup/check", "admin"),
+    ("POST", "/api/v1/users/U/backup/restore?confirm=x", "admin"),
+    ("PATCH", "/api/v1/session/profile", "write"),
+    ("GET", "/api/v1/session/backup", "admin"),
+    ("GET", "/api/v1/invitations", "admin"),
+    ("POST", "/api/v1/invitations", "admin"),
+    ("DELETE", "/api/v1/invitations/I", "admin"),
+    ("GET", "/api/v1/registration", "admin"),
+    ("PATCH", "/api/v1/registration", "admin"),
+    ("POST", "/api/v1/session/backup/check", "admin"),
+    ("POST", "/api/v1/session/backup/restore", "admin"),
     ("GET", "/api/v1/settings/pricing", "admin"),
     ("PATCH", "/api/v1/settings/pricing", "admin"),
     ("GET", "/api/v1/prices/certainty?item=card:1/v", "read"),
+    ("GET", "/api/v1/prices/rule", "read"),  # multi-user (fork): an account's own price decisions
+    ("PATCH", "/api/v1/prices/rule", "write"),
+    ("DELETE", "/api/v1/prices/rule", "write"),
+    ("GET", "/api/v1/prices/own", "read"),
+    ("PUT", "/api/v1/prices/own/card/1/v", "write"),
+    ("DELETE", "/api/v1/prices/own/card/1/v", "write"),
     ("GET", "/api/v1/prices/review", "read"),
     ("POST", "/api/v1/prices/review/confirm", "write"),
     ("POST", "/api/v1/prices/review/block", "write"),
@@ -565,6 +593,7 @@ def test_all_new_routes_are_listed_in_the_scope_table():
         path = path.replace("/db/cards/1/", "/db/cards/{card_id}/")
         path = path.replace("/scan/X/", "/scan/{scan_id}/").replace("/images/89631139.jpg", "/images/{filename}")
         path = path.replace("/catalog/V/", "/catalog/{version}/").replace("/prices/V", "/prices/{version}")
+        path = path.replace("/prices/own/card/1/v", "/prices/own/{key:path}")
         path = path.replace("/events/E", "/events/{event_id}").replace("/duels/D", "/duels/{duel_id}")
         path = path.replace("/suggestions/S/", "/suggestions/{suggestion_id}/").replace("/deck-proposals/P/", "/deck-proposals/{proposal_id}/")
         path = path.replace("/merges/x/", "/merges/{merge_id}/").replace("/deleted/x/", "/deleted/{deleted_id}/")
@@ -574,6 +603,9 @@ def test_all_new_routes_are_listed_in_the_scope_table():
         path = path.replace("/engine-duels/history/D/", "/engine-duels/history/{duel_id}/")
         path = re.sub(r"/engine-duels/D(?=/|$)", "/engine-duels/{duel_id}", path)
         path = re.sub(r"/engine-duels/rooms/R(?=/|$)", "/engine-duels/rooms/{code}", path)
+        path = re.sub(r"/users/U(?=/|$)", "/users/{user_id}", path)
+        path = re.sub(r"/users/deleted/Q(?=/|$)", "/users/deleted/{entry}", path)
+        path = re.sub(r"/invitations/I$", "/invitations/{invitation_id}", path)
         return re.sub(r"/decks/X(?=/|$)", "/decks/{filename}", path)
 
     listed = {(method, to_template(path)) for method, path, _ in ROUTES}
