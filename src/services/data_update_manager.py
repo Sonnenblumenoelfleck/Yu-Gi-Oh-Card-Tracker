@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 
+from src.services import memory_budget
 from src.services.multisource.state import (
     SOURCE_CM_CATALOG,
     SOURCE_CM_PRICE_GUIDE,
@@ -122,7 +123,8 @@ class DataUpdateManager:
             result: Optional[Dict[str, Any]] = None
             error: Optional[str] = None
             try:
-                result = dict(await coro_factory(self._progress(progress)) or {})
+                async with memory_budget.heavy(f"data update {name}"):  # shared with the update scheduler's jobs
+                    result = dict(await coro_factory(self._progress(progress)) or {})
                 result.setdefault("ok", True)
                 return result
             except Exception as exc:
@@ -234,13 +236,7 @@ class DataUpdateManager:
         if ui_lang != "en" and self._config("unload_reference_after_update", True):
             if hasattr(self.ygo_service, "unload_language"):
                 self.ygo_service.unload_language("en")
-        import gc
-        gc.collect()
-        try:  # return freed heap pages to the OS (glibc only)
-            import ctypes
-            ctypes.CDLL("libc.so.6").malloc_trim(0)
-        except (OSError, AttributeError):
-            pass
+        memory_budget.release()  # collects (also what was set aside), then returns freed pages to the system
 
     def known_languages(self) -> List[str]:
         """Languages to keep updated automatically: English, the UI language and existing databases."""

@@ -1,7 +1,7 @@
 # Deck Advisor
 
-The Deck Advisor is a tab in the Deck Builder (next to *Deck Zones*, *Test Hand* and *Storage
-Pull-List*). It analyses the selected deck and recommends cards based on concrete relationships
+The Deck Advisor is the *Advisor* tab of a deck (Decks → a deck, next to *Test hand*, *Pull list* and *Stats*); programs
+and assistants use `/api/v1/advisor` (see "API" below). It analyses the deck and recommends cards based on concrete relationships
 between card effects, archetypes, Summoning mechanics and deck composition. Each recommendation
 comes with the evidence it is based on and the exact deck cards involved.
 
@@ -85,6 +85,22 @@ Same edition / booster set, Casual & experimental.
 
 Recommendations refresh automatically (debounced, about 0.6 s) when the deck changes, without
 reloading the page.
+
+## API
+
+| Route | Scope | What it does |
+| --- | --- | --- |
+| `GET /api/v1/advisor/status` | read | Whether the card relationship index is there, being built or out of date |
+| `GET /api/v1/advisor/choices` | read | Modes, criteria, categories, ownership filters, the owner's defaults |
+| `GET /api/v1/advisor/archetypes` | read | Archetypes with at least five cards, to start an empty deck from |
+| `POST /api/v1/advisor/recommend` | write | Cards that fit the deck given in the body, with reasons, warnings, owned copies and prices |
+| `POST /api/v1/advisor/analysis` | write | The deck as a whole: sizes, roles, opening hand chances, problems, swaps |
+| `POST /api/v1/advisor/compare` | write | Before and after a change, measured the same way |
+| `GET`/`PUT /api/v1/advisor/set-aside?deck=` | read / write | Cards not to suggest for a deck (`folder/name`) |
+| `POST /api/v1/advisor/index` | admin | Build the index anew in the background |
+
+The questions send the deck, so like `POST /decks/summary` they need `write`, although nothing is changed. Every answer
+has `cards`: name, kind and picture of every card it names, so that `{"card": id}` in a text can be shown.
 
 ## Architecture
 

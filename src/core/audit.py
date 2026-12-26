@@ -36,12 +36,14 @@ import re
 import sys
 import threading
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Tuple, TypeVar
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Set, Tuple, TypeVar
 
+from src.core import work_done
 from src.core.actor_context import get_current_actor
+from src.core.process_lock import lock_if_possible
 
 try:  # POSIX advisory lock keeps lines whole across processes too.
     import fcntl  # type: ignore[import-not-found]
@@ -353,6 +355,7 @@ class AuditLog:
         Never raises. If the entry cannot be written it is spooled and retried
         (see :meth:`status`); the returned entry then has ``"pending": True``.
         """
+        work_done.note_saved()
         if not self.enabled:
             return None
         try:
@@ -639,9 +642,8 @@ class AuditLog:
         created = not os.path.exists(path)
         fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         try:
-            if fcntl is not None:
-                fcntl.flock(fd, fcntl.LOCK_EX)
-            try:
+            # A drive that has no locks still gets its history. Windows keeps others from a locked file, also this writer.
+            with nullcontext() if fcntl is None else lock_if_possible(path):
                 size = os.fstat(fd).st_size
                 if size:
                     # A crash mid-write can leave a torn last line; start on a
@@ -655,9 +657,6 @@ class AuditLog:
                     written = os.write(fd, view)
                     view = view[written:]
                 _durable_sync(fd)
-            finally:
-                if fcntl is not None:
-                    fcntl.flock(fd, fcntl.LOCK_UN)
         finally:
             os.close(fd)
         if created:
@@ -730,6 +729,20 @@ class AuditLog:
                         return entry
         return None
 
+    def keys_of(self, correlation_id: str) -> Set[Optional[str]]:
+        """The API keys whose entries share ``correlation_id``; ``None`` stands for a person or the app itself.
+        Only lines that contain the id are parsed. ``OSError`` if the log cannot be read."""
+        with self._lock:
+            self._load_spool_locked()
+            found = [entry for entry in self._pending if entry.get("correlation_id") == correlation_id]
+        needle = correlation_id.encode()
+        for path in self._month_files():
+            with open(path, "rb") as handle:
+                lines = [line.decode("utf-8", "replace") for line in handle if needle in line]
+            found += [entry for entry in (_parse_line(line, path) for line in lines)
+                      if entry is not None and entry.get("correlation_id") == correlation_id]
+        return {(entry.get("actor") or {}).get("key_id") for entry in found}
+
     def query(
         self,
         *,
@@ -757,7 +770,8 @@ class AuditLog:
         ``since``/``until`` are inclusive ISO-8601 bounds; a bound without
         seconds or fractions covers the whole minute/second/day. ``text`` is a
         case-insensitive substring match over the entry's values. ``entity_id``
-        matches exactly or as a prefix followed by ``/``.
+        matches exactly or as a prefix followed by ``/``; ``.json`` and ``.ydk``
+        (and ``main/`` of a deck) may be left out.
         """
         for name, value in (("source", source), ("via", via)):
             if value and value not in SOURCES:
@@ -845,7 +859,9 @@ def _matches(entry, entity_type, entity_id, actor_lower, source, via, action, si
         return False
     if entity_id:
         value = str(entry.get("entity_id", ""))
-        if value != entity_id and not value.startswith(entity_id + "/"):
+        # "Main" means Main.json, "Tide" the deck main/Tide.ydk: that is what the pages call them.
+        if (value not in (entity_id, f"{entity_id}.json", f"{entity_id}.ydk", f"main/{entity_id}.ydk")
+                and not value.startswith((f"{entity_id}/", f"{entity_id}.json/"))):
             return False
     if actor_lower:
         actor = entry.get("actor") or {}

@@ -19,6 +19,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
+from src.services import memory_budget
 from src.services.advisor.mechanics import MechanicRules
 from src.services.history.editions import REGIONS
 from src.services.history.filters import HistoryFilter, compile_filter
@@ -180,7 +181,7 @@ class GeneratorService:
             "goal": settings.get("goal") or "balanced", "weights": settings.get("weights") or {},
             "archetype": settings.get("archetype") or None, "mechanic": settings.get("mechanic") or None,
             "count": int(settings.get("count") or 5), "diversity": settings.get("diversity") or "balanced",
-            "effort": budget["static"], "budget": budget["name"], "seed": int(settings.get("seed") or 1),
+            "effort": budget["static"], "effort_budget": budget["name"], "seed": int(settings.get("seed") or 1),
             "time_budget": float(settings.get("time_budget") or EFFORT_TIME.get(budget["name"], 30)),
             "simultaneous": bool(settings.get("simultaneous")), "release_year": years,
             "avoid": settings.get("avoid") or [],
@@ -215,7 +216,11 @@ class GeneratorService:
                 if job.status == "cancelled":
                     return
                 job.status = "running"
-                res = await self._worker(job, req, timeout=float(req["time_budget"]) + 60)
+                def waiting(what: str) -> None:
+                    job.message = f"Waiting for {what} (Low Memory mode: one expensive job at a time)"
+
+                async with memory_budget.heavy("deck generation", on_wait=waiting):
+                    res = await self._worker(job, req, timeout=float(req["time_budget"]) + 60)
             if res is None:
                 return
             if job.op == "generate" and not res.get("cancelled"):

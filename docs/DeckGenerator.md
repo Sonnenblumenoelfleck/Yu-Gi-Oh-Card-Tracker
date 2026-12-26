@@ -8,9 +8,10 @@ explains how each one works.
 Everything runs locally. There is no paid API, no external language model and no GPU.
 Generation never changes collections or existing decks; a deck is only saved after you confirm.
 
-It lives in *Deck Builder → Deck Generator*, the third workspace next to *Deck Library* and
-*Deck Editor*. The Deck Advisor (single-card recommendations) is still in the *Deck Advisor* tab
-of the editor and now shares the historical filters and the always-current collection data.
+It lives in *Decks → Generator* (`/generator`, also *Generate* on the list of decks); programs and assistants use
+`/api/v1/generator` (choices, jobs, upgrades, check). A proposal is saved with upstream's `POST /api/v1/decks`, so it is
+a deck like any other: in a folder, in the history, undone like any change. The Deck Advisor (single-card
+recommendations) is the *Advisor* tab of a deck and shares the historical filters and the always-current collection data.
 
 ## Workflow
 
@@ -51,12 +52,14 @@ of the editor and now shares the historical filters and the always-current colle
    * "How this deck works": core, starters, search targets, extenders, bosses, Summoning routes,
      resource loops, defence, removal, restrictions, situational and flexible cards, and suggested
      combinations marked *unverified*.
-5. **Use** a proposal: preview, save as a new deck (after confirmation; never overwrites), open
-   in the Deck Builder, start an automated duel, compare, optimise further, generate an
-   alternative, export YDK, test opening hands with the duel engine, re-check ownership, show
-   the storage pull-list, or get missing-card suggestions with their known cost.
+5. **Use** a proposal: save as a new deck (after confirmation; never overwrites) and open it, compare, optimise
+   further, generate an alternative, download it as a YDK file, re-check ownership, or get missing-card suggestions
+   with their known cost. The storage pull-list, test hands and the advisor are on the saved deck's page. Starting an
+   automated duel and testing opening hands with the duel engine return with the duel engine's page.
 
 ## Historical card pool
+
+In the React app the pool is *Card pool* in the Advisor tab and in the Generator, shared by both, kept as the default for the next visit; its settings defaults are in *Settings → Deck tools*. Programs use `/api/v1/editions` (choices, the editions of a region, what a pool means) and `/api/v1/settings/deck-tools`.
 
 ### Release data
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+from src.services import memory_budget
 from src.core.config import config_manager
 from src.core.persistence import persistence
 from src.services.card_database_updater import CardDatabaseUpdater
@@ -95,10 +96,15 @@ def install(start_scheduler: Optional[bool] = None) -> None:
 def warm_up() -> None:
     """Load persisted mapping and prices (blocking; run off the event loop)."""
     try:
-        cardmarket_pricing.ensure_loaded()
+        # The older mapping and its price table (about 50 MB) are only the fallback while the price book has no
+        # values yet; the screens that need them (mapping dialog, data sources) load them themselves.
+        if valuation_service.book() is None:
+            cardmarket_pricing.ensure_loaded()
     except Exception as exc:
         logger.warning("Pricing warm-up skipped: %s", exc)
     try:  # the price index for lists and budgets, so that the first page that needs it does not wait for it
         valuation_service.cheapest_by_card()
     except Exception as exc:
         logger.warning("Price index warm-up skipped: %s", exc)
+    # What was loaded lasts; what loading left is freed. The collector does not look at the catalogs again and again.
+    memory_budget.release()

@@ -128,3 +128,38 @@ def confirm_many(book: Any, rows: Sequence[ReviewRow]) -> int:
                 confirm(book, row, row.candidates[0][0])
                 done += 1
     return done
+
+
+def load(book: Any, persistence: Any, catalog: Any, kinds: Sequence[str], collection: str = "") -> Dict[str, Any]:
+    """The review list for the API: all collections or one, the most valuable first. ``persistence`` and ``catalog``
+    (``ygo_service``) as the API has them. Reads files: not on the event loop."""
+    import logging
+
+    names = persistence.list_collections()
+    loaded = []
+    for name in names:
+        if collection and name != collection:
+            continue
+        try:
+            loaded.append((name, persistence.load_collection(name)))
+        except Exception as error:  # one unreadable collection must not hide the others
+            logging.getLogger(__name__).warning("Price review skips %s: %s", name, error)
+
+    def name_of(card_id: int) -> Optional[str]:
+        card = catalog.get_card(card_id)
+        return card.name if card else None
+
+    return {"collections": names, "rows": review_rows(book, loaded, kinds, name_of)}
+
+
+def row_for(book: Any, card_id: int, set_code: str, rarity: str, variant_id: str, image_id: Optional[int]) -> ReviewRow:
+    """The row of one printing as the server sees it now: its possible products and CardTrader's claim come from the
+    price book, never from the request."""
+    from src.services.market_values import CardRef, certainty
+
+    ref = CardRef(card_id, set_code, rarity, image_id, variant_id)
+    value = book.values([ref])[0]
+    products = book.products(ref)
+    ids = list(products.link.products) if products else []
+    return ReviewRow(card_id, "", set_code, rarity, variant_id, image_id, 1, certainty(value), value.link, value.price.value,
+                     value.price.high, [(i, None) for i in ids], tuple(book.conflict(ref)))

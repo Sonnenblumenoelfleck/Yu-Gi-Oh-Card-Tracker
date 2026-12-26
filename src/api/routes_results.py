@@ -8,7 +8,7 @@ from typing import List, Literal, Optional, Union
 from fastapi import Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.api.ledger_common import IdempotencyKey, _error, call, change_fields, ledger_router
+from src.api.ledger_common import NAMES, IdempotencyKey, _error, call, change_fields, ledger_router
 from src.api.ledger_views import ItemResultsOut, MonthOut, OpeningAmountOut, OpeningAmountSaved, OverlapOut, ResultLineOut, ResultsOut, eur
 from src.core.persistence import CollectionFile
 from src.services import results_service as results
@@ -16,6 +16,7 @@ from src.services.ledger.results import GroupBy, ResultLine
 from src.services.ledger.service import Amount
 
 router = ledger_router("ledger")
+router.dependencies.extend(NAMES)
 Collections = Query(None, alias="collection", max_length=200, description="Collection file to count; can be given several times. Default: all")
 
 
@@ -27,7 +28,8 @@ async def get_results(group_by: GroupBy = "total", since: Optional[date_type] = 
                       until: Optional[date_type] = Query(None, alias="to"), q: str = Query("", max_length=200),
                       sort: Sort = "label", direction: Literal["asc", "desc"] = "asc",
                       limit: int = Query(200, ge=1, le=5000), offset: int = Query(0, ge=0),
-                      collection: Optional[List[CollectionFile]] = Collections) -> ResultsOut:
+                      collection: Optional[List[CollectionFile]] = Collections,
+                      held_only: bool = Query(False, description="Only the cards held today, without money, sealed products and the past")) -> ResultsOut:
     """Bought, sold, opened and held, with the result.
 
     `from` and `to` (both included) choose what came in and went out; what is held is always as of today.
@@ -37,7 +39,7 @@ async def get_results(group_by: GroupBy = "total", since: Optional[date_type] = 
     if since and until and since > until:
         raise _error(422, "invalid", "`from` is after `to`")
     found = await call(results.results_service.results, group_by, since=since and since.isoformat(),
-                       until=until and until.isoformat(), query=q, collections=collection)
+                       until=until and until.isoformat(), query=q, collections=collection, held_only=held_only)
 
     def value(line: ResultLine) -> Union[int, str, None]:
         return line.key if sort == "key" else line.label.lower() if sort == "label" \
@@ -47,7 +49,7 @@ async def get_results(group_by: GroupBy = "total", since: Optional[date_type] = 
     known = [line for line in lines if value(line) is not None]
     known.sort(key=value, reverse=direction == "desc")
     lines = known + [line for line in lines if value(line) is None]  # unknown comes last either way
-    return ResultsOut(as_of=found.day, price_rule=found.price_rule, totals=ResultLineOut.of(found.totals), total=len(lines),
+    return ResultsOut(as_of=found.day, prices_from=found.prices_from, prices_to=found.prices_to, price_rule=found.price_rule, totals=ResultLineOut.of(found.totals), total=len(lines),
                       lines=[ResultLineOut.of(line) for line in lines[offset:offset + limit]], notes=found.notes,
                       collections=found.collections, overlaps=[OverlapOut.of(one) for one in found.overlaps],
                       timeline=[MonthOut(month=m.month, money_in=eur(m.money_in), money_out=eur(m.money_out),

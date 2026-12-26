@@ -127,14 +127,3 @@ def test_settings_persist_across_restart(tmp_path):
     reloaded = ConfigManager(path)  # simulated server restart
     assert fallback_settings(reloaded.get_value) == (True, 0.07)
     assert os.path.exists(path)
-
-
-def test_dashboard_generation_changes_with_fallback_settings(monkeypatch):
-    from src.core.config import config_manager
-    from src.ui import dashboard
-
-    monkeypatch.setitem(config_manager.config, "use_unpriced_card_fallback", False)
-    before = dashboard.pricing_generation()
-    monkeypatch.setitem(config_manager.config, "use_unpriced_card_fallback", True)
-    monkeypatch.setitem(config_manager.config, "unpriced_card_fallback_price", 0.3)
-    assert dashboard.pricing_generation() != before  # triggers the live recalculation timer

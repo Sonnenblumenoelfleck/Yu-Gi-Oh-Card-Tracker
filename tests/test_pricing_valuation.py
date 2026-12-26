@@ -16,7 +16,7 @@ from src.services.collection_editor import CollectionEditor
 from src.services.multisource.downloader import atomic_write_json
 from src.services.multisource.state import SourceStateStore
 from src.services.valuation_service import ValuationHistory, ValuationService
-from tests.multisource_fixtures import TROOPER_ID, api_card, api_set, product
+from tests.multisource_fixtures import TROOPER_ID, api_card, api_set
 from tests.test_cardmarket_mapping import ld10_cards, ld10_products
 
 
@@ -184,12 +184,6 @@ def test_valuation_history_records_coverage(tmp_path, env):
     history.record("main.json", env.valuation.value_collection(col), "2026-12-17")  # same day overwritten
     series = history.series("main.json")
     assert len(series) == 1 and series[0]["coverage_pct"] == 100.0 and series[0]["total_value"] == 1.43
-
-
-def test_dashboard_has_no_fake_default_price():
-    source = open(os.path.join(os.path.dirname(__file__), "..", "src", "ui", "dashboard.py")).read()
-    assert "0.02" not in source
-    assert product
 
 
 def test_binary_price_cache_roundtrip_and_invalidation(env):

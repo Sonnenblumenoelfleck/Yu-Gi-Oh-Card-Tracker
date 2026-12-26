@@ -243,3 +243,12 @@ def test_a_long_running_generation_can_be_cancelled_while_it_works(svc, monkeypa
         assert not await gen.cancel(job.id)  # a second cancel changes nothing
 
     asyncio.run(go())
+
+
+def test_a_money_budget_reaches_the_worker_beside_the_effort(svc):
+    """The request named "budget" twice: the effort's name replaced the euro budget, so missing-card suggestions
+    ignored it and stopped with "could not convert string to float"."""
+    gen, sync, pm, data = svc
+    _collection(pm, 3)
+    req, _report = gen.prepare({"budget": 12.5, "effort": "fast", "collections": ["mine.json"]})
+    assert req["budget"] == 12.5 and req["effort_budget"] == "fast"

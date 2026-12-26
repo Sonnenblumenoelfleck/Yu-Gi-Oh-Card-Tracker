@@ -29,6 +29,7 @@ from . import builder
 from .analysis import analyse_deck, compare, engine_metrics
 from .index import INDEX_VERSION, AdvisorIndex, default_dir, index_path
 from .recommender import CATEGORY_LABELS, CRITERIA, CRITERIA_LABELS, MODES, Options, Recommendation, Recommender
+from src.services import memory_budget
 from src.services.child_env import child_env
 
 logger = logging.getLogger(__name__)
@@ -174,7 +175,8 @@ class AdvisorService:
                                                 ([] if force else ["--if-bundle-changed"]), 120)
                 args = ["-m", "src.services.advisor.builder", "--data-dir", self.data_dir, "--out-dir", self.dir]
                 args.append("--force" if force else "--if-changed")
-                res = await self._run(args, BUILD_TIMEOUT)
+                async with memory_budget.heavy("advisor index"):  # one expensive job at a time in Low Memory mode
+                    res = await self._run(args, BUILD_TIMEOUT)
                 res["facts"] = facts_res
                 res["wall_seconds"] = round(time.time() - t0, 2)
                 self.last_build = res

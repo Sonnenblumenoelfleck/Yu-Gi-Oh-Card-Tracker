@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import itertools
 import logging
 import threading
 from collections import Counter
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List, Set, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from src.core.audit import audit
 
@@ -36,6 +37,62 @@ def changes_since(files: Set[Any], at: str) -> List[Change]:
     return out[::-1]
 
 
+class FileNames:
+    """What the collection was called over time that had this name at that moment. Another one may have the name since.
+    The history is read only if somebody asks."""
+
+    def __init__(self, name: str, at: str) -> None:
+        self._first, self._since = name, moment_of(at)
+        self._names: List[Tuple[datetime, Optional[str]]] = []  # from when on; None: it was deleted
+
+    def _all(self) -> List[Tuple[datetime, Optional[str]]]:
+        if not self._names:
+            newer = itertools.takewhile(lambda entry: moment_of(entry["timestamp"]) >= self._since, audit.iter_entries())
+            names: List[Tuple[datetime, Optional[str]]] = [(self._since, self._first)]
+            last = self._first
+            for entry in reversed([one for one in newer if one.get("entity_type") == "collection"]):
+                about, now = entry.get("metadata") or {}, names[-1][1]
+                if now is None and about.get("restores") and (about.get("was") or entry["entity_id"]) == last:
+                    now = entry["entity_id"]
+                elif now is not None and entry["entity_id"] == now:
+                    now = None if entry.get("action") == "delete" else about.get("renamed_to") or now
+                if now != names[-1][1]:
+                    names.append((moment_of(entry["timestamp"]), now))
+                last = now or last
+            self._names = names
+        return self._names
+
+    def at(self, moment: datetime) -> Optional[str]:
+        return next((name for since, name in reversed(self._all()) if since <= moment), None)
+
+    def now(self) -> Optional[str]:
+        return self._all()[-1][1]
+
+    def every(self) -> Set[str]:
+        return {name for _, name in self._all() if name}
+
+
+def changes_of(file: str, at: str) -> List[Change]:
+    """As :func:`changes_since`, of the one collection that is called ``file`` today, under each name it had. Another collection
+    that has or had one of these names at another time is not meant."""
+    out, names, since = [], {file}, moment_of(at)
+    for entry in audit.iter_entries():
+        if moment_of(entry["timestamp"]) < since:
+            break
+        if entry.get("entity_type") != "collection":
+            continue
+        about, name = entry.get("metadata") or {}, entry.get("entity_id")
+        if about.get("renamed_to") in names and name != about["renamed_to"]:
+            names = names - {about["renamed_to"]} | {name}
+        elif about.get("merged_into") in names:
+            names = names | {name}
+        if name in names:
+            out.append(_whole(entry))
+        if about.get("was") and name in names:  # it was deleted, and brought back under another name
+            names = names - {name} | {about["was"]}
+    return out[::-1]
+
+
 class Departures:
     """When copies of a printing left a collection file. Reads the history once and then only what was added."""
 
@@ -43,7 +100,7 @@ class Departures:
         self._lock = threading.Lock()
         self._last: Any = None
         self.left: List[Tuple[datetime, str, Printing, Any]] = []  # moment, file, printing, correlation id; oldest first
-        self.renamed: List[Tuple[datetime, str, str]] = []  # files: moment, old name, new name
+        self.renamed: List[Tuple[datetime, str, str, Any]] = []  # files: moment, old name, new name, correlation id; also those merged into another
 
     def read(self) -> None:
         with self._lock:
@@ -61,9 +118,19 @@ class Departures:
             for entry in reversed(new):
                 if entry.get("entity_type") != "collection":
                     continue
-                moment, to = moment_of(entry["timestamp"]), (entry.get("metadata") or {}).get("renamed_to")
+                moment, about = moment_of(entry["timestamp"]), entry.get("metadata") or {}
+                to = about.get("renamed_to") or about.get("merged_into")
                 if to:
-                    renamed.append((moment, entry["entity_id"], to))
+                    renamed.append((moment, entry["entity_id"], to, entry.get("correlation_id")))
+                if about.get("restores"):  # it was deleted, and brought back
+                    self.renamed, renamed = ([one for one in rows if one[1] != (about.get("was") or entry["entity_id"]) or one[3] != about["restores"]]
+                                             for rows in (self.renamed, renamed))
+                    self.left, left = ([one for one in rows if one[1] != (about.get("was") or entry["entity_id"]) or one[3] != about["restores"]]
+                                       for rows in (self.left, left))  # its copies did not leave either
+                    if about.get("was"):  # under another name: from the deletion on, for its old one may be another collection's
+                        renamed.append((moment_of(about["until"]), about["was"], entry["entity_id"], entry.get("correlation_id")))
+                if about.get("merged_into"):  # its copies did not leave, they are in the other file
+                    continue
                 if not (entry.get("before") or {}).get("cards"):
                     continue
                 copies: Counter = Counter()
@@ -71,11 +138,11 @@ class Departures:
                     for row in ((_whole(entry).get(side) or {}).get("cards") or {}).values():
                         copies[row.get("card_id"), row.get("variant_id")] += sign * (row.get("quantity") or 0)
                 left += [(moment, entry["entity_id"], printing, entry.get("correlation_id")) for printing, step in copies.items() if step < 0]
-            self.left, self.renamed = self.left + left, self.renamed + renamed
+            self.left, self.renamed = self.left + left, sorted(self.renamed + renamed, key=lambda one: one[0])
 
     def file_now(self, name: str, at: datetime) -> str:
         """What a file of this name at that moment is called today, if OpenYuGi renamed it."""
-        for moment, old, new in self.renamed:
+        for moment, old, new, _ in self.renamed:
             if moment >= at and old == name:
                 name = new
         return name
@@ -89,6 +156,9 @@ class Departures:
                 names[file] = names[file] if file in names else renames(operations, {file})
                 out[self.file_now(file, moment), printing_now(printing, moment, names[file])] = moment
         return out
+
+
+departures = Departures()  # one for all: reading a long history the first time takes a while
 
 
 def _whole(entry: Change) -> Change:
@@ -148,9 +218,9 @@ def as_named_now(changes: List[Change], renamed: Renames) -> List[Change]:
 
 
 def own_copies_only(operations: Iterable[Dict[str, Any]]) -> Set[Any]:
-    """Changes by which one scanned card was saved, corrected or taken out, or an order left with its cards. Each
+    """Changes by which one scanned card was saved, corrected or taken out, cards were ticked off, or an order left with its cards. Each
     names its own copies, so they are no others."""
-    return {row["group"] for row in operations if row["result"].get("source_ref") or row["result"].get("cards_removed")}
+    return {row["group"] for row in operations if row["result"].get("source_ref") or row["result"].get("copies") or row["result"].get("cards_removed")}
 
 
 def refilled(printing: Printing, changes: List[Change], others: Set[Any]) -> Set[Stack]:

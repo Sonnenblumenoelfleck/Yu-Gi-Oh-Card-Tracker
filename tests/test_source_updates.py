@@ -231,7 +231,6 @@ def _service(tmp_path):
 def isolated_db(tmp_path, monkeypatch):
     monkeypatch.setattr("src.services.ygo_api.DB_DIR", str(tmp_path / "db"))
     monkeypatch.setattr("src.services.ygo_api.DATA_DIR", str(tmp_path))
-    monkeypatch.setattr("src.services.ygo_api.run.io_bound", MagicMock(side_effect=RuntimeError("no loop")))
     return tmp_path
 
 

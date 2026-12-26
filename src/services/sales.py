@@ -6,6 +6,7 @@ is the owner's choice. If only one choice is possible, it does not have to be se
 
 from __future__ import annotations
 
+import os
 from typing import Any, Dict, List, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -16,8 +17,9 @@ from src.core.stack_cost import take_copies
 from src.services import operations as combined
 from src.services.collection_editor import CollectionEditor, remove_entry
 from src.services.ledger.model import ADJUST_OUT, NEVER_ARRIVED, ItemRef
-from src.services.ledger.service import Complete, ConflictError, Draft, LineInput, Outcome, TransactionInput, _describe
+from src.services.ledger.service import Complete, ConflictError, Draft, LineInput, Outcome, TransactionInput, _describe, with_revision
 from src.services.operations import Operations, Parts
+from src.services.sealed.items import held_as
 from src.services.sealed.yugioh import same_language
 
 Place = Tuple[Any, CollectionVariant, CollectionEntry]
@@ -53,14 +55,14 @@ class SaleService:
     def operations(self) -> Operations:
         return self._service or combined.operations
 
-    def record(self, data: TransactionInput, apply_to: Optional[ApplyTo], *, allow_duplicate: bool = False,
+    def record(self, data: TransactionInput, apply_to: Optional[ApplyTo], *, allow_duplicate: bool = False, revision: Optional[int] = None,
                request_id: Optional[str] = None, complete: Optional[Complete] = None) -> Outcome:
         """Record a transaction; with ``apply_to`` its cards leave the collection in the same operation."""
         ledger = self.operations.ledger
         if apply_to is None:
             if self.operations.knows(request_id):
                 raise ConflictError(f"request id {request_id!r} was already used for something else")
-            return ledger.record(data, request_id=request_id, allow_duplicate=allow_duplicate, complete=complete)
+            return ledger.record(data, request_id=request_id, allow_duplicate=allow_duplicate, complete=complete, revision=revision)
         if not any(_leaves(data, line) for line in data.lines):
             raise ValueError("no card of this entry leaves the collection; send it without apply_to")
         ledger.book()  # catches up with the file
@@ -78,14 +80,14 @@ class SaleService:
                 left[choice.line] -= choice.quantity
                 if left[choice.line] < 0:
                     raise ValueError(f"{_name(entry.lines[choice.line])}: more copies chosen than the entry has")
-                _take(collection, entry.lines[choice.line], choice)
+                _take(collection, entry.lines[choice.line], choice, os.path.splitext(apply_to.collection)[0])
             missing = [f"{_name(entry.lines[n])}: {count} of {entry.lines[n].quantity} copies were not taken out of the collection"
                        for n, count in left.items() if count]
             return Parts({"warnings": missing} if missing else {}, _describe(entry),
-                         lambda key: ledger.record(entry, request_id=key, allow_duplicate=allow_duplicate))
+                         lambda key: ledger.record(entry, request_id=key, allow_duplicate=allow_duplicate, revision=revision))
 
         done = self.operations.run(f"record {data.type}", prepare, collection=apply_to.collection, request_id=request_id,
-                                   payload=[data, apply_to, allow_duplicate])
+                                   payload=[data, apply_to, allow_duplicate, *with_revision(revision)])
         return Outcome(done.result, done.operation_id, done.replayed)
 
     def left_behind(self, transaction_id: str) -> List[str]:
@@ -107,10 +109,10 @@ def _name(line: LineInput) -> str:
 
 
 def _stacks(collection: Collection, item: ItemRef) -> List[Place]:
-    """Every stack that can be what the line names."""
-    facets = item.facets
-    return [(card, variant, entry) for card in collection.cards for variant in card.variants
-            if f"{card.card_id}/{variant.variant_id}" == item.key for entry in variant.entries
+    """Every stack that can be what the line names, also if the file has the printing under another id."""
+    facets, card_id = item.facets, item.key.partition("/")[0]
+    return [(card, variant, entry) for card in collection.cards if str(card.card_id) == card_id for variant in card.variants
+            if held_as(card, variant).same_item(item) for entry in variant.entries
             if (not facets.get("language") or same_language(entry.language) == same_language(facets["language"]))
             and facets.get("condition") in (None, entry.condition)
             and facets.get("edition") in (None, "1st" if entry.first_edition else "unlimited")]
@@ -130,19 +132,23 @@ def _only_choice(collection: Collection, number: int, line: LineInput) -> List[S
             for *_, entry in found]
 
 
-def _take(collection: Collection, line: LineInput, choice: StackChoice) -> None:
+def _take(collection: Collection, line: LineInput, choice: StackChoice, name: str) -> None:
     wanted = (choice.condition, choice.language, choice.first_edition, choice.storage or None, choice.position or None)
-    place = next((p for p in _stacks(collection, line.item) if (
-        p[2].condition, p[2].language, p[2].first_edition, p[2].storage_location or None, p[2].storage_position or None) == wanted), None)
-    if place is None or place[2].quantity < choice.quantity:
-        there = place[2].quantity if place else 0
-        raise ConflictError(f"{_name(line)}: only {there} of {choice.quantity} copies are in {choice.storage or 'no storage'} now; "
+    alike = [p for p in _stacks(collection, line.item) if (
+        p[2].condition, p[2].language, p[2].first_edition, p[2].storage_location or None, p[2].storage_position or None) == wanted]
+    there, left = sum(entry.quantity for *_, entry in alike), choice.quantity
+    if there < left:
+        raise ConflictError(f"{_name(line)}: only {there} of {choice.quantity} copies are in '{name}', {choice.storage or 'no storage'}, now; "
                             "load the card again")
-    card, variant, entry = place
-    take_copies(entry, choice.quantity)
-    if entry.quantity == 0:
-        remove_entry(variant, entry)
-        CollectionEditor.drop_empty(collection, card.card_id)
+    for card, variant, entry in alike:  # several, if the file has the printing under several ids
+        count = min(left, entry.quantity)
+        if count == 0:
+            break
+        left -= count
+        take_copies(entry, count)
+        if entry.quantity == 0:
+            remove_entry(variant, entry)
+            CollectionEditor.drop_empty(collection, card.card_id)
 
 
 sale_service = SaleService()

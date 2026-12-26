@@ -24,13 +24,14 @@ from bisect import bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
+from types import MappingProxyType
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from src.core import rarities
 from src.core.audit import audit
 from src.core.file_locks import lock_for
-from src.services import cross_references, market_links, price_rule
-from src.services.art_sources import code_key
+from src.services import cross_references, market_links, price_rule, set_products
+from src.services.art_sources import code_key, same_print
 from src.services.market_links import OPEN, RECORDED, Link, Printing
 from src.services.offload import Check, never
 from src.services.price_collection import PriceArchive
@@ -83,6 +84,7 @@ class Products:
     sealed: bool = False
     contains: Optional[Tuple[int, int]] = None
     other_language: bool = False  # found through a printing with the same number in another region
+    other_print: bool = False  # ... which is not the same print in another language: good for a price, not for a page
     stated_by: str = ""  # who stated the link
 
 
@@ -146,7 +148,7 @@ class PriceBook:
         return os.path.join(self.archive.directory, "current.json.gz")
 
     @staticmethod
-    def _stamp(path: str) -> Optional[int]:
+    def changed_at(path: str) -> Optional[int]:
         try:
             return os.stat(path).st_mtime_ns
         except OSError:
@@ -203,28 +205,31 @@ class PriceBook:
     def signature(self, catalog: Any) -> str:
         """Changes when the values have to be calculated again."""
         days = {source: self.archive.collected(source) for source in ("cardmarket", "tcgplayer")}
-        parts = [price_rule.RULE, LINKS_VERSION, CURRENT_VERSION, catalog, self.use_cross_references(), self._stamp(self.recorded_path),
-                 self._stamp(self.history().path), self.today().isoformat(),  # prices grow too old without any new file
-                 *([len(d), self._stamp(self.archive.path(source, d[-1]))] for source, d in days.items() if d),
-                 self._stamp(self.archive.rates_path),
-                 *(self._stamp(self.sources.document_path(n)) for n in ("cardmarket_singles", "cardmarket_sealed", "tcgplayer_products",
-                                                                         cross_references.DOCUMENT))]
+        parts = [price_rule.RULE, LINKS_VERSION, CURRENT_VERSION, catalog, self.use_cross_references(), self.changed_at(self.recorded_path),
+                 self.changed_at(self.history().path), self.today().isoformat(),  # prices grow too old without any new file
+                 *([len(d), self.changed_at(self.archive.path(source, d[-1]))] for source, d in days.items() if d),
+                 self.changed_at(self.archive.rates_path), self.changed_at(self.archive.exchange.hand_path),
+                 *(self.changed_at(self.sources.document_path(n)) for n in ("cardmarket_singles", "cardmarket_sealed", "tcgplayer_products",
+                                                                          cross_references.DOCUMENT))]
         return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:20]
 
     def build(self, cards: Iterable[Any], signature: str, owned: Iterable[CardRef] = (),
-              check: Check = never) -> Dict[str, Any]:
+              source_names: Mapping[Tuple[str, str], str] = MappingProxyType({}), check: Check = never,
+              registry: Sequence[Mapping[str, Any]] = ()) -> Dict[str, Any]:
         """Links and today's values for the whole catalog. ``cards``: the English catalog as the app shows it,
-        ``owned``: printings of other languages that should have a value too."""
+        ``owned``: printings of other languages that should have a value too, ``registry``: all sets, to say which
+        sealed products are theirs."""
         self.recorded()  # raises if it cannot be read: better yesterday's values than values without the stated links
         self.series.catch_up(check)
-        self._build_links(cards, check)  # its product lists are gone from memory before the values are calculated
+        self._build_links(cards, source_names, registry, check)  # its product lists are gone from memory before the values are calculated
         return self._build_current(signature, owned, self._recorded_printings([
-            ref for ref in (*_references(cards), *owned) if not rarities.is_junk(ref.rarity)]), check)
+            ref for ref in (*references(cards), *owned) if not rarities.is_junk(ref.rarity)]), check)
 
-    def _build_links(self, cards: Iterable[Any], check: Check) -> None:
+    def _build_links(self, cards: Iterable[Any], source_names: Mapping[Tuple[str, str], str],
+                     registry: Sequence[Mapping[str, Any]], check: Check) -> None:
         # One list after the other: each is large as Python objects and only needed for its own step.
         day, us_day = (max(self.series.days(s), default=None) for s in ("cardmarket", "tcgplayer"))
-        sets = market_links.sets_of(cards)
+        sets = market_links.sets_of(cards, source_names)
         check()
         theirs = self.sources.read("tcgplayer_products") or {"products": [], "sets": {}}
         tcg = market_links.tcgplayer_links(sets, theirs["products"], theirs["sets"])
@@ -247,6 +252,13 @@ class PriceBook:
         check()
         singles = self._listed("cardmarket_singles")
         expansions = market_links.match_expansions(singles, sealed, sets)
+        if registry:
+            of_sets: Optional[Dict[int, List[str]]] = set_products.products_of_sets(sealed, singles, sets, expansions, registry)
+        else:  # the list of sets could not be read: what was known stays, and "none" is never made of it
+            before = self._link_index()
+            of_sets = None if before["of_set"] is None else {i: row["sets"] for i, row in before["sealed"].items()}
+        for row in sealed_rows if of_sets is not None else ():
+            row["sets"] = of_sets.get(row["id"], [])
         check()
         guide = self.series.table("cardmarket", day) if day else {}
         europe = {i: g["avg30"] or g["trend"] or 0.0 for i, g in guide.items()}
@@ -316,7 +328,7 @@ class PriceBook:
 
     def current(self) -> Optional[Dict[str, Any]]:
         with self._lock:
-            stamp = self._stamp(self.current_path)
+            stamp = self.changed_at(self.current_path)
             if stamp is None:
                 return None
             if self._current is None or self._current[0] != stamp:
@@ -440,7 +452,7 @@ class PriceBook:
 
     def _link_index(self) -> Dict[str, Any]:
         with self._lock:
-            stamp = self._stamp(self.links_path)
+            stamp = self.changed_at(self.links_path)
             if self._links is None or self._links[0] != stamp:
                 document = self._load(self.links_path) or {"printings": [], "sealed": []}
                 cards: Dict[int, List[Tuple[str, str, Products]]] = {}
@@ -448,18 +460,33 @@ class PriceBook:
                     cards.setdefault(card_id, []).append(
                         (code, sys.intern(rarity), Products(Link(tuple(products), sys.intern(method)), tcg)))
                 conflicts = {(row[0], row[1], row[2]): tuple(row[3]) for row in document.get("conflicts") or ()}
-                self._links = (stamp, {"cards": cards, "sealed": {p["id"]: p for p in document["sealed"]},
-                                       "conflicts": conflicts})
+                of_set: Dict[str, List[Dict[str, Any]]] = {}
+                for row in document["sealed"]:
+                    for ref in row.get("sets") or ():
+                        of_set.setdefault(ref, []).append(row)
+                self._links = (stamp, {"cards": cards, "sealed": {p["id"]: p for p in document["sealed"]}, "conflicts": conflicts,
+                                       "of_set": of_set if document["sealed"] and all("sets" in row for row in document["sealed"]) else None})
             return self._links[1]
+
+    def products_of_set(self, ref: str) -> Optional[List[Dict[str, Any]]]:
+        """The sealed products that surely belong to a set (its id): number, name, category. None: not worked out yet."""
+        found = self._link_index()["of_set"]
+        return None if found is None else found.get(ref, [])
+
+    def products_of_sets(self) -> Dict[str, List[Dict[str, Any]]]:
+        """The same for every set that has some."""
+        return self._link_index()["of_set"] or {}
 
     def _products(self, ref: CardRef) -> Optional[Products]:
         rows = self._link_index()["cards"].get(ref.card_id, ())
         found = next((entry for code, rarity, entry in rows if code == ref.set_code and rarity == ref.rarity), None)
         if found is None:
-            number, wanted = code_key(ref.set_code), _rarity(ref.rarity)
-            same = {entry for code, rarity, entry in rows if code_key(code) == number and _rarity(rarity) == wanted}
+            number, wanted = code_key(ref.set_code), rarity_name(ref.rarity)
+            alike = [(code, entry) for code, rarity, entry in rows if code_key(code) == number and rarity_name(rarity) == wanted]
+            own = {entry for code, entry in alike if same_print(code, ref.set_code)}
+            same = own or {entry for _, entry in alike}
             # Two printings of other regions with the same number: neither may answer for a third.
-            found = replace(same.pop(), other_language=True) if len(same) == 1 else None
+            found = replace(next(iter(same)), other_language=True, other_print=not own) if len(same) == 1 else None
         recorded = self._recorded_links()
         stated = recorded.get(ref.key) or recorded.get(CardRef(*ref.printing).key) or (
             self._stated_elsewhere(ref) if found is not None else None)  # only for a printing the links know
@@ -468,14 +495,14 @@ class PriceBook:
             if stated.get("blocked"):  # somebody said the found product is wrong: no value until a product is stated
                 return replace(old, link=Link((), RECORDED), other_language=False, stated_by=stated.get("source") or "")
             if stated.get("cardmarket"):
-                old = replace(old, link=Link((stated["cardmarket"],), RECORDED), other_language=False, stated_by=stated.get("source") or "")
+                old = replace(old, link=Link((stated["cardmarket"],), RECORDED), other_language=False, other_print=False, stated_by=stated.get("source") or "")
             return replace(old, tcgplayer=stated.get("tcgplayer") or old.tcgplayer)
         return found
 
     def _stated_elsewhere(self, ref: CardRef) -> Optional[Dict[str, Any]]:
         """A link stated for the same number and rarity in another language: Cardmarket has one product for all
         languages. Only if all such statements agree."""
-        stamp = self._stamp(self.recorded_path)
+        stamp = self.changed_at(self.recorded_path)
         if self._recorded_twins is None or self._recorded_twins[0] != stamp:
             twins: Dict[Tuple[int, str, str], List[Dict[str, Any]]] = defaultdict(list)
             for key, stated in self._recorded_links().items():
@@ -488,7 +515,7 @@ class PriceBook:
         return found[0] if len(said) == 1 else None
 
     def _recorded_links(self) -> Dict[str, Dict[str, Any]]:
-        stamp = self._stamp(self.recorded_path)
+        stamp = self.changed_at(self.recorded_path)
         cached = self._recorded
         if cached is None or cached[0] != stamp:
             cached = self._recorded = (stamp, self.recorded())
@@ -519,7 +546,7 @@ class PriceBook:
     def ready(self) -> bool:
         """Whether links and at least one Cardmarket day are here, so that values can be given. Asked for every card
         of a list, so the answer is kept while the links file and the series folder are unchanged."""
-        key = (self._stamp(self.links_path), self._stamp(os.path.join(self.archive.directory, "series", "cardmarket")))
+        key = (self.changed_at(self.links_path), self.changed_at(os.path.join(self.archive.directory, "series", "cardmarket")))
         cached = self._ready
         if cached is not None and cached[0] == key:
             return cached[1]
@@ -558,6 +585,15 @@ class PriceBook:
             "tcgplayer_product": tcg_id, "tcgplayer": tcgplayer, "tcgplayer_date": us_day if tcgplayer else None,
             "rate": rate[1] if rate else None, "rate_date": rate[0] if rate else None,
         }
+
+    def printings_by_product(self, cards: Iterable[Any]) -> Dict[int, List[CardRef]]:
+        """The other way round: Cardmarket's product -> its printings. Only links that are certain or stated."""
+        found: Dict[int, List[CardRef]] = defaultdict(list)
+        for ref in references(cards):
+            products = self._products(ref)
+            if products and products.link.confirmed and len(products.link.products) == 1 and not products.other_language:
+                found[products.link.products[0]].append(ref)
+        return found
 
     # values --------------------------------------------------------------
 
@@ -614,13 +650,21 @@ class PriceBook:
             found.append(self._or_stated(self._market(known, context), item, day))
         return found
 
+    def reaches(self, day: str) -> bool:
+        """Whether European prices were collected for this day, or shortly before it."""
+        return _last(sorted(self.series.days("cardmarket")), day) is not None
+
     def _or_stated(self, value: Value, item: Any, day: str) -> Value:
         return value if value.price.value is not None and value.confirmed else self._stated_price(item, day) or value
+
+    def stated(self, ref: CardRef) -> Optional[Value]:
+        """The price somebody recorded for this printing, if it is recent enough to be used."""
+        return self._stated_price(ref, self.today().isoformat())
 
     def _recorded_printings(self, references: Iterable[CardRef]) -> Dict[Printing, CardRef]:
         """The printings somebody recorded a price for, as the bulk file names them (without the picture)."""
         known = self._recorded_items()
-        return {ref.printing: ref for ref in references if f"{ref.card_id}/{ref.variant_id}" in known}
+        return {ref.printing: ref for ref in references if f"{ref.card_id}/{self.history().printing(ref.card_id, ref.variant_id)}" in known}
 
     def _stated_price(self, item: Any, day: str) -> Optional[Value]:
         """The newest EUR price a person or an assistant recorded; only used where the market gives no sure value."""
@@ -639,7 +683,7 @@ class PriceBook:
     def _recorded_series(self, item: Any) -> List[Dict[str, Any]]:
         index = self._recorded_items()
         if isinstance(item, CardRef):
-            return index.get(f"{item.card_id}/{item.variant_id}", [])
+            return index.get(f"{item.card_id}/{self.history().printing(item.card_id, item.variant_id)}", [])
         row = self._link_index()["sealed"].get(self.sealed_number(str(item)))
         return index.get(row["name"].lower(), []) if row else []
 
@@ -647,7 +691,7 @@ class PriceBook:
         store = self.history()
         everything = store.series()
         with self._lock:
-            mark = (id(everything), self._stamp(store.path), len(everything))
+            mark = (id(everything), self.changed_at(store.path), len(everything), store.names_stamp())
             if self._recorded_index is None or self._recorded_index[0] != mark:
                 index: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
                 for series in list(everything.values()):
@@ -655,7 +699,7 @@ class PriceBook:
                     if series["source"] in PURCHASE_SOURCES or series["price_type"] == "purchase":
                         continue  # what the owner paid is not a market price; the ledger shows it
                     if subject["kind"] == "variant":
-                        index[f"{subject['card_id']}/{subject['variant_id']}"].append(series)
+                        index[f"{subject['card_id']}/{store.printing(subject['card_id'], subject['variant_id'])}"].append(series)
                     elif subject["kind"] == "product" and subject.get("name"):
                         index[subject["name"].lower()].append(series)
                 self._recorded_index = (mark, dict(index))
@@ -762,8 +806,9 @@ class PriceBook:
 
     def revision(self) -> str:
         """Changes when any chart may have changed."""
-        parts = [price_rule.RULE, self.series.revision(), self._stamp(self.links_path), self._stamp(self.recorded_path),
-                 self._stamp(self.archive.rates_path), self._stamp(self.history().path)]
+        parts = [price_rule.RULE, self.series.revision(), self.changed_at(self.links_path), self.changed_at(self.recorded_path),
+                 self.changed_at(self.archive.rates_path), self.changed_at(self.archive.exchange.hand_path),
+                 self.changed_at(self.history().path)]
         return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:20]
 
 
@@ -786,7 +831,7 @@ def _point(day: str, value: Optional[float], low: Optional[float] = None, high: 
             "raw": money(raw), "rate": rate}
 
 
-def _references(cards: Iterable[Any]) -> Iterable[CardRef]:
+def references(cards: Iterable[Any]) -> Iterable[CardRef]:
     return (CardRef(int(card.id), p.set_code, p.set_rarity, p.image_id, p.variant_id or "") for card in cards for p in card.card_sets or [])
 
 
@@ -800,7 +845,7 @@ def _rate(rates: Mapping[str, float], day: str) -> Optional[Tuple[str, float]]:
     return None
 
 
-def _rarity(name: str) -> str:
+def rarity_name(name: str) -> str:
     known = rarities.find(name)
     return known.name if known else name
 

@@ -18,6 +18,7 @@ code also accepts an id.
 
 from __future__ import annotations
 
+import html
 import re
 import unicodedata
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
@@ -33,7 +34,8 @@ def slug(name: str) -> str:
 
 
 def name_key(name: Optional[str]) -> str:
-    return " ".join((name or "").split()).casefold()
+    """YGOPRODeck writes "5D&apos;s", in its list of sets and with every printing."""
+    return " ".join(html.unescape(name or "").split()).casefold()
 
 
 def is_set_id(ref: Optional[str]) -> bool:
@@ -43,6 +45,16 @@ def is_set_id(ref: Optional[str]) -> bool:
 def prefix_of(ref: str) -> str:
     """The prefix of a set code, printing code or set id."""
     return (ref or "").split(SEPARATOR, 1)[0].split("-", 1)[0]
+
+
+_KINDS = (("structure_deck", r"structure deck"), ("starter_deck", r"starter deck|starter set"), ("tin", r"\btins?\b"),
+          ("special_edition", r"(special|deluxe|limited) edition"), ("tournament", r"tournament pack|champion pack|turbo pack|astral pack|ots"),
+          ("promotion", r"promo"), ("booster", r"booster|\bpack\b"))
+
+
+def kind_of(name: Optional[str]) -> Optional[str]:
+    """Only what the name says; most main sets do not say anything."""
+    return next((kind for kind, words in _KINDS if re.search(words, name or "", re.I)), None)
 
 
 def _count(entry: Mapping[str, Any]) -> int:
@@ -72,6 +84,7 @@ def merge(registry: Mapping[str, Mapping[str, Any]], incoming: Sequence[Mapping[
     for sid, entry in out.items():
         for name in [entry.get("name"), *(entry.get("names") or [])]:
             by_name.setdefault((entry.get("code"), name_key(name)), sid)
+    incoming = [{**item, "name": html.unescape(item.get("name") or "")} for item in incoming]  # YGOPRODeck writes "5D&apos;s"
     listed = {(s.get("code"), name_key(s.get("name"))) for s in incoming}
     for item in incoming:
         code, name = item.get("code"), item.get("name")
@@ -113,9 +126,24 @@ def map_prefix(rules: Sequence[Mapping[str, Any]], prefix: str) -> str:
     return current
 
 
+def _corrected(entry: Mapping[str, Any], rules: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+    """An entry with what somebody corrected about this set. Its earlier names stay known, so that printings find it."""
+    out, code = {**entry, "names": list(entry.get("names") or [])}, entry["code"]
+    for rule in rules:
+        if rule.get("op") == "rename" and rule.get("old") == code:
+            code = rule["new"]
+        elif rule.get("op") == "edit" and rule.get("prefix") == code and (
+                rule.get("id") == entry.get("id") if rule.get("id") else name_key(rule["name"]) == name_key(out.get("name"))):
+            out["names"] += [name for name in (out.get("name"), rule["name"]) if "name" in rule["data"] and name and name not in out["names"]]
+            out.update(rule["data"])
+            if "name" in rule["data"]:
+                out["source_name"] = entry.get("name")
+    return out
+
+
 def view(registry: Mapping[str, Mapping[str, Any]], rules: Mapping[str, Sequence[Mapping[str, Any]]],
          languages: Sequence[str]) -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
-    """``(all sets, prefix index)`` with the local prefix renames of each card database applied.
+    """``(all sets, prefix index)`` with the local prefix renames of each card database and the corrections of single sets applied.
 
     A rename is made per card database language. The list shows the English prefix (or the first language's);
     the index answers for every prefix in use, so a set renamed in one language only is found by both.
@@ -127,8 +155,7 @@ def view(registry: Mapping[str, Mapping[str, Any]], rules: Mapping[str, Sequence
     index: Dict[str, Dict[str, Any]] = {}
     for entry in registry.values():
         codes = {lang: map_prefix(rules.get(lang) or (), entry["code"]) for lang in languages}
-        shown = {**entry, "code": codes[main]}
-        shown["names"] = list(entry.get("names") or [])
+        shown = {**_corrected(entry, rules.get(main) or ()), "code": codes[main]}
         sets.append(shown)
         for code in dict.fromkeys([codes[main], *codes.values()]):
             current = index.get(code)
@@ -146,8 +173,21 @@ def index_document(index: Mapping[str, Mapping[str, Any]]) -> Dict[str, Dict[str
 
 
 def image_key(entry: Mapping[str, Any]) -> str:
-    """File key of a set's picture: the prefix for the primary set (as always), else the set id."""
+    """What stands for a set in ``/media/sets``: the prefix for the primary set (as always), else the set id."""
     return entry["code"] if entry.get("primary", True) or not entry.get("id") else entry["id"]
+
+
+def stem(name: Optional[str]) -> str:
+    """A name to compare without what stands in brackets at its end, "(TCG)"."""
+    return re.sub(r"\s*\([^()]*\)$", "", name_key(name))
+
+
+def belongs_to(name: Optional[str], main_name: Optional[str]) -> bool:
+    """Whether a set is a part of the main set of its code, so that the picture of that one stands for it: "Alpha Set:
+    Special Edition" of "Alpha Set". "Alpha Volume 2" is no part of "Alpha Volume 1", although they share a code, and an
+    anniversary edition is a product of its own."""
+    main, whole = stem(main_name), name_key(name)
+    return bool(main) and re.match(re.escape(main) + r"(?!\w)", whole) is not None and "anniversary" not in whole[len(main):]
 
 
 class SetMatcher:
@@ -164,6 +204,9 @@ class SetMatcher:
             if entry.get("primary", True):
                 self.primary.setdefault(code, sid)
 
+    def exact(self, set_code: Optional[str], set_name: Optional[str]) -> Optional[str]:
+        """Only by its name; None if no set of this prefix is called so."""
+        return self.by_name.get((prefix_of(set_code or "").upper(), name_key(set_name)))
+
     def set_id(self, set_code: Optional[str], set_name: Optional[str]) -> Optional[str]:
-        prefix = prefix_of(set_code or "").upper()
-        return self.by_name.get((prefix, name_key(set_name))) or self.primary.get(prefix)
+        return self.exact(set_code, set_name) or self.primary.get(prefix_of(set_code or "").upper())

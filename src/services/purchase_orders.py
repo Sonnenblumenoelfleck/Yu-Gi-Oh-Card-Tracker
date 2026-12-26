@@ -16,7 +16,7 @@ from typing import Any, Callable, Dict, Iterable, List, Literal, Mapping, NamedT
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.services.ledger.model import Extra, ItemRef, Line, Transaction
+from src.services.ledger.model import Extra, ItemRef, Line, Source, Transaction
 from src.services.ledger.money import exponent
 from src.services.ledger.service import Draft, ExtraInput, LineInput, TransactionInput, fingerprint
 from src.services.purchase_models import PLATFORMS, PurchaseItem, PurchaseOrder, PurchaseOrderInput
@@ -157,10 +157,10 @@ def write(draft: Draft, products: ProductService, order: PurchaseOrder, record: 
             shipping -= sum(e.amount for e in others)
         extras = [ExtraInput(kind=kind, amount=_text(cents, order.currency)) for kind, cents in (
             ("shipping", shipping), ("fee", to_minor(order.fees, order.currency))) if cents > 0]
-        extras += [ExtraInput(kind=e.kind, amount=_text(e.amount, order.currency), note=e.note) for e in keep]
+        extras += [ExtraInput(kind=e.kind, amount=_text(e.amount, order.currency), note=e.note, date=e.date) for e in keep]
         tx = products.ledger.prepare(draft, TransactionInput(
             type="buy", date=order.order_date, currency=order.currency, lines=rows, extras=extras, reference=order.external_order_id,
-            fx_rate=old.fx_rate if old and same_currency else None, counterparty=order.seller or "", note=order.notes,
+            counterparty=order.seller or "", note=order.notes,
             platform=order.platform if old is None or platform_of(old) != order.platform else old.platform), old=old, allow_duplicate=True)
         if old is None:
             tx.id = order.id
@@ -189,6 +189,11 @@ def platform_of(tx: Transaction) -> str:
 
 def _shown(line: Line) -> bool:
     return line.item is not None and line.quantity > 0
+
+
+def shown_lines(tx: Optional[Transaction]) -> List[Line]:
+    """The lines behind the items of :func:`show`, in the same order."""
+    return [line for line in tx.lines if _shown(line)] if tx else []
 
 
 def stated(record: Optional[OrderRecord], tx: Optional[Transaction]) -> Optional[float]:
@@ -259,6 +264,34 @@ def show(record: Optional[OrderRecord], tx: Optional[Transaction]) -> Optional[P
     return order
 
 
+def release(draft: Draft, order: Transaction) -> None:
+    """Before an order goes: its sold copies stay sold, at an unknown cost. What was reported missing, lost or refunded of
+    it goes with it. Opened copies cannot be let go; the ledger refuses then."""
+    def ours(source: Source) -> bool:
+        return source.lot.partition(":")[0] == order.id
+
+    for tx in draft.transactions().values():
+        if tx.type not in ("sell", "adjust") or not any(ours(source) for line in tx.lines for source in line.sources):
+            continue
+        tx = tx.model_copy(deep=True)
+        for line in tx.lines:
+            gone = [source for source in line.sources if ours(source)]
+            if not gone:
+                continue
+            line.sources = [source for source in line.sources if not ours(source)]
+            copies = sum(source.quantity for source in gone)
+            if tx.type == "sell":
+                line.unknown_quantity += copies
+            else:
+                line.quantity = 0 if not line.sources else line.quantity - copies
+        kept = [line for line in tx.lines if tx.type == "sell" or line.quantity or line.sources]
+        if kept:
+            tx.lines = kept
+            draft.put_transaction(tx)
+        else:
+            draft.remove("tx", tx.id)
+
+
 class Orders(NamedTuple):
     """Every order there is, by id, and the records behind them."""
 
@@ -271,18 +304,32 @@ class Orders(NamedTuple):
         return record, self.transactions.get(record.transaction_id or "" if record else order_id)
 
 
-def read(records: Mapping[str, OrderRecord], transactions: Mapping[str, Transaction], old: Mapping[str, PurchaseOrder]) -> Orders:
-    """``old``: orders of the old file. They count until they are moved."""
+Shown = Dict[str, Tuple[Optional[OrderRecord], Optional[Transaction], Optional[PurchaseOrder]]]
+
+
+def read(records: Mapping[str, OrderRecord], transactions: Mapping[str, Transaction], old: Mapping[str, PurchaseOrder],
+         before: Optional[Shown] = None) -> Orders:
+    """``old``: orders of the old file. They count until they are moved. ``before``: what an earlier call made; an order whose
+    records are still the same objects is taken from there, so the caller must not change it."""
+    def shown_as(record: Optional[OrderRecord], tx: Optional[Transaction]) -> Optional[PurchaseOrder]:
+        if before is None:
+            return show(record, tx)
+        key = record.id if record else tx.id
+        known = before.get(key)
+        if known is None or known[0] is not record or known[1] is not tx:
+            known = before[key] = (record, tx, show(record, tx))
+        return known[2]
+
     shown: Dict[str, PurchaseOrder] = {}
     claimed = set()
     for record in records.values():
-        order = show(record, transactions.get(record.transaction_id or ""))
+        order = shown_as(record, transactions.get(record.transaction_id or ""))
         if order is not None:
             shown[order.id] = order
             claimed.add(record.transaction_id)
     for tx in transactions.values():
         if tx.type == "buy" and tx.id not in claimed:
-            shown[tx.id] = show(None, tx)
+            shown[tx.id] = shown_as(None, tx)
     shown.update({i: order for i, order in old.items() if i not in records})
     return Orders(shown, dict(records), dict(transactions))
 
@@ -424,7 +471,7 @@ def _lines_of(tx: Transaction, order: PurchaseOrder) -> Tuple[Dict[str, LineNote
         ref = card_ref(item) if item.kind == "card" else None
         line = next((l for l in free if l.quantity == item.quantity and (
             l.item.kind != "card" and _name(l.item.label or l.item.key) == _name(item.product_name) if ref is None else
-            l.item.kind == "card" and l.item.key == ref.key and all(ref.facets.get(n, value) == value for n, value in l.item.facets.items()))), None)
+            l.item.same_item(ref) and all(ref.facets.get(n, value) == value for n, value in l.item.facets.items()))), None)
         if line is None:
             continue
         free.remove(line)
@@ -438,7 +485,7 @@ def _sold_without_cost(draft: Draft) -> Dict[str, List[Tuple[str, int]]]:
     out: Dict[str, List[Tuple[str, int]]] = defaultdict(list)
     for move in draft.book().movements:
         if move.type == "sell" and move.lot is None:
-            out[move.item.key].append((move.date, move.quantity))
+            out[move.item.identity[2]].append((move.date, move.quantity))
     return out
 
 
@@ -468,7 +515,7 @@ def _move_one(draft: Draft, products: ProductService, order: PurchaseOrder, row:
     nameless = sum(line.quantity for line in tx.lines if line.item.kind == "card" and "/" not in line.item.key)
     if nameless:
         row.reasons.append(f"The printing of {nameless} {'copy' if nameless == 1 else 'copies'} is not known.")
-    sold = sum(copies for key in {line.item.key for line in tx.lines} for day, copies in without_cost.get(key, ()) if day >= tx.date)
+    sold = sum(copies for key in {line.item.identity[2] for line in tx.lines} for day, copies in without_cost.get(key, ()) if day >= tx.date)
     if sold:
         row.reasons.append(f"{sold} sold {'copy' if sold == 1 else 'copies'} of these cards had no known purchase when the sale was recorded. The sale stays "
                            "without a cost until you save it again, and the copies of this order count as still there.")
@@ -486,12 +533,13 @@ def _not_owned(draft: Draft, before: Mapping[str, Transaction], owned: Iterable[
     entered twice. Only said; the ledger does not guess what became of them."""
     there: Dict[str, int] = defaultdict(int)
     for item, quantity in owned:
-        there[item.key] += quantity
+        there[item.identity[2]] += quantity
     known: Dict[str, int] = defaultdict(int)
     moved: Dict[str, Tuple[ItemRef, int]] = {}
     for lot in draft.book().lots.values():
         if lot.item.kind == "card" and "/" in lot.item.key:
-            known[lot.item.key] += lot.on_hand
+            printing = lot.item.identity[2]
+            known[printing] += lot.on_hand
             if lot.transaction_id not in before:
-                moved[lot.item.key] = (lot.item, moved.get(lot.item.key, (lot.item, 0))[1] + lot.on_hand)
+                moved[printing] = (lot.item, moved.get(printing, (lot.item, 0))[1] + lot.on_hand)
     return [NotOwned(item, min(copies, known[key] - there[key])) for key, (item, copies) in sorted(moved.items()) if known[key] > there[key]]
