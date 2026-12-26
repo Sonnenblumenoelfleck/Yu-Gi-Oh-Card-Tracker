@@ -42,6 +42,9 @@ class DuelFormat:
     status: str = "supported"
     note: str = ""
     forbidden_types: int = 0   # card types the Master Rule does not allow (e.g. Link in MR1)
+    banlist_day: Optional[str] = None   # the ban list in force on this day (historical formats)
+    pool_region: Optional[str] = None   # only cards released in this region (eu, na, ocg)...
+    pool_day: Optional[str] = None      # ...on or before this day (src/services/duel/historical.py)
 
 
 FORMATS: Dict[str, DuelFormat] = {
@@ -61,10 +64,16 @@ FORMATS: Dict[str, DuelFormat] = {
 }
 
 UNSUPPORTED_FORMATS = {
-    "edison": "Edison needs historical card behaviour that the pinned CardScripts do not provide; not supported.",
+    "edison": "Edison as a format of its own needs historical card behaviour that the pinned CardScripts do not "
+              "provide. Its card pool, ban list and rule are available as a day in the past (historical, North "
+              "American TCG, a day after the March 2010 list) once that list is among the ban lists; cards then "
+              "behave as they do today.",
     "rush": "Rush Duels are out of scope.",
 }
 
 
 def get_format(key: str) -> DuelFormat:
+    if isinstance(key, str) and key.startswith("historical:"):
+        from src.services.duel.historical import build  # a day and a region; raises ValueError for a bad key
+        return build(key)
     return FORMATS.get(key) or FORMATS["tcg"]

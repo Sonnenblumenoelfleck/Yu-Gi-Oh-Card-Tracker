@@ -10,7 +10,7 @@ import os
 import re
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
 from .engine_cards import EngineCardIndex
 from .formats import DuelFormat
@@ -68,15 +68,31 @@ def load_saved_deck(filename: str, group: str = "main") -> DeckList:
                     source=f"{group}/{filename}")
 
 
-def load_banlist(prefix: Optional[str], banlist_dir: Optional[str] = None) -> Dict[int, int]:
-    """Newest banlist file '<prefix>_<date>.json' (or '<prefix>.json') as {card_id: max copies}."""
+def banlist_file(prefix: Optional[str], banlist_dir: Optional[str] = None, day: Optional[str] = None) -> Optional[str]:
+    """The file of the list in force: the newest '<prefix>_<date>.json' (or '<prefix>.json'); with ``day``, the newest
+    dated one on or before that day (an undated list says nothing about a day)."""
     if not prefix:
-        return {}
+        return None
     banlist_dir = banlist_dir or os.path.join(os.getcwd(), "data", "banlists")
     if not os.path.isdir(banlist_dir):
-        return {}
+        return None
+    if day:
+        # A day in the past: the official dated lists and the owner's own historical ones ("<prefix>-historical",
+        # an own list may not take an official name), the newest on or before the day.
+        dated = re.compile(rf"^({re.escape(prefix)}|{re.escape(prefix)}-historical)_(\d{{4}}-\d{{2}}-\d{{2}})\.json$")
+        found = sorted((m.group(2), f) for f in os.listdir(banlist_dir) if (m := dated.match(f)) and m.group(2) <= day)
+        return os.path.join(banlist_dir, found[-1][1]) if found else None
     pat = re.compile(rf"^{re.escape(prefix)}(_\d{{4}}-\d{{2}}-\d{{2}})?\.json$")
     files = sorted(f for f in os.listdir(banlist_dir) if pat.match(f))
+    return os.path.join(banlist_dir, files[-1]) if files else None
+
+
+def load_banlist(prefix: Optional[str], banlist_dir: Optional[str] = None, day: Optional[str] = None) -> Dict[int, int]:
+    """The list in force (``banlist_file``) as {card_id: max copies}."""
+    path = banlist_file(prefix, banlist_dir, day)
+    if not path:
+        return {}
+    banlist_dir, files = os.path.dirname(path), [os.path.basename(path)]
     if not files:
         return {}
     try:
@@ -110,7 +126,8 @@ class DeckReport:
 
 def validate_deck(deck: DeckList, fmt: DuelFormat, index: EngineCardIndex, resolver: IdentityResolver,
                   banlist: Optional[Dict[int, int]] = None,
-                  owned_counts: Optional[Callable[[int], int]] = None) -> DeckReport:
+                  owned_counts: Optional[Callable[[int], int]] = None,
+                  pool: Optional[Callable[[int], Tuple[bool, str]]] = None) -> DeckReport:
     """Validate sizes, copy limits, banlist, engine availability and (optionally) ownership.
 
     ``owned_counts`` is only passed when the optional "owned cards only" restriction is on.
@@ -150,6 +167,15 @@ def validate_deck(deck: DeckList, fmt: DuelFormat, index: EngineCardIndex, resol
         errors.append(f"{len(unplayable)} card(s) have no engine script yet: "
                       + ", ".join(sorted({u['name'] or str(u['card_id']) for u in unplayable})[:10]))
 
+    if pool is not None:  # a historical format: only cards released in its region by its day
+        late = []
+        for cid in sorted(set(deck.main + deck.extra + deck.side)):
+            allowed, why = pool(cid)
+            if not allowed:
+                late.append(f"{getattr(resolver.resolve(cid), 'name', None) or cid} ({why})")
+        if late:
+            errors.append(f"{len(late)} card(s) were not released in the {fmt.pool_region.upper()} by {fmt.pool_day}: "
+                          + ", ".join(late[:10]))
     if fmt.forbidden_types:
         for code in set(main_codes + extra_codes + side_codes):
             c = index.get(code)

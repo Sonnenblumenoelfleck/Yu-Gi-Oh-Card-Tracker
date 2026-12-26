@@ -21,6 +21,14 @@ class AiChoice(BaseModel):
     note: str = ""
 
 
+class HistoricalOffer(BaseModel):
+    """A historical format is ``historical:<region>:<YYYY-MM-DD>`` (docs/HistoricalFormats.md)."""
+
+    regions: List[Choice]
+    first_day: str
+    pattern: str
+
+
 class EngineSetup(BaseModel):
     installed: bool = Field(..., description="Whether the duel engine, its scripts and card database are installed")
     bundle: Optional[str] = None
@@ -28,6 +36,7 @@ class EngineSetup(BaseModel):
     unsupported: List[Choice]
     modes: List[Choice]
     ai_kinds: List[AiChoice] = []
+    historical: Optional[HistoricalOffer] = None
 
 
 class DeckCheckAsk(BaseModel):

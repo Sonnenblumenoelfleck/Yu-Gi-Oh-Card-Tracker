@@ -1,0 +1,1 @@
+import{pn as e,t,un as n}from"./DJUc_P5L.js";var r=e(n(),1);function i(e,n){let[i,a]=t(),[o]=(0,r.useState)(n),s=i.get(`tab`);return[e.find(e=>e===s)??o,e=>a(t=>{let n=new URLSearchParams(t);return n.set(`tab`,e),n},{replace:!0,preventScrollReset:!0})]}export{i as t};

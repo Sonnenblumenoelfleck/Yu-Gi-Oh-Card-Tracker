@@ -132,6 +132,8 @@ function RoomSetup({ decks, onOpened }: { decks: readonly { id: string; label: s
   );
 }
 
+const historicalKey = ({ region, day }: { region: string; day: string }) => `historical:${region}:${day}`;
+
 function Setup({ setup, onStarted }: { setup: EngineSetup; onStarted: (seat: Seat) => void }) {
   const { data: decks } = useQuery(deckNamesQuery);
   const { data: collections } = useQuery(collectionsQuery);
@@ -141,6 +143,7 @@ function Setup({ setup, onStarted }: { setup: EngineSetup; onStarted: (seat: Sea
   const [checked, setChecked] = useState<DeckCheck[]>();
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [history, setHistory] = useState({ region: "eu", day: "2010-04-01" });
   const set = (more: Partial<StartAsk>) => {
     setAsk((before) => ({ ...before, ...more }));
     setChecked(undefined);
@@ -171,9 +174,18 @@ function Setup({ setup, onStarted }: { setup: EngineSetup; onStarted: (seat: Sea
         <Select label="Mode" value={ask.mode} onChange={({ target }) => set({ mode: target.value as StartAsk["mode"] })}>
           {setup.modes.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
         </Select>
-        <Select label="Format" value={ask.format} onChange={({ target }) => set({ format: target.value })}>
+        <Select label="Format" value={ask.format.startsWith("historical:") ? "historical" : ask.format} onChange={({ target }) => set({ format: target.value === "historical" ? historicalKey(history) : target.value })}>
           {setup.formats.map(({ key, label, status }) => <option key={key} value={key}>{label}{status !== "supported" ? ` (${status})` : ""}</option>)}
+          {setup.historical && <option value="historical">A day in the past (historical, experimental)</option>}
         </Select>
+        {ask.format.startsWith("historical:") && setup.historical && (
+          <>
+            <Select label="Region" value={history.region} onChange={({ target }) => { const next = { ...history, region: target.value }; setHistory(next); set({ format: historicalKey(next) }); }}>
+              {setup.historical.regions.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+            </Select>
+            <TextField label="Day" type="date" min={setup.historical.first_day} hint="Cards released by then, the ban list then in force, the rule of the time" value={history.day} onChange={({ target }) => { const next = { ...history, day: target.value }; setHistory(next); set({ format: historicalKey(next) }); }} />
+          </>
+        )}
         <Select label={ask.mode === "auto" ? "Player 1 deck" : "Your deck"} value={ask.deck} onChange={({ target }) => set({ deck: target.value })}>
           <option value="">Choose a deck</option>
           {decks.map(({ id, name, folder }) => <option key={id} value={id}>{folder ? `${folder} / ${name}` : name}</option>)}

@@ -14493,6 +14493,7 @@ export interface components {
              * @default []
              */
             ai_kinds: components["schemas"]["AiChoice"][];
+            historical?: components["schemas"]["HistoricalOffer"] | null;
         };
         /** EngineVersion */
         EngineVersion: {
@@ -15985,6 +15986,18 @@ export interface components {
             copies: number;
             /** Cards */
             cards: components["schemas"]["NamedCopies"][];
+        };
+        /**
+         * HistoricalOffer
+         * @description A historical format is ``historical:<region>:<YYYY-MM-DD>`` (docs/HistoricalFormats.md).
+         */
+        HistoricalOffer: {
+            /** Regions */
+            regions: components["schemas"]["Choice"][];
+            /** First Day */
+            first_day: string;
+            /** Pattern */
+            pattern: string;
         };
         /** History */
         History: {

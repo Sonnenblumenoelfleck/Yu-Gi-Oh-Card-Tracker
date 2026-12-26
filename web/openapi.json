@@ -54319,6 +54319,16 @@
             "type": "array",
             "title": "Ai Kinds",
             "default": []
+          },
+          "historical": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoricalOffer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -58161,6 +58171,33 @@
           "cards"
         ],
         "title": "HandTraps"
+      },
+      "HistoricalOffer": {
+        "properties": {
+          "regions": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array",
+            "title": "Regions"
+          },
+          "first_day": {
+            "type": "string",
+            "title": "First Day"
+          },
+          "pattern": {
+            "type": "string",
+            "title": "Pattern"
+          }
+        },
+        "type": "object",
+        "required": [
+          "regions",
+          "first_day",
+          "pattern"
+        ],
+        "title": "HistoricalOffer",
+        "description": "A historical format is ``historical:<region>:<YYYY-MM-DD>`` (docs/HistoricalFormats.md)."
       },
       "History": {
         "properties": {
