@@ -46234,6 +46234,23 @@
             "title": "Avoid",
             "description": "Cards a different proposal should not be built around"
           },
+          "gauntlet": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "type": "array",
+                "maxItems": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gauntlet",
+            "description": "Own deck files the proposals play simulated duels against (effort expert)"
+          },
           "deck": {
             "$ref": "#/components/schemas/GeneratorDeck"
           }
@@ -53338,6 +53355,69 @@
         ],
         "title": "DuelLogEntry"
       },
+      "DuelOpponent": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "wins": {
+            "type": "integer",
+            "title": "Wins",
+            "default": 0
+          },
+          "losses": {
+            "type": "integer",
+            "title": "Losses",
+            "default": 0
+          },
+          "draws": {
+            "type": "integer",
+            "title": "Draws",
+            "default": 0
+          },
+          "win_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win Rate",
+            "description": "Of the decided duels"
+          },
+          "interval": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Interval",
+            "description": "95 % range of the win rate (Wilson)"
+          },
+          "turns_median": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turns Median"
+          }
+        },
+        "type": "object",
+        "title": "DuelOpponent"
+      },
       "DuelResult": {
         "properties": {
           "winner_seat": {
@@ -53438,6 +53518,94 @@
           "you"
         ],
         "title": "DuelSetup"
+      },
+      "DuelsMeasured": {
+        "properties": {
+          "played": {
+            "type": "integer",
+            "title": "Played",
+            "default": 0
+          },
+          "planned": {
+            "type": "integer",
+            "title": "Planned",
+            "default": 0
+          },
+          "stopped": {
+            "type": "boolean",
+            "title": "Stopped",
+            "description": "Stopped by the time budget or a cancel: fewer duels than planned",
+            "default": false
+          },
+          "wins": {
+            "type": "integer",
+            "title": "Wins",
+            "default": 0
+          },
+          "losses": {
+            "type": "integer",
+            "title": "Losses",
+            "default": 0
+          },
+          "draws": {
+            "type": "integer",
+            "title": "Draws",
+            "default": 0
+          },
+          "win_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win Rate"
+          },
+          "interval": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Interval",
+            "default": []
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level",
+            "description": "The computer opponents' level"
+          },
+          "opponents": {
+            "items": {
+              "$ref": "#/components/schemas/DuelOpponent"
+            },
+            "type": "array",
+            "title": "Opponents",
+            "default": []
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          }
+        },
+        "type": "object",
+        "title": "DuelsMeasured",
+        "description": "Whole duels between computer opponents (docs/StrategicAI.md): a measurement, with its uncertainty."
       },
       "DuplicateMergeRequest": {
         "properties": {
@@ -57297,6 +57465,23 @@
             ],
             "title": "Avoid",
             "description": "Cards a different proposal should not be built around"
+          },
+          "gauntlet": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "type": "array",
+                "maxItems": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gauntlet",
+            "description": "Own deck files the proposals play simulated duels against (effort expert)"
           }
         },
         "additionalProperties": false,
@@ -57778,6 +57963,15 @@
               }
             ],
             "title": "Held Back"
+          },
+          "optimization_log": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Optimization Log",
+            "description": "Every improvement tried, kept or not"
           }
         },
         "type": "object",
@@ -73462,6 +73656,29 @@
                 "type": "null"
               }
             ]
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProposalEngine"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "optimization": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Optimization",
+            "description": "What an improvement round changed and why"
           }
         },
         "type": "object",
@@ -73498,6 +73715,59 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ProposalApplyRequest"
+      },
+      "ProposalEngine": {
+        "properties": {
+          "lines": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines",
+            "description": "First turns: a bounded search (docs/DeckGenerator.md)"
+          },
+          "lines_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines Error"
+          },
+          "duels": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DuelsMeasured"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duels_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duels Error"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "ProposalEngine",
+        "description": "What the rules engine measured for a proposal (needs the duel engine); the opening hands' figures too."
       },
       "PullEntry": {
         "properties": {
@@ -90220,6 +90490,23 @@
             ],
             "title": "Avoid",
             "description": "Cards a different proposal should not be built around"
+          },
+          "gauntlet": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "type": "array",
+                "maxItems": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gauntlet",
+            "description": "Own deck files the proposals play simulated duels against (effort expert)"
           },
           "deck": {
             "$ref": "#/components/schemas/GeneratorDeck"

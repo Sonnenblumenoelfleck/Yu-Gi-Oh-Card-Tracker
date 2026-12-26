@@ -32,6 +32,11 @@ FILES = {"GET /api/v1/decks/{filename}/export", "GET /api/v1/images/{filename}",
 
 # Parts of typed answers that the schema leaves open. A page must not build on them; describe them first.
 OPEN_PARTS = {
+    # The generator's engine measurements: the summary of searched first turns and what an improvement round
+    # changed carry their own keys per measurement (docs/DeckGenerator.md, "Simulated duels").
+    "GET /api/v1/generator/jobs/{job_id}": {".result.decks[].engine.lines", ".result.decks[].optimization", ".result.optimization_log[]"},
+    "POST /api/v1/generator/jobs": {".result.decks[].engine.lines", ".result.decks[].optimization", ".result.optimization_log[]"},
+    "POST /api/v1/generator/upgrades": {".result.decks[].engine.lines", ".result.decks[].optimization", ".result.optimization_log[]"},
     # Before and after are what the changed record looks like; every kind of record has its own.
     "GET /api/v1/history": {".items[].before", ".items[].after", ".items[].metadata"},
     "GET /api/v1/history/{entry_id}": {".before", ".after", ".metadata"},

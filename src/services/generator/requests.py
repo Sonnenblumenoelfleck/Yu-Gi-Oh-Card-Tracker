@@ -29,7 +29,7 @@ STAGES = ["Preparing card pool", "Discovering strategies", "Constructing candida
           "Validating decks", "Optional simulation", "Ranking proposals"]
 KEYS = ("collections", "ownership", "budget", "history", "mechanics", "main_size", "auto_size", "side_size", "goal",
         "archetype", "mechanic", "count", "diversity", "effort", "time_budget", "simultaneous", "reserve_decks",
-        "engine_validation", "seed", "avoid")
+        "engine_validation", "seed", "avoid", "gauntlet")
 
 
 def _cfg(key: str) -> Any:

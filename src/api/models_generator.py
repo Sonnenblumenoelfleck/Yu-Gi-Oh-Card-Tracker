@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -44,6 +44,8 @@ class GeneratorAsk(BaseModel):
     engine_validation: Optional[bool] = None
     seed: Optional[int] = Field(None, ge=0, le=2 ** 31)
     avoid: Optional[List[int]] = Field(None, max_length=60, description="Cards a different proposal should not be built around")
+    gauntlet: Optional[List[Annotated[str, Field(max_length=200)]]] = Field(
+        None, max_length=5, description="Own deck files the proposals play simulated duels against (effort expert)")
 
 
 class GeneratorDeck(BaseModel):
@@ -135,6 +137,43 @@ class Validation(BaseModel):
     problems: List[str] = []
 
 
+class DuelOpponent(BaseModel):
+    name: Optional[str] = None
+    wins: int = 0
+    losses: int = 0
+    draws: int = 0
+    win_rate: Optional[float] = Field(None, description="Of the decided duels")
+    interval: List[float] = Field(default_factory=list, description="95 % range of the win rate (Wilson)")
+    turns_median: Optional[int] = None
+
+
+class DuelsMeasured(BaseModel):
+    """Whole duels between computer opponents (docs/StrategicAI.md): a measurement, with its uncertainty."""
+
+    played: int = 0
+    planned: int = 0
+    stopped: bool = Field(False, description="Stopped by the time budget or a cancel: fewer duels than planned")
+    wins: int = 0
+    losses: int = 0
+    draws: int = 0
+    win_rate: Optional[float] = None
+    interval: List[float] = []
+    level: Optional[str] = Field(None, description="The computer opponents' level")
+    opponents: List[DuelOpponent] = []
+    seconds: Optional[float] = None
+
+
+class ProposalEngine(BaseModel):
+    """What the rules engine measured for a proposal (needs the duel engine); the opening hands' figures too."""
+
+    model_config = {"extra": "allow"}
+
+    lines: Optional[Dict[str, Any]] = Field(None, description="First turns: a bounded search (docs/DeckGenerator.md)")
+    lines_error: Optional[str] = None
+    duels: Optional[DuelsMeasured] = None
+    duels_error: Optional[str] = None
+
+
 class Proposal(BaseModel):
     id: str
     name: str
@@ -163,6 +202,8 @@ class Proposal(BaseModel):
     missing: List[MissingCard] = []
     score: float = 0
     validation: Optional[Validation] = None
+    engine: Optional[ProposalEngine] = None
+    optimization: Optional[Dict[str, Any]] = Field(None, description="What an improvement round changed and why")
 
 
 class StrategyFound(BaseModel):
@@ -263,6 +304,7 @@ class GeneratorResult(BaseModel):
     remove: List[UpgradeLine] = Field(default_factory=list, description="Missing-card suggestions: cards to take out")
     spent: Optional[float] = None
     held_back: Optional[int] = None
+    optimization_log: List[Dict[str, Any]] = Field(default_factory=list, description="Every improvement tried, kept or not")
 
 
 class GeneratorJob(BaseModel):

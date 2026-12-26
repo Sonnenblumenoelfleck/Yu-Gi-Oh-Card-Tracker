@@ -11487,6 +11487,11 @@ export interface components {
              * @description Cards a different proposal should not be built around
              */
             avoid?: number[] | null;
+            /**
+             * Gauntlet
+             * @description Own deck files the proposals play simulated duels against (effort expert)
+             */
+            gauntlet?: string[] | null;
             deck: components["schemas"]["GeneratorDeck"];
         };
         /** CheckedBackup */
@@ -14157,6 +14162,38 @@ export interface components {
             /** Player */
             player: ("p1" | "p2") | null;
         };
+        /** DuelOpponent */
+        DuelOpponent: {
+            /** Name */
+            name?: string | null;
+            /**
+             * Wins
+             * @default 0
+             */
+            wins: number;
+            /**
+             * Losses
+             * @default 0
+             */
+            losses: number;
+            /**
+             * Draws
+             * @default 0
+             */
+            draws: number;
+            /**
+             * Win Rate
+             * @description Of the decided duels
+             */
+            win_rate?: number | null;
+            /**
+             * Interval
+             * @description 95 % range of the win rate (Wilson)
+             */
+            interval?: number[];
+            /** Turns Median */
+            turns_median?: number | null;
+        };
         /** DuelResult */
         DuelResult: {
             /** Winner Seat */
@@ -14194,6 +14231,62 @@ export interface components {
              * @description The same text gives the same order again
              */
             seed?: string | null;
+        };
+        /**
+         * DuelsMeasured
+         * @description Whole duels between computer opponents (docs/StrategicAI.md): a measurement, with its uncertainty.
+         */
+        DuelsMeasured: {
+            /**
+             * Played
+             * @default 0
+             */
+            played: number;
+            /**
+             * Planned
+             * @default 0
+             */
+            planned: number;
+            /**
+             * Stopped
+             * @description Stopped by the time budget or a cancel: fewer duels than planned
+             * @default false
+             */
+            stopped: boolean;
+            /**
+             * Wins
+             * @default 0
+             */
+            wins: number;
+            /**
+             * Losses
+             * @default 0
+             */
+            losses: number;
+            /**
+             * Draws
+             * @default 0
+             */
+            draws: number;
+            /** Win Rate */
+            win_rate?: number | null;
+            /**
+             * Interval
+             * @default []
+             */
+            interval: number[];
+            /**
+             * Level
+             * @description The computer opponents' level
+             */
+            level?: string | null;
+            /**
+             * Opponents
+             * @default []
+             */
+            opponents: components["schemas"]["DuelOpponent"][];
+            /** Seconds */
+            seconds?: number | null;
         };
         /** DuplicateMergeRequest */
         DuplicateMergeRequest: {
@@ -15659,6 +15752,11 @@ export interface components {
              * @description Cards a different proposal should not be built around
              */
             avoid?: number[] | null;
+            /**
+             * Gauntlet
+             * @description Own deck files the proposals play simulated duels against (effort expert)
+             */
+            gauntlet?: string[] | null;
         };
         /** GeneratorChoices */
         GeneratorChoices: {
@@ -15828,6 +15926,13 @@ export interface components {
             spent?: number | null;
             /** Held Back */
             held_back?: number | null;
+            /**
+             * Optimization Log
+             * @description Every improvement tried, kept or not
+             */
+            optimization_log?: {
+                [key: string]: unknown;
+            }[];
         };
         /** GenesysPoints */
         GenesysPoints: {
@@ -21881,6 +21986,14 @@ export interface components {
              */
             score: number;
             validation?: components["schemas"]["Validation"] | null;
+            engine?: components["schemas"]["ProposalEngine"] | null;
+            /**
+             * Optimization
+             * @description What an improvement round changed and why
+             */
+            optimization?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** ProposalApplyRequest */
         ProposalApplyRequest: {
@@ -21894,6 +22007,26 @@ export interface components {
              * @default main
              */
             folder: string;
+        };
+        /**
+         * ProposalEngine
+         * @description What the rules engine measured for a proposal (needs the duel engine); the opening hands' figures too.
+         */
+        ProposalEngine: {
+            /**
+             * Lines
+             * @description First turns: a bounded search (docs/DeckGenerator.md)
+             */
+            lines?: {
+                [key: string]: unknown;
+            } | null;
+            /** Lines Error */
+            lines_error?: string | null;
+            duels?: components["schemas"]["DuelsMeasured"] | null;
+            /** Duels Error */
+            duels_error?: string | null;
+        } & {
+            [key: string]: unknown;
         };
         /** PullEntry */
         PullEntry: {
@@ -28173,6 +28306,11 @@ export interface components {
              * @description Cards a different proposal should not be built around
              */
             avoid?: number[] | null;
+            /**
+             * Gauntlet
+             * @description Own deck files the proposals play simulated duels against (effort expert)
+             */
+            gauntlet?: string[] | null;
             deck: components["schemas"]["GeneratorDeck"];
             /**
              * Deck Id
