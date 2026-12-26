@@ -16,9 +16,9 @@ State of 26 December 2026. Branches and pull requests in the fork (nothing goes 
 | `feature/memory-io-phase-a` | #4 (draft) | multi-user | phase A: an account's services leave memory together; measurements |
 | `feature/strategic-duel-ai` | #5 (draft) | multi-user | phase B: one shared planning system, strategic opponent, simulation service |
 | `feature/simulation-deck-generator` | #6 (draft) | strategic AI | phase C: simulated duels measure proposals and decide improvements |
-| `feature/historical-formats` | (local until its checks pass) | strategic AI | phase D: a region and a day: card pool, ban list and rule of the time |
-| `feature/rest-mcp-extensions` | (local) | historical formats | phase E: /api/v1/simulations, per account, with scopes |
-| `feature/mobile-and-scanner` | (local) | REST | phase F: browser tests of the new choices and of a duel against the strategic computer on every width |
+| `feature/historical-formats` | #7 (draft) | strategic AI | phase D: a region and a day: card pool, ban list and rule of the time |
+| `feature/rest-mcp-extensions` | #8 (draft) | historical formats | phase E: /api/v1/simulations, per account, with scopes |
+| `feature/mobile-and-scanner` | #9 (draft) | REST | phase F: browser tests of the new choices and of a duel against the strategic computer on every width |
 
 Measured results and their limits: docs/StrategicAI-Benchmarks.md (strategic normal against the Basic AI 78:34, 70 % of
 decided duels; hard not measurably stronger than normal; the modelled opponent's turn was harmful and is off), docs/Memory.md
@@ -39,9 +39,9 @@ Open decisions for the owner:
 
 Known single failures on GitHub's runners, seen without any change of ours as well (comparison of 25 December: unchanged
 upstream green in 0 of 3 runs): `app/wayBack.spec.ts`, `cards/open-gone.spec.ts`, `system/standsStill.spec.ts`,
-`app/signIn.spec.ts:96`, `decks/undo.spec.ts:231`; tests whose cause could be found were fixed and offered upstream (#742).
+`app/signIn.spec.ts:96`, `decks/undo.spec.ts:231`, `system/rates.spec.ts` (20 of 20 locally in sequence), `sets/sets.spec.ts:151`, `cards/merge.spec.ts:96`, `system/catalog.spec.ts:150`, `scan/scan.spec.ts:917`, `money/money.spec.ts:295`; `cards/open-gone.spec.ts:122` deleted the collection before the page had loaded (fixed); tests whose cause could be found were fixed and offered upstream (#742).
 
-Next steps: the full local CI of phases D to F, then their draft PRs; a better model of the opponent's turn
+Next steps: a better model of the opponent's turn
 (multi-turn planning, measured before it is switched on); phase F continued (the social pages on phone widths live on
 the social branch).
 
