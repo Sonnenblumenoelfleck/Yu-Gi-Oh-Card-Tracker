@@ -339,7 +339,9 @@ class Search:
                     choice = default_choice(p)
             elif t == "idle":
                 monsters = p.get("summonable") or []
-                if monsters and not summoned:
+                # "reply_summon": whether the model also summons from the hand (a stand-in of the unknown cards);
+                # without it only the monsters the opponent really has attack.
+                if monsters and not summoned and self.budget.get("reply_summon", True):
                     best = max(range(len(monsters)), key=lambda i: self._attack_of(int(monsters[i]["code"])))
                     choice, summoned = {"action": "summon", "index": best}, True
                 elif p.get("can_battle"):
