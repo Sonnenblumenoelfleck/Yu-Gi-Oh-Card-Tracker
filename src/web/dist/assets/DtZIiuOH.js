@@ -1,0 +1,1 @@
+import{Tt as e}from"./CJkkNFRY.js";function t(t){return e(19)?t:t?`true`:void 0}export{t};
