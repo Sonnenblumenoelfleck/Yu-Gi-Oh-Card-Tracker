@@ -182,6 +182,11 @@ function Setup({ setup, onStarted }: { setup: EngineSetup; onStarted: (seat: Sea
           <option value="">Choose a deck</option>
           {decks.map(({ id, name, folder }) => <option key={id} value={id}>{folder ? `${folder} / ${name}` : name}</option>)}
         </Select>
+        {ask.mode === "ai" && (
+          <Select label="Computer opponent" hint={setup.ai_kinds?.find(({ key }) => key === ask.ai_kind)?.note} value={ask.ai_kind} onChange={({ target }) => set({ ai_kind: target.value })}>
+            {(setup.ai_kinds ?? []).map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+          </Select>
+        )}
         <Select label="Who starts" value={ask.first} onChange={({ target }) => set({ first: target.value as StartAsk["first"] })}>
           <option value="me">{ask.mode === "auto" ? "Player 1" : "I do"}</option>
           <option value="opponent">{ask.mode === "auto" ? "Player 2" : "The other side"}</option>

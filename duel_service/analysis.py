@@ -106,13 +106,8 @@ def _sub_choice(p: Dict[str, Any]) -> Dict[str, Any]:
     if t in ("select_card", "select_tribute"):
         return {"indices": list(range(max(1, p.get("min", 1))))}
     if t == "select_sum":
-        from .responses import sum_ok
-        vals_must = [m["param"] for m in p.get("must", [])]
-        cards_ = p["cards"]
-        for k in range(1, len(cards_) + 1):           # smallest prefix that reaches the total
-            if sum_ok(vals_must + [c["param"] for c in cards_[:k]], p["acc"], p["exact"]):
-                return {"indices": list(range(k))}
-        return {"indices": list(range(len(cards_)))}
+        from .strategy.planner import default_choice  # one answer for both: a valid combination, not only a prefix
+        return default_choice(p)
     if t == "select_unselect":
         return {"finish": True} if p.get("finishable") else {"index": 0}
     if t in ("sort_chain", "sort_card"):
@@ -178,7 +173,7 @@ def _settle(runner, events, mode: str, opp: Dict[str, Any], deadline: float) -> 
     return "stuck"
 
 
-def _evaluate(runner, events, interaction: set, payoff: set) -> Dict[str, Any]:
+def _evaluate(runner, events, interaction: set, payoff: set, weights=None, roles=None) -> Dict[str, Any]:
     snap = runner.snapshot()
     me = snap["players"][0]
     opp_lp = (snap["players"][1] or {}).get("lp", 8000)
@@ -199,6 +194,9 @@ def _evaluate(runner, events, interaction: set, payoff: set) -> Dict[str, Any]:
     score = (4.0 * min(2, len(boss)) + 1.5 * len(extra) + 1.0 * len(faceup) + 0.6 * len(st_set) + 0.6 * hand_inter
              + 0.3 * min(len(hand), 5) + 0.5 * min(searched, 4) + 0.2 * min(len(summons), 6)
              + min(max(0, 8000 - opp_lp), 4000) / 1000.0)
+    if weights:  # the shared evaluation of duel_service/strategy (the same as the computer opponent's)
+        from .strategy.evaluate import evaluate
+        score = evaluate(snap, 0, weights, roles or {})
     return {"score": round(score, 2), "boss": [c["code"] for c in boss], "extra_summons": len(extra),
             "monsters": len(faceup), "set_backrow": len(st_set), "hand": len(hand), "hand_interaction": hand_inter,
             "searched": searched, "activations": activations, "summons": summons,
@@ -223,7 +221,8 @@ def _idle_actions(p: Dict[str, Any], max_branch: int) -> List[Dict[str, Any]]:
 def explore_lines(lib, cards, scripts, strings, deck: Dict[str, List[int]], seeds: List[int], *,
                   beam: int = 3, depth: int = 6, max_branch: int = 10, opponent: str = "passive",
                   interrupts: int = 1, interaction=(), payoff=(), flags: Optional[int] = None, hand: int = 5,
-                  time_limit: float = 60.0) -> Dict[str, Any]:
+                  time_limit: float = 60.0, weights: Optional[Dict[str, float]] = None,
+                  roles: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     main = [int(c) for c in deck.get("main", [])]
     extra = [int(c) for c in deck.get("extra", [])]
     if not 20 <= len(main) <= 60 or len(extra) > 15:
@@ -248,7 +247,7 @@ def explore_lines(lib, cards, scripts, strings, deck: Dict[str, List[int]], seed
             continue
         hand_codes = [c["code"] for c in runner.snapshot()["players"][0]["hand"] if c]
         root = (list(runner.responses), dict(opp))
-        start_eval = _evaluate(runner, events, interaction, payoff)
+        start_eval = _evaluate(runner, events, interaction, payoff, weights, roles)
         runner.close()
         beam_lines = [(start_eval["score"], root[0], root[1], start_eval, [])]
         finished = [(start_eval["score"], start_eval, [])]
@@ -280,7 +279,7 @@ def explore_lines(lib, cards, scripts, strings, deck: Dict[str, List[int]], seed
                     if st == "stuck":
                         runner.close()
                         continue
-                    ev2 = _evaluate(runner, events, interaction, payoff)
+                    ev2 = _evaluate(runner, events, interaction, payoff, weights, roles)
                     # cumulative counters along the line
                     for k in ("searched",):
                         ev2[k] += ev.get(k, 0)

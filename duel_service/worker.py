@@ -21,6 +21,7 @@ import traceback
 from typing import Any, Dict, Optional
 
 from .analysis import explore_lines, opening_hands
+from .strategy.planner import plan
 from .duel import DuelError, DuelRunner, replay
 from .native import CardDatabase, EngineError, ScriptStore, library_version, load_library
 from .resources import PROTOCOL_VERSION, bundle_paths, load_system_strings
@@ -123,7 +124,15 @@ class Worker:
                                  max_branch=int(req.get("max_branch", 10)), opponent=str(req.get("opponent", "passive")),
                                  interrupts=int(req.get("interrupts", 1)), interaction=req.get("interaction") or (),
                                  payoff=req.get("payoff") or (), flags=req.get("flags"), hand=int(req.get("hand", 5)),
-                                 time_limit=float(req.get("time_limit", 60)))
+                                 time_limit=float(req.get("time_limit", 60)), weights=req.get("weights") or None,
+                                 roles=req.get("roles") or None)
+        if op == "plan":
+            if self.runner is not None:
+                raise DuelError("already_started", "this worker hosts a duel")
+            req = dict(req)
+            if not isinstance(req.get("knowledge"), dict) or not isinstance(req.get("budget"), dict):
+                raise DuelError("bad_request", "knowledge and budget are required")
+            return plan(self.lib, self.cards, self.scripts, self.strings, req)
         if op == "ping":
             return {"pong": True}
         raise DuelError("unknown_op", f"unknown operation {op!r}")

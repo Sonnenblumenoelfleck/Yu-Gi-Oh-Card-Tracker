@@ -15,12 +15,19 @@ class FormatChoice(Choice):
     note: str = ""
 
 
+class AiChoice(BaseModel):
+    key: str
+    label: str
+    note: str = ""
+
+
 class EngineSetup(BaseModel):
     installed: bool = Field(..., description="Whether the duel engine, its scripts and card database are installed")
     bundle: Optional[str] = None
     formats: List[FormatChoice]
     unsupported: List[Choice]
     modes: List[Choice]
+    ai_kinds: List[AiChoice] = []
 
 
 class DeckCheckAsk(BaseModel):

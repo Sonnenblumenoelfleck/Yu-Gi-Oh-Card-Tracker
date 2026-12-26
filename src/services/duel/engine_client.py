@@ -36,7 +36,7 @@ class WorkerError(RuntimeError):
         self.data = data or {}
 
 
-def _limit_child(address_space_mb: int, cpu_seconds: int):
+def _limit_child(address_space_mb: int, cpu_seconds: int, nice: int = 5):
     def apply() -> None:  # runs in the child between fork and exec
         import resource
         try:
@@ -44,7 +44,7 @@ def _limit_child(address_space_mb: int, cpu_seconds: int):
         except OSError:
             pass
         try:
-            os.nice(5)
+            os.nice(nice)
         except OSError:
             pass
         limits = [
@@ -108,7 +108,7 @@ class DuelWorker:
             sys.executable, "-m", "duel_service.worker", "--bundle", self.bundle_dir, "--script-set", self.script_set,
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             cwd=REPO_ROOT, env=env, limit=8 * 1024 * 1024,
-            preexec_fn=_limit_child(self.limits["address_space_mb"], self.limits["cpu_seconds"]),
+            preexec_fn=_limit_child(self.limits["address_space_mb"], self.limits["cpu_seconds"], int(self.limits.get("nice", 5))),
         )
         DuelWorker._live.add(self)
         asyncio.get_running_loop().create_task(self._drain_stderr())

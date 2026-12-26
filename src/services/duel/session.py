@@ -9,6 +9,7 @@ refuses. Every view sent to a client is redacted for that client's seat.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 import secrets
 import time
@@ -101,6 +102,8 @@ class DuelSession:
         for seat in seats:
             if seat.kind in AI_KINDS:
                 seat.ai = AI_KINDS[seat.kind](card_info=self.card_info)
+                if hasattr(seat.ai, "set_deck") and seat.index < len(decks):
+                    seat.ai.set_deck(decks[seat.index])  # its own deck list: a person at the table knows it too
 
     # ------------------------------------------------------------- helpers
     def card_info(self, code: int) -> Optional[EngineCard]:
@@ -218,7 +221,11 @@ class DuelSession:
                     return
                 continue
             try:
+                if hasattr(seat.ai, "account"):
+                    seat.ai.account = self.owner  # planning is limited per account (src/services/duel/planning.py)
                 choice = seat.ai.decide(prompt, self.view(seat.index))
+                if inspect.isawaitable(choice):
+                    choice = await choice  # planning runs in a worker process; the loop stays free meanwhile
             except Exception:
                 logger.exception("AI decision failed; using a generic answer")
                 choice = generic_choice(prompt)
