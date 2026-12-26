@@ -37,6 +37,15 @@ Open (under investigation, not dismissed):
   the same file failed on upstream's own CI). One job ran out of its 30 minutes because installing WebKit's system
   packages took 28 of them on that runner.
 
+Comparison on GitHub (25 December, the same runners and workflow, three runs each; branches `ci/upstream-baseline*`
+hold upstream's main unchanged, `ci/release-*` the release branch): unchanged upstream was green in none of three
+runs (4 failed tests: `app/wayBack.spec.ts:81`; `app/signIn.spec.ts:96` and `cards/whole.spec.ts:215`;
+`app/standsStill.spec.ts:12`), the release branch in none of three (6: `add/add.spec.ts:820`, `app/wayBack.spec.ts:81`,
+`system/standsStill.spec.ts:13`; `decks/undo.spec.ts:221`; `import/import.spec.ts:565`, `sets/sets.spec.ts:151`). A
+different test fails each time, also without any change of ours; none of them fails locally in all four projects.
+Tests whose cause could be found were fixed here and offered upstream (#742); the others stay listed above. Locally,
+before every push, the full suite runs in all four projects.
+
 Upstream contributions opened: #742 (scan session without OpenCV, missing imports, four browser tests that depended
 on timing) and #743 (file-based update jobs in a child process). Both are the owner's to decide on.
 
