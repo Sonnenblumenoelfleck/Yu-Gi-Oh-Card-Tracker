@@ -11931,6 +11931,217 @@
         ]
       }
     },
+    "/api/v1/simulations": {
+      "get": {
+        "tags": [
+          "simulations"
+        ],
+        "summary": "Own Simulations",
+        "operationId": "own_simulations_api_v1_simulations_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Simulation"
+                  },
+                  "type": "array",
+                  "title": "Response Own Simulations Api V1 Simulations Get"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "simulations"
+        ],
+        "summary": "Start Simulation",
+        "description": "Simulated duels of an own deck against own decks, both sides played by the computer opponent.",
+        "operationId": "start_simulation_api_v1_simulations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulationAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Simulation"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/simulations/{job_id}": {
+      "get": {
+        "tags": [
+          "simulations"
+        ],
+        "summary": "Simulation",
+        "operationId": "simulation_api_v1_simulations__job_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Simulation"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "simulations"
+        ],
+        "summary": "Stop Simulation",
+        "description": "Stops it; what it measured so far stays its result.",
+        "operationId": "stop_simulation_api_v1_simulations__job_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "description": "The request was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/history": {
       "get": {
         "tags": [
@@ -86379,6 +86590,279 @@
           "action"
         ],
         "title": "Simple"
+      },
+      "Simulation": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "stopping",
+              "stopped",
+              "done",
+              "error"
+            ],
+            "title": "Status"
+          },
+          "deck": {
+            "type": "string",
+            "title": "Deck"
+          },
+          "opponents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Opponents"
+          },
+          "seeds": {
+            "type": "integer",
+            "title": "Seeds"
+          },
+          "level": {
+            "type": "string",
+            "title": "Level"
+          },
+          "played": {
+            "type": "integer",
+            "title": "Played",
+            "default": 0
+          },
+          "planned": {
+            "type": "integer",
+            "title": "Planned",
+            "default": 0
+          },
+          "started": {
+            "type": "number",
+            "title": "Started"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SimulationResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "deck",
+          "opponents",
+          "seeds",
+          "level",
+          "started"
+        ],
+        "title": "Simulation"
+      },
+      "SimulationAsk": {
+        "properties": {
+          "deck": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Deck",
+            "description": "A deck file of the own library"
+          },
+          "opponents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Opponents",
+            "description": "Deck files of the own library"
+          },
+          "seeds": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Seeds",
+            "description": "Every seed is played from both sides",
+            "default": 2
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "easy",
+              "normal",
+              "hard",
+              "basic"
+            ],
+            "title": "Level",
+            "default": "easy"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "deck",
+          "opponents"
+        ],
+        "title": "SimulationAsk"
+      },
+      "SimulationOpponent": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "wins": {
+            "type": "integer",
+            "title": "Wins",
+            "default": 0
+          },
+          "losses": {
+            "type": "integer",
+            "title": "Losses",
+            "default": 0
+          },
+          "draws": {
+            "type": "integer",
+            "title": "Draws",
+            "default": 0
+          },
+          "win_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win Rate"
+          },
+          "interval": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Interval",
+            "default": []
+          },
+          "turns_median": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turns Median"
+          }
+        },
+        "type": "object",
+        "title": "SimulationOpponent"
+      },
+      "SimulationResult": {
+        "properties": {
+          "played": {
+            "type": "integer",
+            "title": "Played",
+            "default": 0
+          },
+          "planned": {
+            "type": "integer",
+            "title": "Planned",
+            "default": 0
+          },
+          "stopped": {
+            "type": "boolean",
+            "title": "Stopped",
+            "default": false
+          },
+          "wins": {
+            "type": "integer",
+            "title": "Wins",
+            "default": 0
+          },
+          "losses": {
+            "type": "integer",
+            "title": "Losses",
+            "default": 0
+          },
+          "draws": {
+            "type": "integer",
+            "title": "Draws",
+            "default": 0
+          },
+          "errors": {
+            "type": "integer",
+            "title": "Errors",
+            "default": 0
+          },
+          "win_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win Rate",
+            "description": "Of the decided duels"
+          },
+          "interval": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Interval",
+            "description": "95 % range of the win rate (Wilson)"
+          },
+          "opponents": {
+            "items": {
+              "$ref": "#/components/schemas/SimulationOpponent"
+            },
+            "type": "array",
+            "title": "Opponents",
+            "default": []
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          }
+        },
+        "type": "object",
+        "title": "SimulationResult"
       },
       "SkippedAnswer": {
         "properties": {
