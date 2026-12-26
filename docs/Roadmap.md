@@ -6,53 +6,44 @@ multi-user support → per-user persistence and backups → multi-user resource 
 
 ## Current milestone
 
-State of 25 December 2026. Branches and pull requests in the fork (nothing goes upstream without the owner's decision):
+State of 26 December 2026. Branches and pull requests in the fork (nothing goes upstream without the owner's decision):
 
 | Branch | PR | Base | State |
 | --- | --- | --- | --- |
-| `release/2026-12-upstream-merge` (local `merge/upstream-2026-12-23`) | #1 | `main` | React release; head 1d6271a9; CI fixes for narrow screens, WebKit, timing; Advisor empty deck; scanner without OpenCV |
-| `feature/multi-user-support` | #2 (draft) | the release branch | accounts, isolation, scanner per account, personal prices, admin backups, deletion; head 23a252be |
-| `feature/user-sharing-and-social` | (local; draft PR into the multi-user branch once its checks pass) | the multi-user branch | friends, blocking, notifications, duel invitations, deck and collection sharing, trading; audit |
+| `release/2026-12-upstream-merge` | #1 | `main` | React release; GitHub fully green at 6c882cb4 |
+| `feature/multi-user-support` | #2 (draft) | release | accounts, isolation, scanner per account, personal prices, backups, deletion |
+| `feature/user-sharing-and-social` | #3 (draft) | multi-user | friends, blocking, notifications, sharing, trading; audit |
+| `feature/memory-io-phase-a` | #4 (draft) | multi-user | phase A: an account's services leave memory together; measurements |
+| `feature/strategic-duel-ai` | #5 (draft) | multi-user | phase B: one shared planning system, strategic opponent, simulation service |
+| `feature/simulation-deck-generator` | #6 (draft) | strategic AI | phase C: simulated duels measure proposals and decide improvements |
+| `feature/historical-formats` | (local until its checks pass) | strategic AI | phase D: a region and a day: card pool, ban list and rule of the time |
+| `feature/rest-mcp-extensions` | (local) | historical formats | phase E: /api/v1/simulations, per account, with scopes |
+| `feature/mobile-and-scanner` | (local) | REST | phase F: browser tests of the new choices and of a duel against the strategic computer on every width |
 
-How changes are checked before a push (since 25 December): ruff, the contract and security tests, the full pytest
-suite (`--basetemp` on the disk: the scanner tests need 18 GB), and the whole browser suite in all four projects of
-GitHub (Chromium and WebKit, 390 and 1440 px). WebKit runs in the Playwright container (`pw-webkit`,
-`PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:3123/`), as it cannot run on the development machine; script
-`scratchpad/ci_local.sh`. GitHub's workflows run only for pull requests into `main`: PR #2 and later ones are started by
-`gh workflow run ... --ref <branch>`.
+Measured results and their limits: docs/StrategicAI-Benchmarks.md (strategic normal against the Basic AI 78:34, 70 % of
+decided duels; hard not measurably stronger than normal; the modelled opponent's turn was harmful and is off), docs/Memory.md
+(phase A), docs/MultiUser.md (activity under load).
 
-Open (under investigation, not dismissed):
-- `app/live.spec.ts:12` failed in full runs of the multi-user branch only: a page whose own change was answered before
-  it heard of a change made just before loaded the collection again; the news reached it late because every live
-  channel looked up every session's account (fixed in c1262cbe). Since then it passed in the full local runs of all
-  four projects and on GitHub; it also failed once on upstream's own code (upstream PR #743, WebKit 390, a change
-  that touches neither collections nor the live channel), so part of it is the test's timing on loaded runners.
-- WebKit, once each on the release branch and not on upstream so far: `money/orders.spec.ts:35` (an import's save
-  answered 409, the plan's base changed while parallel tests ran) and `sealed/more.spec.ts:70`; neither repeats alone,
-  in repetition or under parallel load. `system/updates.spec.ts:199` fails in WebKit on upstream too.
-- WebKit on GitHub, once each, not repeatable locally (25 of 25 and 20 of 20): `decks/undo.spec.ts:231` (the folder
-  button was clicked, the trace shows the click done and the button still `aria-expanded="false"`, no menu; upstream
-  code in this area is unchanged), `system/standsStill.spec.ts:13` ("Page crashed": the browser itself; the same
-  test failed on upstream's own CI), `cards/open-gone.spec.ts:236` (a held live message did not arrive within 5 s;
-  the same file failed on upstream's own CI). One job ran out of its 30 minutes because installing WebKit's system
-  packages took 28 of them on that runner.
+How changes are checked before a push: ruff, the full pytest suite (`--basetemp` on the disk), and the whole browser
+suite in all four GitHub projects (Chromium and WebKit, 390 and 1440 px; WebKit in the Playwright container), **with the
+duel engine installed** (`E2E_DUEL_DIR`) since 26 December: without it the engine tests are skipped, and a bug of the
+multiplayer rooms ("Back to the room" brought the finished duel back, WebKit 3 of 3) had gone unnoticed. Phone widths are
+emulated; nothing here was tested on a physical iPhone.
 
-Comparison on GitHub (25 December, the same runners and workflow, three runs each; branches `ci/upstream-baseline*`
-hold upstream's main unchanged, `ci/release-*` the release branch): unchanged upstream was green in none of three
-runs (4 failed tests: `app/wayBack.spec.ts:81`; `app/signIn.spec.ts:96` and `cards/whole.spec.ts:215`;
-`app/standsStill.spec.ts:12`), the release branch in none of three (6: `add/add.spec.ts:820`, `app/wayBack.spec.ts:81`,
-`system/standsStill.spec.ts:13`; `decks/undo.spec.ts:221`; `import/import.spec.ts:565`, `sets/sets.spec.ts:151`). A
-different test fails each time, also without any change of ours; none of them fails locally in all four projects.
-Tests whose cause could be found were fixed here and offered upstream (#742); the others stay listed above. Locally,
-before every push, the full suite runs in all four projects.
+Open decisions for the owner:
+- MCP: the tool list is at its 75,000-character budget (tests/test_mcp_evening.py); a tool for simulations needs the
+  budget raised or other descriptions shortened.
+- Historical ban lists are not shipped: Project Ignis's LFLists states no licence and holds no historical TCG lists. An
+  owner adds them as own lists named `TCG-historical` / `OCG-historical` with their date (docs/HistoricalFormats.md).
+- Upstream PRs #742 (small fixes, green) and #743 (child processes) wait for the upstream owner.
 
-Upstream contributions opened: #742 (scan session without OpenCV, missing imports, four browser tests that depended
-on timing) and #743 (file-based update jobs in a child process). Both are the owner's to decide on.
+Known single failures on GitHub's runners, seen without any change of ours as well (comparison of 25 December: unchanged
+upstream green in 0 of 3 runs): `app/wayBack.spec.ts`, `cards/open-gone.spec.ts`, `system/standsStill.spec.ts`,
+`app/signIn.spec.ts:96`, `decks/undo.spec.ts:231`; tests whose cause could be found were fixed and offered upstream (#742).
 
-Next steps, in order: the full local CI of the multi-user branch, then push and GitHub checks; merge the multi-user
-branch into the social branch, its full local CI, publish it as a draft PR into the multi-user branch; upstream
-contribution `contrib/job-child-processes` (full test run under way); then the roadmap phases A (memory and I/O), B
-(strategic duel AI), C (simulation-driven generator), D (historical formats), E (REST and MCP), F (mobile and scanner).
+Next steps: the full local CI of phases D to F, then their draft PRs; a better model of the opponent's turn
+(multi-turn planning, measured before it is switched on); phase F continued (the social pages on phone widths live on
+the social branch).
 
 ## Done
 
