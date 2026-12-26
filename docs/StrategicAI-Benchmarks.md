@@ -79,6 +79,22 @@ The opponent's next turn as modelled was the cause (see docs/StrategicAI.md); it
 it, hard's larger budget is not measurably stronger than normal (17:21 is within chance). **Hard therefore costs more
 time without a proven gain**; the engine page says what each level costs, not that it plays better.
 
+### The opponent's turn, looked at closer (26 December, commit b0e0d6ed)
+
+Two causes were suspected and measured, each against level normal (40 duels, every deck twice from both sides):
+
+| Variant of the modelled opponent's turn | Wins : losses (draws) |
+|---|---|
+| a stand-in summoned from the hand, then every monster attacks (as before) | 2:28 (10) |
+| only the monsters the opponent really has attack (`reply_summon=0`) | 9:24 (7) |
+| the same with twice the budget (nodes and seconds) | 15:23 (2), z ≈ −1.3 |
+
+Both suspicions hold: the invented summon made the planner too defensive, and judging every line after an extra turn
+costs so much that fewer lines are searched in the same budget. Even without the summon and with twice the budget the
+modelled turn is not better than no modelled turn at all. It stays off for every level; `reply_summon` remains as an
+option for measuring. Making multi-turn planning pay off needs a model of the opponent's turn that is closer to how
+opponents really play, and more budget than a decision on a small server can afford.
+
 ## Cost and resources
 
 Decision latency at level normal, as measured in the benchmark: the slowest decision per duel had a median of 1.51 s
