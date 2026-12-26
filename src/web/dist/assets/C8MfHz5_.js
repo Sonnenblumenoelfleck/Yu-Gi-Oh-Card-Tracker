@@ -1,0 +1,1 @@
+import{Bt as e,Dt as t,Ot as n}from"./Csotu94g.js";var r=e({queryKey:[`app`,`own-prices`],queryFn:({signal:e})=>n(t.GET(`/api/v1/prices/own`,{signal:e}))});export{r as t};

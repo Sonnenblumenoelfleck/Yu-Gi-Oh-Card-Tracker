@@ -19,13 +19,24 @@ export function EngineRoom({ link, decks, onClose, closed }: {
   link: RoomLink; decks: readonly { id: string; label: string }[]; onClose?: () => void; closed: () => void;
 }) {
   const { data: room, error } = useQuery(roomQuery(link));
+  const client = useQueryClient();
   const [watching, setWatching] = useState<string>();
-  if (room?.duel && room.duel !== watching) setWatching(room.duel);
+  // The duel left with "Back to the room": until the room's state says it is over, it still names it, and following
+  // it again would bring the finished duel back (seen in WebKit, whose answer came later). Only a new duel is followed.
+  const [left, setLeft] = useState<string>();
+  if (room?.duel && room.duel !== watching && room.duel !== left) setWatching(room.duel);
   if (!room) {
     if (!error) return <LoadingRows label="Loading the room" count={4} />;
     return <Note kind="bad" action={<Button small onClick={closed}>{link.role === "host" ? "Open a new room" : "Leave"}</Button>}>{messageOf(error)}</Note>;
   }
-  if (watching) return <EngineDuel link={link.seat(watching)} again="Back to the room" onLeave={() => setWatching(undefined)} />;
+  if (watching) {
+    const leave = () => {
+      setLeft(watching);
+      setWatching(undefined);
+      void client.invalidateQueries({ queryKey: link.key });
+    };
+    return <EngineDuel link={link.seat(watching)} again="Back to the room" onLeave={leave} />;
+  }
   return <Lobby link={link} room={room} decks={link.role === "host" ? decks : room.shared_decks ?? []} onClose={onClose} />;
 }
 
