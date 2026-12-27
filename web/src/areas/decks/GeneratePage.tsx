@@ -296,6 +296,7 @@ function Proposal({ deck, cards, ask, onRun }: { deck: Proposal; cards: Generate
       <p className="decks-generator-small">Estimates of the role classification and the card relationships, not win rates.</p>
       {(deck.strengths ?? []).length > 0 && <><h2>Strengths</h2><ul>{deck.strengths!.map((text) => <li key={text}>{text}</li>)}</ul></>}
       {(deck.weaknesses ?? []).length > 0 && <><h2>Weaknesses</h2><ul>{deck.weaknesses!.map((text) => <li key={text}>{text}</li>)}</ul></>}
+      {deck.engine?.duels && <Duels duels={deck.engine.duels} />}
       {(deck.validation?.problems ?? []).length > 0 && <Note kind="warn">{deck.validation!.problems!.join(". ")}</Note>}
       {(deck.unmet_requirements ?? []).map((text) => <Note key={text} kind="warn">{text}</Note>)}
       {([["Main Deck", deck.main], ["Extra Deck", deck.extra ?? []], ["Side Deck", deck.side ?? []]] as const).filter(([, ids]) => ids.length > 0).map(([title, ids]) => (
@@ -379,6 +380,26 @@ function Tested({ result, cards }: { result: GeneratorHands; cards: GeneratedCar
           <p className="decks-generator-small">{passive.hands} first turns, {lines?.scope}. "Not found" means not found within the search budget.</p>
         </>
       ) : result.lines_error && <Note kind="plain">{result.lines_error}</Note>}
+    </section>
+  );
+}
+
+/** Whole duels between computer opponents: what was measured, and how uncertain it is. */
+function Duels({ duels }: { duels: NonNullable<NonNullable<Proposal["engine"]>["duels"]> }) {
+  const range = duels.interval?.length === 2 ? `${per(duels.interval[0])} to ${per(duels.interval[1])}` : "-";
+  return (
+    <section aria-label="Simulated duels" className="decks-generator-tested">
+      <h2>Simulated duels</h2>
+      <dl className="decks-generator-facts">
+        <dt>Won, lost, drawn</dt><dd>{duels.wins}, {duels.losses}, {duels.draws}</dd>
+        <dt>Won of the decided duels</dt><dd>{duels.win_rate === null || duels.win_rate === undefined ? "-" : per(duels.win_rate)}</dd>
+        <dt>95 % range</dt><dd>{range}</dd>
+      </dl>
+      {(duels.opponents ?? []).length > 0 && <p>Against: {duels.opponents!.map((o) => `${o.name ?? "?"} (${o.wins}:${o.losses})`).join(", ")}</p>}
+      <p className="decks-generator-small">
+        {duels.played} of {duels.planned} duels{duels.stopped ? " (stopped by the time budget)" : ""}, both sides played by the computer
+        {duels.level ? ` (level ${duels.level})` : ""}. Few duels prove little: the range says how much.
+      </p>
     </section>
   );
 }
