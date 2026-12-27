@@ -74,6 +74,21 @@ scan_saver = user_scope.UserScoped(lambda root: scan_session.for_root(root).scan
 opening_filer = user_scope.UserScoped(lambda root: scan_session.for_root(root).opening_filer)
 
 
+def _has_work(root: str) -> bool:
+    """Pictures of the account wait to be read: its session is not released for memory (user_scope.release)."""
+    session = user_scope.instances_of(scan_session).get(root)
+    return session is not None and session.has_work()
+
+
+def _stop_released(instance: object) -> None:
+    if isinstance(instance, ScanSession):
+        instance.stop()
+
+
+user_scope.busy_when(_has_work)
+user_scope.on_release(_stop_released)
+
+
 def where_cards_go() -> preferences.Target:
     return preferences.where_cards_go(scan_session.chosen_collection())
 

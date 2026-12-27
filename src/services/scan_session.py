@@ -1373,6 +1373,11 @@ class ScanSession:
             if state.captures or state.hide_scans or self.pictures_due() or self.ready():
                 self._ensure_worker()
 
+    def has_work(self) -> bool:
+        """Pictures wait to be read, or cards to be saved or laid down: what :meth:`start` would go on with."""
+        with self.lock:
+            return bool(self.state.captures or self.pictures_due() or self.ready())
+
     def stop(self) -> None:
         """Pictures that were not read yet are read after the next start."""
         with self.lock:

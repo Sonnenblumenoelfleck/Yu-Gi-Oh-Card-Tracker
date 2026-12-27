@@ -28,7 +28,7 @@ from src.api.routes_session import public_router as public_session_router
 from src.api.routes_session import router as session_router
 from src.core.audit import audit
 from src.core.persistence import persistence
-from src.services import automatic_backup, background, older_choices
+from src.services import account_memory, automatic_backup, background, older_choices  # noqa: F401  (account_memory registers itself)
 from src.services.auth_middleware import AuthenticationMiddleware
 from src.services.deleted_collections import DeletedCollections
 from src.services.deck_proposals import finish_interrupted
