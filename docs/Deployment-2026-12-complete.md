@@ -34,9 +34,10 @@ Plus the fixes found while consolidating (multiplayer rooms: "Back to the room";
 ## Resources
 
 Measured in a Debian 12 container with 2 CPUs, 4 GB and no swap: the whole upgrade (old version started, packages
-replaced, new version started twice, rollback started) peaked at 1.7–2.2 GB; the new version with three accounts
+replaced in place, new version started twice, rollback started) peaked at 1.7–2.2 GB; with a new venv the installation
+of PyTorch by pip peaks at 3.1 GB, so install with the service stopped (step 1 stops it); the new version with three accounts
 busy and two strategic AI duels at 0.8–1.0 GB (docs/StrategicAI-Benchmarks.md). Disk: the new venv takes about
-1.5 GB (PyTorch for the CPU only); the backup about the size of `data/`.
+1.6 GB (PyTorch for the CPU only); the backup about the size of `data/`.
 
 ## 1. Check, stop, back up (one-time migration backup)
 
@@ -180,7 +181,7 @@ open registration stays off. Locked out: `cd $APP && as_app $VENV/bin/python -m 
 (docs/MultiUser.md, "Administrator recovery").
 
 Tested on copies of an older installation (4 collections, 374 copies, 8 decks) upgraded from 67286fd and from
-6ad0afe1: the old password signs in, the account is admin, all collections and decks are there, the collection and
+6ad0afe1, with packages replaced in place and (from 67286fd) with a new venv as above: the old password signs in, the account is admin, all collections and decks are there, the collection and
 deck files and `config.json` are byte for byte unchanged, a second start changes nothing.
 
 ## 7. Rollback
