@@ -51,6 +51,7 @@ from src.api import (
     routes_storage,
     routes_undo,
     routes_updates,
+    routes_social,
     routes_users,
     routes_values,
 )
@@ -98,6 +99,7 @@ AREA_ROUTERS = [
     routes_storage.router,
     routes_undo.router,
     routes_updates.router,
+    routes_social.router,
     routes_users.router,
     routes_values.router,
 ]

@@ -18,6 +18,7 @@ import { OldLogs } from "./OldLogs";
 import { DuelEngine } from "./DuelEngine";
 import { Performance } from "./Performance";
 import { Users } from "./Users";
+import { Friends } from "./Friends";
 import { Prices } from "./Prices";
 import { SampleCollection } from "./SampleCollection";
 
@@ -31,6 +32,7 @@ const ALL_PARTS: Part[] = [
   { id: "general", title: "General", hint: "language of card texts", content: <General /> },
   { id: "account", title: "Account", hint: "name, password, devices", content: <Account /> },
   { id: "keys", title: "Assistants and API", hint: "keys", content: <Keys /> },
+  { id: "friends", title: "Friends", hint: "requests, blocking, notifications", content: <Friends /> },
   { id: "backup", title: "Backup", hint: "download, restore", content: <Backup /> },
   { id: "data", title: "Data", hint: "sample cards, old change logs", content: <><SampleCollection /><OldLogs /></> },
   { id: "deck-tools", title: "Deck tools", hint: "advisor, generator, indexes", content: <DeckTools /> },
@@ -43,7 +45,7 @@ const ALL_PARTS: Part[] = [
 
 /** The open part stands in the address. On a small screen the parts fold open below each other. */
 // Multi-user (fork): what a standard user sees; the rest administers the server.
-const OWN_PARTS = new Set(["account", "keys", "prices", "about"]);
+const OWN_PARTS = new Set(["account", "keys", "friends", "prices", "about"]);
 
 export function Component() {
   const role = useSession().data?.role;

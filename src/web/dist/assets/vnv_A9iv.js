@@ -1,1 +1,0 @@
-var e=e=>[`collections`,e,`compact`];export{e as t};
