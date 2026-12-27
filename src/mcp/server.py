@@ -743,6 +743,31 @@ def build_server(api: OpenYuGiApi, *, output_dir: Optional[str] = None) -> MCPSe
         return changed(r, f"Proposed the deck {name}. It is a draft until the person takes it", proposals=[
             {k: one[k] for k in ("id", "name", "state")} for one in r.data["proposals"]], undo="the person dismisses it in the app")
 
+    # One tool for the four simulation routes: every assistant session reads the whole tool list (docs/MCP.md).
+    @tool(needs=("GET", "/simulations", "duel simulations"))
+    async def deck_simulate(
+        action: Literal["start", "status", "stop"],
+        deck: Annotated[str, Field(description="start: deck file, e.g. Mine.ydk")] = "",
+        opponents: Annotated[List[str], Field(description="start: 1 to 5 deck files")] = [],
+        seeds: Annotated[int, Field(ge=1, le=10, description="start: each played from both sides")] = 2,
+        level: Literal["easy", "normal", "hard", "basic"] = "easy",
+        id: Annotated[str, Field(description="status, stop: from start; status without it lists all")] = "",
+    ) -> Dict[str, Any]:
+        """Simulated duels of an own deck against own decks, the computer playing both sides; takes minutes. Win rate
+        with a 95 % range per opponent. One at a time per account; stop keeps what was measured."""
+        if action == "start":
+            if not deck or not opponents:
+                raise ToolError("start needs deck and opponents")
+            r = await call("POST", "/simulations", json={"deck": deck, "opponents": opponents, "seeds": seeds, "level": level})
+            return changed(r, f"Started simulation {r.data.get('id')}; ask status with its id", simulation=r.data,
+                           undo="deck_simulate stop")
+        if action == "stop":
+            if not id:
+                raise ToolError("stop needs id")
+            await call("DELETE", f"/simulations/{seg(id)}")
+            return {"ok": True, "changed": f"Stopped simulation {id}; its result so far stays"}
+        return (await call("GET", f"/simulations/{seg(id)}" if id else "/simulations")).data
+
     # ------------------------------------------------------------------ history
 
     @tool(read_only=True)
