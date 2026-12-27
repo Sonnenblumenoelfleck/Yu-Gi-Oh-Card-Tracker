@@ -8,20 +8,32 @@
 | Recommended channel | The contact or support form on cardtrader.com (to be confirmed by you in the browser) |
 | Status | Not sent. No permission given. |
 
-## What the fork does
+## What the software does (checked against release/2026-12-complete, f22be9ee)
 
-The fork does not contact CardTrader. It reads CardTrader's links between TCGplayer products and Cardmarket product
-numbers **as published by TCGTracking**. For everything else (download, caching, updates, processing, display, no
-redistribution) see `tcgtracking.md`. CardTrader's prices, listings and accounts are not used.
+The software never contacts CardTrader. It reads CardTrader's links between TCGplayer products and Cardmarket product
+numbers **as TCGTracking publishes them**, and only on servers whose owner switched that source on. It does not use
+CardTrader's prices, listings or accounts. For each of the following, `tcgtracking.md` has the details:
+
+- **Downloading and caching on each self-hosted server:** weekly, a few dozen requests to TCGTracking a run.
+- **Display to authorized users:** the accounts of that server may see the reason for a match, "CardTrader links this
+  printing to the product", and in a price review the products CardTrader names where Cardmarket's list contradicts
+  it.
+- **REST and MCP:** these reasons per printing through the server's REST API and the MCP tool `prices_value`. No route
+  returns the whole mapping.
+- **Multiplayer duels:** not used.
+- **Private and public installations:** as for every other source, a server may be private or publicly reachable.
+- **Whole-server backups:** the mapping is left out of backup files.
+- **Redistribution of the complete dataset:** none by the project.
 
 ## Permissions needed
 
-1. That the links between TCGplayer products and Cardmarket product numbers that CardTrader keeps may be **used**,
-   when they come through TCGTracking's Open TCG API: downloaded, cached locally, updated weekly, processed as evidence,
-   and **displayed** as the reason for a match ("CardTrader links this printing to the product").
-2. That the integration may be **distributed** as part of an MIT-licensed open-source application. Each installation
-   would fetch the data itself, and the data would never be redistributed.
-3. **Attribution** wanted.
+1. Use of CardTrader's links between TCGplayer products and Cardmarket product numbers, when they come through
+   TCGTracking: downloaded to and cached on each self-hosted server, updated weekly, processed as evidence, and
+   **displayed** to that server's authorized users as the reason for a match, also through its REST API and MCP.
+2. Whether this also holds for a **publicly accessible** server.
+3. That the integration may be **distributed** as part of an MIT-licensed open-source application. Each installation
+   would fetch the data itself, and the project would never redistribute it.
+4. **Attribution** wanted.
 
 ## Features that become eligible for upstream
 
@@ -33,7 +45,7 @@ Cardmarket's and TCGplayer's own product numbers and data stay theirs. Card data
 
 ## Message
 
-**Subject:** Use of your Cardmarket product links (via TCGTracking) in an open-source collection tracker
+**Subject:** Use of your Cardmarket product links (via TCGTracking) in a self-hosted, open-source collection tracker
 
 > Hello,
 >
@@ -41,21 +53,26 @@ Cardmarket's and TCGplayer's own product numbers and data stay theirs. Card data
 > https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker
 > (original project: https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker).
 >
+> OpenYuGi is a self-hosted web application. Whoever installs it runs a server, which can have several accounts.
 > TCGTracking's open API (openapi.tcgtracking.com) publishes, for each TCGplayer product, the Cardmarket product
-> number that CardTrader links to it. TCGTracking says this data comes from you, so I would like to ask you too. The
-> fork can use these links, but only after the user switches this on, and only as one piece of evidence for which
-> Cardmarket product a card printing is. It uses a link only where Cardmarket's own list agrees. It does not contact
-> CardTrader directly and does not use your prices, listings or accounts.
+> number that CardTrader links to it, and says this data comes from you. If a server's owner switches this on (it
+> is off by default), the fork uses these links as one piece of evidence for which Cardmarket product a card
+> printing is, and only where Cardmarket's own list agrees. It does not contact CardTrader and does not use your
+> prices, listings or accounts.
 >
-> - **Download:** each user's installation fetches the data from TCGTracking, weekly, a few dozen requests a run.
-> - **Local caching:** the links are kept in the user's local data folder.
-> - **Display:** the user may see "CardTrader links this printing to the product" as the reason for a match.
-> - **No redistribution:** the data is never committed to a repository, included in a release or served to others.
+> - **Download and caching:** each server fetches the links from TCGTracking weekly and keeps them locally.
+> - **Display:** the people with an account on that server may see "CardTrader links this printing to the product"
+>   as the reason for a match, and where your link contradicts Cardmarket's list. They can also read this per
+>   printing through the server's REST API and an optional MCP server for AI assistants. No route returns the whole
+>   mapping.
+> - **Private and public servers:** most installations are private. An owner can make one publicly reachable.
+> - **No redistribution by the project:** the data is not included in the repository, releases or images, and the
+>   project does not run a server that offers it.
 >
-> May an open-source application use your links this way, and may the integration be part of the MIT-licensed
-> original project? Would you like attribution?
+> May a self-hosted, open-source application use your links this way, also on a publicly accessible server? May the
+> integration be part of the MIT-licensed original project? Would you like attribution?
 >
 > The integration code is here:
-> https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker/blob/main/src/services/cross_references.py
+> https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker/blob/release/2026-12-complete/src/services/cross_references.py
 >
 > If you would rather it were not used, I will keep it switched off and out of the original project. Thank you.
