@@ -158,3 +158,30 @@ test("Engine duel in a deck's menu opens the duel with this deck chosen", async 
   if (engine) await expect(page.getByRole("region", { name: "A new duel" }).getByLabel("Your deck")).toHaveValue(`${folder}/Chosen.ydk`);
   else await expect(page.getByText("The duel engine is not installed")).toBeVisible();
 });
+
+test("against the strategic computer: it plans its turn, and the duel comes back to me", async ({ page }) => {
+  await openSignedIn(page, "/playtest/engine");
+  test.skip(!(await installed(page)), "no duel engine on this test server (start it with E2E_DUEL_DIR)");
+  test.setTimeout(120_000);
+  const folder = `T${process.pid} ${test.info().project.name} strategic`;
+  await change(page, "POST", "/deck-folders", { path: folder, color: "#5e86dc", description: "" });
+  await change(page, "POST", "/decks", { name: "Elves", folder, main: Array(40).fill(ELF), extra: [], side: [] });
+  await page.reload();
+  const setup = page.getByRole("region", { name: "A new duel" });
+  await setup.getByLabel("Mode").selectOption("ai");
+  await setup.getByLabel("Computer opponent").selectOption("strategic-easy");
+  await setup.getByLabel("Format").selectOption("unrestricted");
+  await setup.getByLabel("Your deck").selectOption({ label: `${folder} / Elves` });
+  await setup.getByLabel("AI deck").selectOption({ label: `${folder} / Elves` });
+  await setup.getByLabel("Who starts").selectOption("opponent");
+  await setup.getByLabel("Seed").fill("11");
+  await setup.getByRole("button", { name: "Start the duel" }).click();
+  // The computer goes first: it plans in its worker, plays, and passes the turn; then the decision is mine.
+  const decision = page.getByRole("region", { name: "Your decision" });
+  await expect(decision.getByRole("button", { name: "End Turn" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("region", { name: "State of the duel" })).toContainText("Turn 2");
+  await expect(page.getByRole("region", { name: "What happened" })).toContainText(/Mystical Elf/);  // it played its turn
+  await expectNoSidewaysScroll(page);
+  await page.getByRole("button", { name: "Surrender" }).click();
+  await expect(page.getByRole("region", { name: "A new duel" })).toBeVisible();
+});
