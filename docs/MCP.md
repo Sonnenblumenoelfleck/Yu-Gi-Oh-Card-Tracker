@@ -38,6 +38,7 @@ The tool name prefix says the area. Tools marked **destructive** say `DESTRUCTIV
 | Collection details | `collection_change` (name, description, file name), `collection_kept_edits` (edits that could not be saved) | read / write |
 | Storage | `storage_list`, `storage_create`, `storage_change`, `storage_delete` (destructive; the cards stay) | read / write |
 | Decks | `deck_list`, `deck_get`, `deck_create`, `deck_save` (destructive: replaces the lists), `deck_import`, `deck_ownership`, `deck_change` (rename, move, copy, details), `deck_folders`, `deck_restore`, `deck_check` (sizes, ban list, opening hand, missing cards, pull list; also for cards that are not saved), `deck_free_copies` (owned cards and the copies no other deck uses), `deck_suggestions`, `deck_suggest` (the deck stays as it is; the person applies or dismisses each suggestion in the app), `deck_proposals`, `deck_propose` (a whole new deck as a draft; the person takes or dismisses it in the app) | read / write |
+| Simulations (fork) | `deck_simulate`: `start` (an own deck against 1 to 5 own decks, the computer playing both sides; takes minutes), `status` (one by its id, or all), `stop` (keeps what was measured). One tool for the four `/api/v1/simulations` routes | read (status) / write (start, stop) |
 | Delete decks | `deck_delete` (destructive; `deck_restore` brings them back), `deck_folders` with `delete` | admin |
 | Imports | `import_start` (file or text to draft), `import_order` (the confirmation of any other shop, read by the assistant, to draft; see [the example](ImportTools.md#orders-from-other-sites)), `import_add_dates` (when a recorded order was paid, sent, arrived), `import_get`, `import_rows` (lines, or the printings to choose from), `import_change` (columns, options, order), `import_correct` (lines), `import_save` (destructive if it removes cards), `import_discard` | read / write |
 | History | `history_query`, `history_get_entry`, `history_status` | read |
@@ -88,6 +89,16 @@ The correlation id comes from the API. Every mutating request made with an API k
 ## Tests
 
 `tests/test_mcp_server.py` drives every tool through an MCP client. Routes on main run against the real app in-process (auth middleware, scopes, history), using test keys. Routes from open PRs run against a fake API that records the requests.
+
+## Fork notes: the size of the tool list
+
+Every assistant session reads the whole tool list, so `tests/test_mcp_evening.py` keeps it short. Upstream allows
+75,000 characters (compact JSON), and upstream's list already takes 74,954 of them. The fork's simulation tools go
+into one tool, `deck_simulate`, with an `action`, instead of one per route: 926 characters for four routes. Four separate
+tools would each repeat a description and their parameters. The fork's limit is 76,000 characters, which costs about 250 more
+tokens in each session. Upstream's descriptions are not shortened to make room, because every later upstream merge
+would then conflict with them. Upstream's own limit stays as it is: contributions offered upstream must fit into
+75,000.
 
 ## Fork notes: MCP and the Deck Advisor / Generator (assessment, December 2026)
 
