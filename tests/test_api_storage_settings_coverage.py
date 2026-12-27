@@ -416,6 +416,10 @@ ROUTES = [  # (method, path, minimum scope)
     ("POST", "/api/v1/generator/upgrades", "write"),
     ("GET", "/api/v1/generator/jobs/J", "read"),
     ("DELETE", "/api/v1/generator/jobs/J", "write"),
+    ("POST", "/api/v1/simulations", "write"),
+    ("GET", "/api/v1/simulations", "read"),
+    ("GET", "/api/v1/simulations/J", "read"),
+    ("DELETE", "/api/v1/simulations/J", "write"),
     ("POST", "/api/v1/generator/check", "write"),
     ("GET", "/api/v1/settings/deck-tools", "admin"),
     ("PATCH", "/api/v1/settings/deck-tools", "admin"),
@@ -598,6 +602,7 @@ def test_all_new_routes_are_listed_in_the_scope_table():
         path = path.replace("/suggestions/S/", "/suggestions/{suggestion_id}/").replace("/deck-proposals/P/", "/deck-proposals/{proposal_id}/")
         path = path.replace("/merges/x/", "/merges/{merge_id}/").replace("/deleted/x/", "/deleted/{deleted_id}/")
         path = path.replace("/jobs/J", "/jobs/{job_id}").replace("/recovery/K.unsaved", "/recovery/{name}")
+        path = path.replace("/simulations/J", "/simulations/{job_id}")
         path = path.replace("/deck-tools/refresh", "/deck-tools/{action}")
         path = path.replace("/duel-engine/verify", "/duel-engine/{action}")
         path = path.replace("/engine-duels/history/D/", "/engine-duels/history/{duel_id}/")
