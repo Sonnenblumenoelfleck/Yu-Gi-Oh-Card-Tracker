@@ -76,45 +76,22 @@ or what those companies allow it to pass on. Card data is © Konami.
 
 ## Message (contact form, "Developer Request")
 
-**Subject:** Open TCG API: permission for use in a self-hosted, open-source collection tracker
+Narrowed on 29 Dec 2026 after reviewing the API page, the Terms and the Disclaimer (see [Request-log.md](../Request-log.md),
+section 4).
 
-> Hello,
+**Subject:** Open TCG API: showing CardTrader's Cardmarket IDs in an open-source app
+
+> Hi,
 >
-> I maintain a fork of OpenYuGi, an open-source Yu-Gi-Oh! collection tracker (MIT licence):
-> https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker
-> (original project: https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker).
+> I maintain a fork of OpenYuGi, an open-source, self-hosted Yu-Gi-Oh! collection tracker (MIT): https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker
 >
-> OpenYuGi is a self-hosted web application. Whoever installs it runs a server, which can have several accounts and
-> is used in a browser. If the server's owner switches it on (it is off by default), the fork reads your Open TCG
-> API for the Yu-Gi-Oh! category. It reads the set list and, per set, the products with the Cardmarket product
-> number from CardTrader. That number is only one piece of evidence for which Cardmarket product a printing is, and
-> it is used only where Cardmarket's own list agrees. The software takes no prices from you and shows no affiliate
-> links.
+> If a server's owner switches it on, the app reads your Open TCG API for Yu-Gi-Oh! once a week (set list and per-set products, with ETag, no key), as your API page describes. It uses the CardTrader Cardmarket ID only as one piece of evidence for which Cardmarket product a printing is, and only where Cardmarket's own list agrees. No prices from you, no affiliate links. The people using that server may see "CardTrader links this printing to the product" as the reason for a match, or a conflict in a price review, also through the app's API.
 >
-> - **Download and caching:** each server downloads for itself, without a key, with ETag and a User-Agent naming the
->   project, and keeps the mappings locally.
-> - **Automatic updates:** weekly. Only changed sets are asked again, a few dozen requests a run.
-> - **Display:** the people with an account on that server may see "CardTrader links this printing to the product"
->   as the reason for a match, and where CardTrader's link contradicts Cardmarket's list. They can also read this per
->   printing through the server's REST API and an optional MCP server for AI assistants. No route returns the whole
->   mapping.
-> - **Private and public servers:** each owner decides whether their server is used only privately or is reachable
->   from the internet; the software allows both.
-> - **No redistribution by the project:** the data is not included in the repository, releases or images, and the
->   project does not run a server that offers it.
+> Your API page covers fetching and caching, but your Terms (section 5) say content may not be copied or redistributed without permission, and they don't mention the API. So two questions:
 >
-> Your Terms (section 5) do not mention the API, so I would like to ask before offering this to the original project:
+> 1. Is it fine to show these derived links to an app's users like this?
+> 2. Is the CardTrader data yours to allow this for, or should I ask CardTrader as well?
 >
-> 1. May an open-source, self-hosted application download, cache, update weekly, process and display the data this
->    way to the authorized users of each server, including through its API?
-> 2. Does your answer differ for a server that is publicly accessible?
-> 3. May the integration be distributed as part of an MIT-licensed application that anyone can install, each
->    installation downloading for itself?
-> 4. Are the CardTrader links yours to permit, or should I also ask CardTrader?
-> 5. Do you want attribution, and are there rate limits we should respect?
+> Happy to add attribution if you'd like. Code: https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker/blob/release/2026-12-complete/src/services/cross_references.py
 >
-> The integration code is here:
-> https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker/blob/release/2026-12-complete/src/services/cross_references.py
->
-> If you would rather it were not used this way, I will keep it switched off and out of the original project. Thank
-> you for making the API available.
+> Thanks!

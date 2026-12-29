@@ -102,52 +102,15 @@ of the core, CardScripts and Distribution apply regardless of this request, incl
 
 ## Message (Discord)
 
-**Title / first line:** Permission question: BabelCDB and LFLists in a self-hosted, open-source collection tracker
+Narrowed on 29 Dec 2026 after reviewing the existing documentation (see [Request-log.md](../Request-log.md), section 3).
 
-> Hello Project Ignis team,
+**First line:** Licence question about BabelCDB and LFLists (open-source app)
+
+> Hi! I maintain a fork of OpenYuGi, an open-source, self-hosted Yu-Gi-Oh! collection tracker (MIT): https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker
+> Asking here because the BabelCDB README says questions belong on Discord.
 >
-> I maintain a fork of OpenYuGi, an open-source Yu-Gi-Oh! collection tracker (MIT):
-> https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker
-> (original project: https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker).
-> As your READMEs ask, I am asking here rather than in a GitHub issue.
+> The fork has an optional duel engine that builds edo9300's ygopro-core with your CardScripts and strings.conf under the AGPL, in a separate AGPL process, with the source linked to every user at /duel/licenses. When a server's owner installs it, it also downloads cards.cdb, release-*.cdb and goat-entries.cdb from BabelCDB, and the people using that server, including guests in duel rooms, see card names and texts from them. We'd also like to use LFLists for older formats (GOAT and past TCG/OCG lists). Nothing of either is shipped in our repo or releases.
 >
-> OpenYuGi is a self-hosted web application. Whoever installs it runs a server, which can have several accounts and
-> is used in a browser. The fork has an optional duel engine. It builds edo9300's ygopro-core and uses your
-> CardScripts and `strings.conf` under the AGPL, in a separate AGPL-licensed process. Every user, guests included,
-> can see the exact source and commits at `/duel/licenses`. BabelCDB and LFLists state no licence, so I would like to
-> ask you directly.
+> The Distribution README says to see the LICENSE/COPYING in each folder, but BabelCDB and LFLists don't have one, and I couldn't find anything else that says which terms apply. Are they meant to fall under the Distribution's AGPL, or is there something else we should follow (attribution, or "always download, never ship")?
 >
-> BabelCDB (used today):
-> - **Download and caching:** only if the server's owner installs the engine. A pinned commit is fetched with git;
->   updates fetch your current HEAD. `cards.cdb`, `release-*.cdb` and `goat-entries.cdb` are kept on that server.
-> - **Automatic updates:** possible, but off by default. The owner can choose every 7 or 30 days, and each update is
->   checked with a test duel.
-> - **Processing:** the engine reads them, the server reads names, texts and stats, and a helper extracts setcodes for
->   a deck advisor.
-> - **Display:** the accounts on that server and the players of its duels see card names and texts. That includes a
->   guest without an account who joined a duel room by link. Where the server's own card database has a text, that
->   one is shown, and yours otherwise. Declaring a card searches your card names. The same information is available
->   through the server's REST API for its duels.
-> - **Private and public servers:** each owner decides whether their server is used only privately or is reachable
->   from the internet; the software allows both, and a duel room's link can be shared.
-> - **No redistribution by the project:** the databases are never included in the repository, releases or images,
->   and the project does not run a server that offers them.
->
-> LFLists (planned): each server would download pinned `.lflist.conf` files (GOAT and older TCG/OCG lists), cache
-> them, and show which cards a list limits, for historical formats.
->
-> My questions:
->
-> 1. May an open-source, self-hosted application download, cache, update, process and display BabelCDB this way, to
->    the accounts of each server and the players of its duels?
-> 2. Does your answer differ for a server that is publicly accessible?
-> 3. May it do the same with LFLists? May a list be shipped with the app, or should it always be downloaded?
-> 4. Does your answer change if the integration becomes part of the MIT-licensed original project, with the data
->    itself still not redistributed?
-> 5. Which attribution would you like, and is there a licence you would like these files to be used under?
->
-> The integration is described in detail here:
-> https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker/blob/release/2026-12-complete/docs/DuelEngine-Licensing.md
->
-> I understand that card texts and artwork belong to Konami. If you would rather the databases or lists were not used
-> this way, I will keep them out of the original project. Thank you for your work on EDOPro.
+> Thanks!

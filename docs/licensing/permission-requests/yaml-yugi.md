@@ -6,7 +6,7 @@
 | Verified contact | <https://github.com/DawnbrandBots/yaml-yugi/issues> (issues are enabled; repository licence AGPL-3.0, checked 27 Dec 2026) |
 | Alternative | DawnbrandBots Discord, linked on <https://github.com/DawnbrandBots>: <https://discord.gg/c3BPj2xESR> (the organisation's server, not specific to YAML Yugi) |
 | Recommended channel | GitHub issue (public and on record) |
-| Status | **Submitted 29 Dec 2026** as https://github.com/DawnbrandBots/yaml-yugi/issues/450. No answer yet; no permission given. See [Request-log.md](../Request-log.md). |
+| Status | **Resolved** on 29 Dec 2026 within the scope of the maintainer's clarification: the generated data may be used by all downstream clients; attribution appreciated, without implying endorsement or support. Card-text rights (Konami and others) are not covered. Details and verbatim quotes: [Request-log.md](../Request-log.md), section 1. |
 
 ## What the software does (checked against release/2026-12-complete, f22be9ee)
 

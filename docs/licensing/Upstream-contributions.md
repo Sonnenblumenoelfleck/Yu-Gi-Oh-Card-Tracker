@@ -30,8 +30,8 @@ running it in a separate process; publishing only the application's source.
 | Source | Code licence | Data | Status |
 | --- | --- | --- | --- |
 | YGOPRODeck API and pictures, Yugipedia, Cardmarket bulk files, TCGCSV, ECB rates, yugioh-card.com | (already used upstream) | as upstream uses them | unchanged; no new use |
-| YAML Yugi (`dawnbrandbots.github.io/yaml-yugi/cards.json`) | AGPL-3.0 (the tools) | No data licence. Card text "© Studio Dice/SHUEISHA, TV TOKYO, KONAMI" | PERMISSION REQUIRED and LEGAL REVIEW REQUIRED |
-| YGOJSON (`iconmaster5326/YGOJSON`, `individual.zip`) | MIT (the tools) | Built from YGOPRODeck, YAML Yugi and Yugipedia. No data licence | PERMISSION REQUIRED |
+| YAML Yugi (`dawnbrandbots.github.io/yaml-yugi/cards.json`) | AGPL-3.0 (the pipeline code; not used by OpenYuGi) | Generated data is not part of the AGPL code; usable by all downstream clients (README; maintainer in #436 and #450). Card text © Studio Dice/SHUEISHA, TV TOKYO, KONAMI (not the maintainer's to grant) | **RESOLVED** for YAML Yugi's part (29 Dec 2026). Attribution appreciated, not implying endorsement or support |
+| YGOJSON (`iconmaster5326/YGOJSON`, `individual.zip`) | MIT (the tools) | Built from YGOPRODeck, YAML Yugi and Yugipedia. README invites automated downloads; the terms of the generated data are not stated | PERMISSION REQUIRED (data terms only; issue #12) |
 | TCGTracking (`openapi.tcgtracking.com`) | – | Terms not cleared | left out of every contribution; opt-in in the fork |
 | Project Ignis LFLists | no licence | current TCG/OCG lists, GOAT | PERMISSION REQUIRED |
 | Project Ignis ygopro-core (duel engine), BabelCDB (card scripts and database) | AGPL-3.0 (core); BabelCDB has no licence file | – | PERMISSION REQUIRED; needs upstream's approval of an AGPL component before any integration; the database is never redistributed |
@@ -41,10 +41,10 @@ running it in a separate process; publishing only the application's source.
 
 | # | Feature | Where in the fork | Outside sources | Class | Upstream status |
 | --- | --- | --- | --- | --- | --- |
-| A | Card texts in many languages (YAML Yugi) | `contrib/multilingual-yaml-yugi` (NiceGUI era), `src/services/multisource` | YAML Yugi, YGOJSON | PERMISSION REQUIRED, LEGAL REVIEW REQUIRED | withheld for licensing |
+| A | Card texts in many languages (YAML Yugi) | `contrib/multilingual-yaml-yugi` (NiceGUI era), `src/services/multisource` | YAML Yugi | **READY WITH EXCLUSIONS** (29 Dec 2026): YAML Yugi resolved; anything from YGOJSON stays out until #12 is answered. Card text rights as for the texts upstream already shows | being prepared for upstream |
 | B | Prices per printing | `src/services/multisource`, price pages | Cardmarket and TCGCSV (as upstream), TCGTracking (excluded) | READY WITH EXCLUSIONS (without TCGTracking). Upstream has since built its own price per printing (`price_book`, links, review). What is left is a small diff, to be checked feature by feature | awaiting comparison with upstream's implementation |
 | C | Price review | `src/services/price_review.py`, `routes_price_review.py` | none new | READY in principle. Overlaps with upstream's review of links: to be offered as a change to that, not alongside it | awaiting comparison |
-| D | Low Memory mode | `src/services/memory_budget.py`, Settings → Performance | none | READY | **upstream PR #755** |
+| D | Low Memory mode | `src/services/memory_budget.py`, Settings → Performance | none | READY | **merged upstream** (#755 with #758, 29 Dec 2026) |
 | E | Accounts (multi-user) | `src/core/user_scope.py`, `src/services/users.py`, … | none | READY WITH EXCLUSIONS: own prices per account, duel guests and the per-account parts of advisor, generator and engine duels stay in the fork | **upstream draft PR #756** |
 | F | Friends and notifications | `social` | none | DEPENDENCY BLOCKED (on E) | after E |
 | G | Sharing collections and decks | `social` | none | DEPENDENCY BLOCKED (on E, F) | after F |
@@ -58,9 +58,21 @@ running it in a separate process; publishing only the application's source.
 | – | Duel engine, engine duels, rooms, replays, AI | `src/services/duel`, `duel_service` | ygopro-core (AGPL), BabelCDB | PERMISSION REQUIRED and maintainer approval of an AGPL component | withheld for licensing |
 | – | Deployment notes for the owner's own server | `docs/Deployment-*` | – | NOT SUBMITTABLE (about the fork's own setup) | fork only |
 
-## Permission requests (prepared, not sent)
+## Upstream pull requests (checked 29 Dec 2026, 17:20 UTC)
 
-The complete requests, with verified contacts and ready-to-send messages, are in
+| Feature | Branch (fork) | Upstream PR | CI | Review | Licensing | Depends on | Remaining work |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| gc.freeze memory leak | `contrib/gc-freeze-leak` | [#732](https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker/pull/732) | – | merged 23 Dec 2026 | own code | – | none |
+| Small fixes (scan without OpenCV, tests) | `contrib/small-fixes` | [#742](https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker/pull/742) | – | merged 26 Dec 2026 | own code | – | none |
+| Update jobs in child processes | `contrib/job-child-processes` | [#743](https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker/pull/743) | – | merged 27 Dec 2026 with maintainer fixes | own code | – | none |
+| D Low Memory mode | `contrib/low-memory-mode` | [#755](https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker/pull/755) (+ [#758](https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker/pull/758)) | – | merged 29 Dec 2026, with the repairs of #758 | own code | – | bring #758's repairs into the fork |
+| E Accounts (multi-user) | `contrib/multi-user` | [#756](https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker/pull/756) (draft) | head abe1469e: 27 passed; 1 WebKit test failed (`tapBack.spec.ts:91`, not touched by the PR; upstream `main` shows the same kind of single failures) | none yet | own code | – | wait for review; F, G, H build on it |
+| A Card texts in more languages | `contrib/multilingual` (new, from current upstream) | to be opened | – | – | YAML Yugi resolved | – | port onto the React app; tests; attribution |
+
+## Permission requests
+
+What was asked, answered and resolved: [Request-log.md](Request-log.md). How questions are researched first:
+[Research-process.md](Research-process.md). The prepared requests are in
 [permission-requests/](permission-requests/README.md): YAML Yugi, YGOJSON, Project Ignis (BabelCDB, LFLists),
 TCGTracking, CardTrader (only if needed) and the original project's acceptance of an AGPL component.
 

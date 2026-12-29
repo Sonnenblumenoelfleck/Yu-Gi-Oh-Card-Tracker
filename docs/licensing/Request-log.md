@@ -15,34 +15,74 @@ done
 
 ## Overview
 
-| # | Recipient | Submitted | Reference | Status (29 Dec 2026) |
+*Status as of 29 Dec 2026, 17:10 UTC.*
+
+| # | Recipient | Submitted | Reference | Status |
 | --- | --- | --- | --- | --- |
-| 1 | DawnbrandBots (YAML Yugi) | 29 Dec 2026, 16:41 UTC | <https://github.com/DawnbrandBots/yaml-yugi/issues/450> | open, no answer yet |
-| 2 | iconmaster5326 (YGOJSON) | 29 Dec 2026, 16:41 UTC | <https://github.com/iconmaster5326/YGOJSON/issues/12> | open, no answer yet |
+| 1 | DawnbrandBots (YAML Yugi) | 29 Dec 2026, 16:41 UTC | <https://github.com/DawnbrandBots/yaml-yugi/issues/450> | **answered and closed** (29 Dec 2026): resolved within the scope of the maintainer's clarification |
+| 2 | iconmaster5326 (YGOJSON) | 29 Dec 2026, 16:41 UTC | <https://github.com/iconmaster5326/YGOJSON/issues/12> | open; narrowed on 29 Dec 2026 to the terms of the generated data (the README already covers automated downloads) |
 | 3 | Project Ignis (BabelCDB, LFLists) | **not submitted** | Discord, manual (see below) | waiting for the owner to send it |
 | 4 | TCGTracking LLC | **not submitted** | contact form, manual (see below) | waiting for the owner to send it |
 | 5 | CardTrader | **not to be sent yet** | only after TCGTracking's answer, or if it does not answer | waiting for request 4 |
 | 6 | DJ-Cat-N-Cheese (original project) | 29 Dec 2026, 16:41 UTC | <https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker/issues/760> | open, no answer yet |
 
-## 1. YAML Yugi
+## 1. YAML Yugi: resolved
 
 | | |
 | --- | --- |
-| Recipient | DawnbrandBots (maintainer kevinlul and others), <https://github.com/DawnbrandBots/yaml-yugi> |
+| Recipient | DawnbrandBots (maintainer kevinlul), <https://github.com/DawnbrandBots/yaml-yugi> |
 | Submitted | 29 December 2026, 16:41:45 UTC, as `Sonnenblumenoelfleck` |
 | Reference | <https://github.com/DawnbrandBots/yaml-yugi/issues/450> |
 | Title | Does the #436 answer cover an open-source, self-hosted collection tracker (OpenYuGi)? |
 | Exact message | [submitted/yaml-yugi.issue.md](submitted/yaml-yugi.issue.md) (identical to the posted text, checked after posting) |
-| Response | none yet |
-| Affected features | A (card names and texts in more languages); in part I (via YGOJSON) |
-| Remaining requirements | Konami/Studio Dice/SHUEISHA/TV TOKYO hold the rights in card text; the maintainer has said he cannot speak for them. Yugipedia (CC BY-SA) for text drawn from it. Attribution as they ask. |
+| Status | **Resolved** within the scope of the maintainer's clarification; issue closed by us on 29 Dec 2026, 17:03:37 UTC |
+| Affected features | A (card names, texts and regional printings in more languages); in part I (via YGOJSON) |
+| Required attribution | Appreciated, with a link; it must not imply endorsement of, or support for, OpenYuGi. Implemented: see "Implementation" below. |
 
-**Context, not permission:** on 4 December 2026 the maintainer answered another project (GoldTCG) in
-<https://github.com/DawnbrandBots/yaml-yugi/issues/436#issuecomment-7398014647>. He said that data under `/data`
-and on GitHub Pages is aggregated data and not part of the AGPL source code, and that it may be used as the
-requester wishes, which is preferable to hammering the wiki. He added that accuracy is not guaranteed, that he cannot
-speak for the copyright holders of card text, and that request quotas are GitHub's. Issue 450 asks whether that also
-covers this fork's use. Until he answers, the statement to someone else is recorded as context only.
+**Maintainer's response** (kevinlul, 29 Dec 2026, 16:56:01 UTC,
+<https://github.com/DawnbrandBots/yaml-yugi/issues/450#issuecomment-8193034897>), verbatim:
+
+> Yes, the answer provided in #436 is simply a restatement of what's been in the README for years and applies to all
+> downstream clients. I don't see how your second question matters as you already said you're not using any AGPL code
+> in your project. Attribution is appreciated (e.g. https://www.ygoprog.com) but should not imply endorsement or support
+> being provided for your application.
+
+**Our reply** (29 Dec 2026, 17:03:36 UTC,
+<https://github.com/DawnbrandBots/yaml-yugi/issues/450#issuecomment-8193251195>), verbatim:
+
+> Thanks for clearing that up! Sorry for the noise, the README and your answer in #436 already covered it and I should
+> have just taken them at their word. We'll credit YAML Yugi with a link to the repo, worded so it doesn't suggest any
+> endorsement or support from your side. Closing this.
+
+**Existing documentation that already answered it** (we should have found and relied on it first):
+
+- README of <https://github.com/DawnbrandBots/yaml-yugi> (checked 29 Dec 2026): "Most card text is © Studio
+  Dice/SHUEISHA, TV TOKYO, KONAMI. They can be found under `/data` and aggregations are published to GitHub Pages. The
+  remaining files — the actual source code of this stage of the pipeline — are available under the GNU Affero General
+  Public License 3.0 or later."
+- Maintainer's answer to another project in #436 (4 Dec 2026,
+  <https://github.com/DawnbrandBots/yaml-yugi/issues/436#issuecomment-7398014647>): the data under `/data` and on GitHub
+  Pages is aggregated data, not part of the pipeline's source code; it may be used as one wishes, which is preferable
+  to hammering the wiki; accuracy is not guaranteed; he cannot speak for the copyright holders of card text; request
+  quotas are GitHub's.
+
+**What this resolves, and what it does not**
+
+| Layer | Position |
+| --- | --- |
+| YAML Yugi's source code (pipeline) | AGPL-3.0-or-later. **Not used**: OpenYuGi has its own parser (`src/services/multisource/yaml_yugi.py`), checked on 29 Dec 2026 against the pipeline's Python files; no code was copied. The AGPL therefore does not reach OpenYuGi through this integration. |
+| Generated and aggregated data (`cards.json` on GitHub Pages) | Not part of the AGPL-licensed code (README). The maintainer allows downstream clients to use it as they wish (#436, confirmed for all downstream clients in #450). |
+| Factual card and printing information | Covered by that answer as far as YAML Yugi is concerned. |
+| Card texts | © Studio Dice/SHUEISHA, TV TOKYO, KONAMI. **Not resolved by the maintainer**, who cannot speak for them. OpenYuGi's position is the same as for the card texts it already shows from YGOPRODeck: shown for identification, credited to Konami. |
+| Konami's rights in names, texts and artwork | Unchanged. No artwork comes from YAML Yugi. |
+| Text drawn from Yugipedia | CC BY-SA, as before. |
+| Accuracy | Not guaranteed by YAML Yugi; OpenYuGi's validation and shrink guards stay. |
+| Request volume | GitHub's limits apply; OpenYuGi downloads at most once a day with conditional requests. |
+
+**Implementation of the conditions:** attribution in Settings → About (data sources), in `docs/` and in the upstream
+contribution, worded as a credit only: "Card names, texts and printings in other languages: YAML Yugi
+(github.com/DawnbrandBots/yaml-yugi). OpenYuGi is not affiliated with or supported by YAML Yugi." See the commits
+that reference this section.
 
 ## 2. YGOJSON
 
@@ -56,6 +96,20 @@ covers this fork's use. Until he answers, the statement to someone else is recor
 | Response | none yet. The other request there (#11, commercial, 2 Dec 2026) had no answer either on 29 Dec 2026. |
 | Affected features | I (historical card pools); historical formats in K without the engine |
 | Remaining requirements | Yugipedia (CC BY-SA), YGOPRODeck, YAML Yugi (request 1) for the parts drawn from them; Konami for card data. A minimum interval or conditional download if asked. |
+
+**Follow-up we posted** (29 Dec 2026, <https://github.com/iconmaster5326/YGOJSON/issues/12#issuecomment-8193296740>),
+verbatim:
+
+> Quick follow-up: I just noticed the README already says how to fetch individual.zip in an automated way, so my fourth
+> question is answered, sorry for missing that. What I couldn't find is which terms apply to the generated data itself:
+> is it meant to be covered by the MIT licence along with the code? And if you'd like attribution, I'm happy to add it.
+
+**Existing documentation** (checked 29 Dec 2026): the README lists the data sources (YGOPRODECK, Yaml Yugi, Yugipedia)
+and invites automated use: "To get the ZIP files in an automated fashion, fetch the following URLs: … individual.zip".
+`LICENSE` is MIT and speaks of "this software and associated documentation files"; it does not mention the generated
+data. No issue, open or closed, answers the data question (#11, a commercial question from another project, has no
+answer either). **Resolved:** automated downloading of the release asset is intended by the author. **Unresolved:**
+the terms of the generated data. Feature I stays withheld until that is answered.
 
 ## 3. Project Ignis (BabelCDB, LFLists): manual steps
 
@@ -75,6 +129,21 @@ issue on BabelCDB or CardScripts.
 | Affected features | the duel engine and everything that needs it (also needs request 6); with LFLists, historical ban lists for I |
 | Remaining requirements | Konami's rights; AGPL conditions of ygopro-core, CardScripts and Distribution (§13 included), whatever BabelCDB's answer is |
 
+**Existing documentation reviewed before recommending the Discord message** (29 Dec 2026):
+
+- BabelCDB README: questions belong on Discord, no issues; no licence statement; no `LICENSE`/`COPYING` file.
+- LFLists: no README, no licence file.
+- Distribution README: "All assets for the game, except card images. See LICENSE and COPYING in each folder for proper
+  credits, copyright, and rules for redistribution." Distribution has only a root `LICENSE` (AGPL-3.0, no exceptions or
+  notes about data). BabelCDB is included there as the submodule `expansions` and has no licence file of its own; the
+  `lflists` folder only holds `.gitkeep`.
+- Project Ignis website and FAQ: no licence or data terms; the FAQ points to Discord.
+- No open or closed GitHub issue in BabelCDB, LFLists, Distribution or CardScripts asks about licensing.
+
+**Unresolved, precisely:** which terms apply to the BabelCDB databases and the LFLists files: the Distribution's
+AGPL-3.0 (the folder rule points to licence files that do not exist for them), or something else. The Discord
+message was narrowed to this question.
+
 ## 4. TCGTracking: manual steps
 
 Not submitted, because the request goes through a web form and Claude Code has no browser access in this environment.
@@ -92,6 +161,22 @@ Not submitted, because the request goes through a web form and Claude Code has n
 | --- | --- |
 | Affected features | B (cross-reference evidence), C (conflict column in the price review) |
 | Remaining requirements | TCGplayer's and CardTrader's rights in the mappings (see request 5); Konami's rights |
+
+**Existing documentation reviewed** (29 Dec 2026):
+
+- API page <https://openapi.tcgtracking.com/?tab=docs>: "Free, open access - no API key needed"; CORS for browser
+  JavaScript; caching guidance ("Cache static product data locally (7+ days)"); per-endpoint cache times; footer "Data
+  from TCGPlayer, Manapool (Magic), & CardTrader"; "CardTrader: ~87-95% match rate across games. Includes Cardmarket
+  IDs, …". No rate limit, attribution, reuse or redistribution statement.
+- Terms <https://tcgtracking.com/terms.php> (15 Dec 2026): no mention of the API; section 5: content "may not be copied,
+  modified, or redistributed without prior written permission".
+- Disclaimer <https://tcgtracking.com/disclaimer.php>: about mail tracking and integrations; nothing on the API.
+
+**Resolved by the documentation:** fetching the Open TCG API from third-party software, without a key, and caching
+static data for 7+ days is what the operator describes and recommends; OpenYuGi's weekly, ETag-based fetching stays
+within that. **Unresolved, precisely:** whether showing the CardTrader-derived Cardmarket links to an app's users
+(the reason for a match, conflicts in a price review) is allowed, given section 5, and whether TCGTracking may permit
+it for CardTrader's data. The contact-form message was narrowed to these two questions.
 
 ## 5. CardTrader
 
