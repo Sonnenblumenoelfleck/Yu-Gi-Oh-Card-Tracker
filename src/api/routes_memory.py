@@ -40,7 +40,7 @@ def _status() -> MemoryStatus:
 def _set_mode(mode: str) -> None:
     from src.core.config import config_manager
 
-    config_manager.set_values({"low_memory_mode": mode})
+    config_manager.set_low_memory_mode(mode)
 
 
 @router.get("/settings/memory", response_model=MemoryStatus)
