@@ -5,7 +5,7 @@
 | Recipient | iconmaster5326, author of YGOJSON |
 | Verified contact | <https://github.com/iconmaster5326/YGOJSON/issues> (issues are enabled; repository licence MIT, checked 27 Dec 2026) |
 | Recommended channel | GitHub issue |
-| Status | Not sent. No permission given. |
+| Status | **Submitted 29 Dec 2026** as https://github.com/iconmaster5326/YGOJSON/issues/12. No answer yet; no permission given. See [Request-log.md](../Request-log.md). |
 
 ## What the software does (checked against release/2026-12-complete, f22be9ee)
 
@@ -28,8 +28,9 @@
 - **REST and MCP:** with an API key: `GET /api/v1/editions` (editions with their release date in a region, by code,
   name or year), `GET /api/v1/editions/choices` and `POST /api/v1/editions/pool` (a pool in words and how many cards
   it allows). There are no MCP tools for editions.
-- **Private and public installations:** most servers are private. On a publicly reachable server, anyone with an
-  account has the access above.
+- **Private and public installations:** each owner decides whether their server is used only privately or is
+  reachable from the internet; the software allows both. On a reachable server, anyone with an account has the access
+  above.
 - **Whole-server backups:** the extract (`data/sources/`) and the edition index are left out of backups and rebuilt.
 - **Redistribution of the complete dataset:** the project does not redistribute the archive or the extract in the
   repository, releases or images, and does not intend to.
@@ -65,44 +66,7 @@ YGOJSON is built from Yugipedia (CC BY-SA), YGOPRODeck and YAML Yugi. Its answer
 is © Konami. Where the release facts came from Yugipedia, CC BY-SA attribution and share-alike may still apply; where
 they came from YAML Yugi, request 1 covers them.
 
-## Message
+## Submitted message
 
-**Title:** Permission question: using individual.zip in a self-hosted, MIT-licensed collection tracker
-
-> Hello,
->
-> I maintain a fork of OpenYuGi, an open-source Yu-Gi-Oh! collection tracker under the MIT licence:
-> https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker
-> (original project: https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker).
->
-> OpenYuGi is a self-hosted web application. Whoever installs it runs a server, which can have several accounts and
-> is used in a browser. The fork uses YGOJSON's `individual.zip` to know which cards were released in which region on
-> which day, so that decks can be built and checked for older formats. Before offering this to the original
-> project, I would like to ask whether that is fine with you, and on which terms:
->
-> - **Download and caching:** each server downloads the release asset itself, with a User-Agent naming the project.
->   This happens automatically once when it first builds its indexes, and again only when an administrator rebuilds
->   them. The archive is reduced to release facts and then deleted: per set and locale, the set-code prefix, release
->   date, language and printed cards (password and number suffix). Card texts are not kept.
-> - **Display:** the people with an account on that server see release dates, regional set codes and card pools of a
->   past day. They can also read them through the server's REST API.
-> - **Private and public servers:** most installations are private. An owner can make one publicly reachable.
-> - **No redistribution by the project:** the dataset is not included in the repository, releases or images, and the
->   project does not run a server that offers it.
-> - The integration code is public:
->   https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker/blob/release/2026-12-complete/src/services/history/sources.py
->
-> My questions:
->
-> 1. May an MIT-licensed, self-hosted application download, cache and process the data this way, and show what it
->    derives from it to the authorized users of each server, including through its API?
-> 2. Does your answer differ for a server that is publicly accessible?
-> 3. Is YGOJSON's MIT licence meant to cover the generated data as well? Which attribution would you like?
-> 4. The download is currently not conditional. Would you prefer a minimum interval, or a check of the release's
->    ETag first?
->
-> I understand that parts of the data come from Yugipedia (CC BY-SA), YGOPRODeck and YAML Yugi, and that card data
-> belongs to Konami. I am only asking about your own work. If you would rather it were not used this way, I will
-> keep it out of the original project.
->
-> Thank you for YGOJSON.
+Submitted on 29 December 2026 as https://github.com/iconmaster5326/YGOJSON/issues/12, title: **Permission question: individual.zip in an open-source, self-hosted collection tracker (OpenYuGi)**. The exact text is in
+[ygojson.issue.md](../submitted/ygojson.issue.md).

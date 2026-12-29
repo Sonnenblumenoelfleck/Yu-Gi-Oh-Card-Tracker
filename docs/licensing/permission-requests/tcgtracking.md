@@ -5,7 +5,7 @@
 | Recipient | TCGTracking LLC, operator of <https://openapi.tcgtracking.com/> |
 | Verified contact | Contact form <https://tcgtracking.com/contact.php>; choose **"Developer Request"**. The Terms (<https://tcgtracking.com/terms.php>, last updated 15 Dec 2026, section 9) name it as "Online Support". No email address is published. Postal address in the Terms: TCGTracking LLC, PO Box 50957, Greenwood, SC 29649. |
 | Recommended channel | Contact form, type "Developer Request" |
-| Status | Not sent. No permission given. The source is **off by default** in the fork, which is not permission either. |
+| Status | Not submitted: needs the contact form in a browser, which Claude Code cannot use. Manual steps in [Request-log.md](../Request-log.md). No permission given. |
 
 ## What we found (27 Dec 2026)
 
@@ -33,8 +33,9 @@
 - **REST and MCP:** the same reasons through `GET /api/v1/prices/value` (also the MCP tool `prices_value`). The price
   review conflicts through `GET /api/v1/prices/review`. A single row is never the whole mapping table, and no route
   returns the table.
-- **Private and public installations:** most servers are private. On a publicly reachable server, anyone with an
-  account has the access above.
+- **Private and public installations:** each owner decides whether their server is used only privately or is
+  reachable from the internet; the software allows both. On a reachable server, anyone with an account has the access
+  above.
 - **Whole-server backups:** the cached mapping (`data/sources/`) is left out of backup files. Restoring a backup keeps
   the copy the server already has.
 - **Redistribution of the complete dataset:** the project never redistributes the mapping in the repository, releases
@@ -97,7 +98,8 @@ or what those companies allow it to pass on. Card data is © Konami.
 >   as the reason for a match, and where CardTrader's link contradicts Cardmarket's list. They can also read this per
 >   printing through the server's REST API and an optional MCP server for AI assistants. No route returns the whole
 >   mapping.
-> - **Private and public servers:** most installations are private. An owner can make one publicly reachable.
+> - **Private and public servers:** each owner decides whether their server is used only privately or is reachable
+>   from the internet; the software allows both.
 > - **No redistribution by the project:** the data is not included in the repository, releases or images, and the
 >   project does not run a server that offers it.
 >

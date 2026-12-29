@@ -6,7 +6,7 @@
 | Verified contact | <https://github.com/DawnbrandBots/yaml-yugi/issues> (issues are enabled; repository licence AGPL-3.0, checked 27 Dec 2026) |
 | Alternative | DawnbrandBots Discord, linked on <https://github.com/DawnbrandBots>: <https://discord.gg/c3BPj2xESR> (the organisation's server, not specific to YAML Yugi) |
 | Recommended channel | GitHub issue (public and on record) |
-| Status | Not sent. No permission given. |
+| Status | **Submitted 29 Dec 2026** as https://github.com/DawnbrandBots/yaml-yugi/issues/450. No answer yet; no permission given. See [Request-log.md](../Request-log.md). |
 
 ## What the software does (checked against release/2026-12-complete, f22be9ee)
 
@@ -30,8 +30,9 @@
   `GET /api/v1/app/catalog/{version}/texts?language=…`, returns the texts of the whole catalog in one language,
   because the browser app loads them that way. An account on that server can therefore obtain the merged texts of a
   language in one request. The MCP tools read single cards and searches.
-- **Private and public installations:** most servers are private. An owner may still make one publicly reachable,
-  with open registration, and then anyone who registers has the access above.
+- **Private and public installations:** each owner decides whether their server is used only privately or is
+  reachable from the internet; the software allows both, including open registration. On a reachable server with open
+  registration, anyone who registers has the access above.
 - **Whole-server backups:** an administrator's backup of the server contains the merged card databases (`data/db/`),
   and with them the texts from YAML Yugi. It does not contain the raw file (`data/sources/`). Backups stay with the
   owner.
@@ -71,49 +72,7 @@ Card names and texts are © Studio Dice/SHUEISHA, TV TOKYO, KONAMI, as their rep
 Yugipedia is CC BY-SA. Their answer covers only their own work: the compilation, the structure, translations of their
 own, and their code.
 
-## Message
+## Submitted message
 
-**Title:** Permission question: using cards.json in a self-hosted, MIT-licensed collection tracker
-
-> Hello,
->
-> I maintain a fork of OpenYuGi, an open-source Yu-Gi-Oh! collection tracker under the MIT licence:
-> https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker
-> (original project: https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker).
->
-> OpenYuGi is a self-hosted web application. Whoever installs it runs a server, which can have several accounts and
-> is used in a browser, also from other devices. The fork uses YAML Yugi's `cards.json` for card names, texts and
-> regional printings in more languages. Before offering this to the original project, I would like to ask whether
-> you permit it, and on which terms. Here is exactly what the software does:
->
-> - **Download and caching:** each server downloads `cards.json` itself, with conditional requests and a User-Agent
->   naming the project, and keeps it and a reduced extract locally.
-> - **Automatic updates:** once a day by default; the owner can switch them off.
-> - **Processing:** the extract is merged into the server's own card databases.
-> - **Display:** the people with an account on that server see names, texts and printings in their language. They
->   can also read them through the server's REST API, and with it through an optional MCP server for AI assistants.
->   One API route returns the texts of the whole catalog in one language, because the web app loads them that way.
-> - **Multiplayer duels:** both players see the names and texts of the cards in play, including a guest without an
->   account who joined through a room's link.
-> - **Private and public servers:** most installations are private. An owner can make one publicly reachable, for
->   example with open registration.
-> - **Backups:** an administrator's backup of the server contains its merged card databases. It is not published.
-> - **No redistribution by the project:** the dataset is not included in the repository, releases or images, and the
->   project does not run a server that offers it.
-> - The integration code is public:
->   https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker/blob/release/2026-12-complete/src/services/multisource/yaml_yugi.py
->
-> My questions:
->
-> 1. May an MIT-licensed, self-hosted application download, cache, update daily, process and display the data in
->    this way to the authorized users of each server and to the players of its duels, including through its API?
-> 2. Does your answer differ for a server that is publicly accessible?
-> 3. Does the repository's AGPL-3.0 apply to the generated data in `cards.json`? If so, does this use make the
->    application or a server running it a covered work, in your view?
-> 4. Which attribution would you like, and where?
->
-> I understand that card texts belong to Konami and the other rights holders, and that you cannot license those. I
-> am only asking about your own work. If you would rather this data were not used this way, I will keep it out of
-> the original project.
->
-> Thank you for YAML Yugi.
+Submitted on 29 December 2026 as https://github.com/DawnbrandBots/yaml-yugi/issues/450, title: **Does the #436 answer cover an open-source, self-hosted collection tracker (OpenYuGi)?**. The exact text is in
+[yaml-yugi.issue.md](../submitted/yaml-yugi.issue.md). It refers to the maintainer's public answer in #436 (4 Dec 2026, to another project). That answer is **not** taken as permission for this fork; the issue asks for confirmation.

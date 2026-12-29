@@ -6,7 +6,7 @@
 | When to send | **Only if** TCGTracking answers that the CardTrader links are not theirs to permit, or does not answer. If TCGTracking's permission covers them, this request is not needed. |
 | Verified contact | **Not verified.** On 27 Dec 2026, cardtrader.com refused automated reading of its API documentation, terms and contact page (HTTP 403), and <https://github.com/CardTrader> has no public repositories or contact. Please open <https://www.cardtrader.com> in a browser yourself and use the contact or support page linked there. Check also whether their API terms already cover this use. |
 | Recommended channel | The contact or support form on cardtrader.com (to be confirmed by you in the browser) |
-| Status | Not sent. No permission given. |
+| Status | Waiting: send only after TCGTracking has answered (or if it does not answer). See [Request-log.md](../Request-log.md). No permission given. |
 
 ## What the software does (checked against release/2026-12-complete, f22be9ee)
 
@@ -65,7 +65,8 @@ Cardmarket's and TCGplayer's own product numbers and data stay theirs. Card data
 >   as the reason for a match, and where your link contradicts Cardmarket's list. They can also read this per
 >   printing through the server's REST API and an optional MCP server for AI assistants. No route returns the whole
 >   mapping.
-> - **Private and public servers:** most installations are private. An owner can make one publicly reachable.
+> - **Private and public servers:** each owner decides whether their server is used only privately or is reachable
+>   from the internet; the software allows both.
 > - **No redistribution by the project:** the data is not included in the repository, releases or images, and the
 >   project does not run a server that offers it.
 >

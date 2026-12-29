@@ -5,7 +5,7 @@
 | Recipient | DJ-Cat-N-Cheese, maintainer of the original OpenYuGi (MIT) |
 | Verified contact | <https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker/issues> (issues are enabled, discussions are not; repository licence MIT, checked 27 Dec 2026) |
 | Recommended channel | GitHub issue in the original project (a question before any pull request) |
-| Status | Not sent. No acceptance given. Until there is one, nothing that integrates the duel engine is offered upstream. |
+| Status | **Submitted 29 Dec 2026** as https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker/issues/760. No answer yet; no permission given. See [Request-log.md](../Request-log.md). |
 
 ## Why this is needed
 
@@ -47,36 +47,7 @@ needs Project Ignis' answer (request 3).
 
 The AGPL conditions themselves, Project Ignis' terms for BabelCDB, and Konami's rights in card data.
 
-## Message (GitHub issue)
+## Submitted message
 
-**Title:** Question before a PR: would you accept an optional duel engine that is AGPL-licensed?
-
-> Hello,
->
-> my fork (https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker) has an optional duel engine:
-> edo9300's ygopro-core with Project Ignis' CardScripts, both AGPL-3.0. Before preparing any pull request for it, I
-> would like to know whether you would accept an AGPL component in OpenYuGi at all, and on which terms.
->
-> How it is built in the fork:
->
-> - The engine runs only in a separate process, `duel_service/`, which is our own code licensed AGPL-3.0-or-later.
->   The web server never loads the engine; they talk over a small documented protocol.
-> - Nothing is downloaded unless the server's owner installs the engine. Installing fetches and builds pinned
->   commits. Updates fetch the current upstream state, by hand or automatically every 7 or 30 days if the owner
->   enables it (off by default). Each update is checked with a test duel, and the previous version is kept.
-> - Nothing from the engine is committed or included in release archives, and frozen builds would not contain it.
-> - Because OpenYuGi is a self-hosted web app with several accounts, and duel rooms can be joined by guests through
->   a link, the AGPL's network clause applies. Every user, guests included, is offered the exact source at
->   `/duel/licenses` without signing in.
-> - The engine is also reachable through the REST API and an MCP tool for simulations.
-> - The MIT licence of the existing code stays as it is.
->
-> The details, including the conservative reading that an installation with the engine may be one AGPL work as a
-> whole, are here:
-> https://github.com/Sonnenblumenoelfleck/Yu-Gi-Oh-Card-Tracker/blob/release/2026-12-complete/docs/DuelEngine-Licensing.md
->
-> The card databases (Project Ignis' BabelCDB) state no licence. I am asking Project Ignis separately, and would not
-> submit anything that depends on them without their answer.
->
-> If you would rather keep OpenYuGi free of AGPL components, that is completely fine. The engine then stays in my
-> fork, and I will only offer engine-free parts. Thank you!
+Submitted on 29 December 2026 as https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker/issues/760, title: **Question before a PR: would you accept an optional duel engine that is AGPL-licensed?**. The exact text is in
+[upstream-agpl.issue.md](../submitted/upstream-agpl.issue.md). It refers to #636, where the original project removed Ultralytics (AGPL), and says that the fork's AGPL reading is its own and has not been reviewed by a lawyer.

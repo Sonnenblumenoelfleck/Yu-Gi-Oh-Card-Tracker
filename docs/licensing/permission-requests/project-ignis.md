@@ -7,7 +7,7 @@
 | Discord invite | **Not verified.** <https://projectignis.github.io/> and its FAQ mention "our Discord server" but give no invite link. Please take the invite from the official site or the EDOPro launcher yourself, and do not use one from a third-party page. |
 | Recommended channel | Project Ignis Discord (a general or support channel, or a direct message to a staff member). **Do not open a GitHub issue on BabelCDB or CardScripts.** |
 | Organisation | <https://github.com/ProjectIgnis> (site <https://projectignis.github.io/>) |
-| Status | Not sent. No permission given. |
+| Status | Not submitted: needs the Project Ignis Discord, which Claude Code cannot use. Manual steps in [Request-log.md](../Request-log.md). No permission given. |
 
 ## Licences as found (27 Dec 2026)
 
@@ -49,8 +49,8 @@ LFLists state no licence, so without permission there is none.
     duel state with the names and texts of the cards in play, and the name search for declarations.
   - The MCP tool `deck_simulate` returns only results (win rates), no card data.
   - `/duel/licenses` is public and names the exact commits.
-- **Private and public installations:** most servers are private. An owner may make one publicly reachable. Duel
-  rooms can then be joined by anyone who has a room's link.
+- **Private and public installations:** each owner decides whether their server is used only privately or is
+  reachable from the internet; the software allows both. Duel rooms can be joined by anyone who has a room's link.
 - **Whole-server backups:** the duel bundles (`data/duel/`) are left out of backups.
 - **Redistribution of the complete dataset:** the project never redistributes the databases in the repository,
   releases or images, and does not intend to.
@@ -128,8 +128,8 @@ of the core, CardScripts and Distribution apply regardless of this request, incl
 >   guest without an account who joined a duel room by link. Where the server's own card database has a text, that
 >   one is shown, and yours otherwise. Declaring a card searches your card names. The same information is available
 >   through the server's REST API for its duels.
-> - **Private and public servers:** most installations are private. An owner can make one publicly reachable, and a
->   duel room's link can be shared.
+> - **Private and public servers:** each owner decides whether their server is used only privately or is reachable
+>   from the internet; the software allows both, and a duel room's link can be shared.
 > - **No redistribution by the project:** the databases are never included in the repository, releases or images,
 >   and the project does not run a server that offers them.
 >

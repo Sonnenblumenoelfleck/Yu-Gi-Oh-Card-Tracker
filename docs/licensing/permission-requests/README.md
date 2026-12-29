@@ -1,8 +1,11 @@
-# Permission requests (prepared, not sent)
+# Permission requests
+
+**Status (29 Dec 2026):** 1, 2 and 6 were submitted as GitHub issues; 3 and 4 wait for the owner to send them
+by hand (Discord, contact form); 5 waits for TCGTracking's answer. What was sent and every answer:
+[../Request-log.md](../Request-log.md).
 
 Prepared on 27 December 2026, and revised the same day against the consolidated release
-(`release/2026-12-complete`, f22be9ee), for the owner of the fork to send by hand. **None of them has been sent, and
-no permission has been granted.** Until a written answer allows a use, the features that depend on it stay in the
+(`release/2026-12-complete`, f22be9ee), for the owner of the fork. **No permission has been granted.** Until a written answer allows a use, the features that depend on it stay in the
 fork and are not offered upstream ([Upstream-contributions.md](../Upstream-contributions.md)).
 
 This is a technical description of what the software does with each resource. It is not legal advice.
@@ -31,9 +34,9 @@ rented machine, and people use it in a browser, also from other devices. In the 
   **guest without an account**.
 - **REST API and MCP:** accounts can make API keys (`read`, `write`, `admin`). An optional MCP server lets an AI
   assistant use the REST API with such a key.
-- Most installations are **private**, used by one person or a household. The software does not prevent an owner from
-  making a server **publicly reachable** on the internet, with open registration or with duel rooms whose link is
-  shared publicly. The project does not run a public instance.
+- Each owner decides whether a server is used **privately** (by one person or a household, for example) or is
+  **publicly reachable** on the internet. The software allows both, including open registration and duel rooms whose
+  link is shared publicly. The project does not run a public instance.
 
 ## Terms used in every request
 
