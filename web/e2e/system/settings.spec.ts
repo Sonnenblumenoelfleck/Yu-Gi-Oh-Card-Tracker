@@ -471,6 +471,9 @@ test("About names the licenses, where the pictures come from, and where a proble
   await openSignedIn(page, "/settings?tab=about");
   await expect(part(page).getByText("YGOPRODeck, YGOResources, Yugipedia")).toBeVisible();
   await expect(part(page).getByText(/not made or approved by Konami/)).toBeVisible();
+  const yamlYugi = part(page).getByRole("listitem").filter({ hasText: "Cards in other languages" });
+  await expect(yamlYugi).toContainText("YAML Yugi, an independent project that does not endorse or support OpenYuGi");
+  await expect(yamlYugi.getByRole("link")).toHaveAttribute("href", "https://github.com/DawnbrandBots/yaml-yugi");
   await expect(part(page).getByRole("link", { name: "MIT" })).toHaveAttribute("href", /\/LICENSE$/);
   await expect(part(page).getByRole("listitem").filter({ hasText: "Report a problem" }).getByRole("link")).toHaveAttribute("href", /\/issues\/new$/);
   await expectNoSidewaysScroll(page);

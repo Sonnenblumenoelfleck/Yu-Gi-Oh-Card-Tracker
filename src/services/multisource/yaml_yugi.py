@@ -3,10 +3,12 @@
 Source: https://dawnbrandbots.github.io/yaml-yugi/cards.json
 Project: https://github.com/DawnbrandBots/yaml-yugi
 
-Licensing: the YAML Yugi pipeline code is AGPL-3.0; the card texts are
-(c) Studio Dice/SHUEISHA, TV TOKYO, KONAMI. OpenYuGi never redistributes the
-data: it is downloaded at runtime into the local, git-ignored ``data/``
-directory of each installation.
+Licensing: OpenYuGi uses only YAML Yugi's aggregated data, which is not part
+of its AGPL-3.0 pipeline code and which its maintainer allows downstream clients
+to use (DawnbrandBots/yaml-yugi#436, #450); none of the pipeline code is used.
+The card texts are (c) Studio Dice/SHUEISHA, TV TOKYO, KONAMI. OpenYuGi never
+redistributes the data: it is downloaded at runtime into the local, git-ignored
+``data/`` directory of each installation. Credited in Settings -> About.
 
 The full bulk file is ~110 MB and contains many languages OpenYuGi does not
 use. After a successful download it is reduced to a compact, validated
