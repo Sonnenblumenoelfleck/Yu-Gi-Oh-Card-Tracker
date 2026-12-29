@@ -19,6 +19,7 @@ export function About() {
         <Row title="Qwen3-VL 2B" detail="Second look at hard cards, only if you download it. Apache License 2.0" figure={link("https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF", "Hugging Face")} />
         <Row title="llama.cpp" detail="Runs the second look, downloaded with it. MIT License" figure={link("https://github.com/ggml-org/llama.cpp", "GitHub")} />
         <Row title="Card pictures" detail="YGOPRODeck, YGOResources, Yugipedia" />
+        <Row title="Cards in other languages" detail="Names, texts and printings from YAML Yugi, an independent project that does not endorse or support OpenYuGi" figure={link("https://github.com/DawnbrandBots/yaml-yugi", "GitHub")} />
       </List>
       <p className="small">A fan project, not made or approved by Konami. Names and card pictures belong to their owners.</p>
     </>

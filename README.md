@@ -566,7 +566,9 @@ This is a fan-made, open-source project. It is **not** affiliated with, endorsed
 Data sources: card metadata and images from [YGOPRODeck](https://ygoprodeck.com/api-guide/)
 (cached locally, daily refresh, well below the 20 requests/second limit);
 localized names, texts and printings from [YAML Yugi](https://github.com/DawnbrandBots/yaml-yugi)
-(pipeline AGPL-3.0, card texts © Konami et al.); reference prices from
+(its aggregated data, which its maintainer allows downstream clients to use; YAML Yugi's own pipeline code is AGPL-3.0
+and is not part of OpenYuGi; card texts © Konami et al.; YAML Yugi does not endorse or support OpenYuGi);
+reference prices from
 Cardmarket's public product catalog and price guide downloads. All of this data
 is downloaded at runtime into the git-ignored `data/` directory of each
 installation; none of it is redistributed by this repository.
