@@ -274,6 +274,8 @@ test("on another page the logo leads to Home and calls nobody by that; with less
 test("on a quiet day it walks over the bar, takes no room and leaves with the page", async ({ page }) => {
   await ownCollection(page, "Walk", [DRAGON, KNIGHT]);
   await nothingWaits(page);
+  // Kept edits that other tests leave on the same server would add their note under the page while it is measured.
+  await page.route("**/api/v1/recovery", (route) => route.fulfill({ json: { files: [] } }));
   await page.addInitScript(() => {
     localStorage.setItem("openyugi-guest", JSON.stringify({ since: "2026-01-01", marks: {} }));
     Math.random = () => 0.1;

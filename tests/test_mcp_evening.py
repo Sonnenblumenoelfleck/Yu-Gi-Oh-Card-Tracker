@@ -542,7 +542,7 @@ def test_the_list_of_tools_stays_short():
             return (await client.list_tools()).tools
 
     tools = [t.model_dump(mode="json", by_alias=True, exclude_none=True) for t in run(listing())]
-    assert len(json.dumps(tools, ensure_ascii=False, separators=(",", ":"))) < 75_000  # with the tools for decks to suggest, for the orders of other shops and for changing an order
+    assert len(json.dumps(tools, ensure_ascii=False, separators=(",", ":"))) < 76_000  # fork: +1,000 for deck_simulate (docs/MCP.md)  # with the tools for decks to suggest, for the orders of other shops and for changing an order
     assert not re.search(r'"title":|"type": "null"}\], "default": null', json.dumps([t["inputSchema"] for t in tools]))
     move = next(t for t in tools if t["name"] == "collection_move_entry")["inputSchema"]
     assert "to_storage" in move["required"] and {"type": "null"} in move["properties"]["to_storage"]["anyOf"]  # null has a meaning here

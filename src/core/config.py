@@ -117,6 +117,13 @@ class ConfigManager:
     def get_value(self, key: str, default: Any = None) -> Any:
         return self.config.get(key, default)
 
+    def get_low_memory_mode(self) -> str:
+        """Low Memory mode (src/services/memory_budget.py): auto, on or off. The same methods as upstream's."""
+        return self.get_value("low_memory_mode", "auto")
+
+    def set_low_memory_mode(self, mode: str) -> None:
+        self.set_values({"low_memory_mode": mode})
+
     def set_values(self, values: Dict[str, Any]) -> None:
         """Atomically update several plain settings (data sources, pricing, scheduler)."""
         with self._lock:
