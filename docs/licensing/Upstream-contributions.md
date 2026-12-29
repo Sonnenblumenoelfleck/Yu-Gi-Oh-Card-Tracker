@@ -67,7 +67,7 @@ running it in a separate process; publishing only the application's source.
 | Update jobs in child processes | `contrib/job-child-processes` | [#743](https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker/pull/743) | – | merged 27 Dec 2026 with maintainer fixes | own code | – | none |
 | D Low Memory mode | `contrib/low-memory-mode` | [#755](https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker/pull/755) (+ [#758](https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker/pull/758)) | – | merged 29 Dec 2026, with the repairs of #758 | own code | – | bring #758's repairs into the fork |
 | E Accounts (multi-user) | `contrib/multi-user` | [#756](https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker/pull/756) (draft) | head abe1469e: 27 passed; 1 WebKit test failed (`tapBack.spec.ts:91`, not touched by the PR; upstream `main` shows the same kind of single failures) | none yet | own code | – | wait for review; F, G, H build on it |
-| A Card texts in more languages | `contrib/multilingual` (new, from current upstream) | to be opened | – | – | YAML Yugi resolved | – | port onto the React app; tests; attribution |
+| A Card texts in more languages | (to be created from current upstream) | not yet: design question [#761](https://github.com/DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker/issues/761) asked first (29 Dec 2026; text in [submitted/upstream-regional-printings.issue.md](submitted/upstream-regional-printings.issue.md)) | – | – | YAML Yugi resolved | #761 | upstream's planner deliberately never brings in new regional codes (`catalog_auto._listed_by_yugipedia`), and YAML Yugi's regional lists come mostly from Yugipedia; a PR waits for the maintainer's choice (Yugipedia lists, YAML Yugi opt-in, or neither) |
 
 ## Permission requests
 
