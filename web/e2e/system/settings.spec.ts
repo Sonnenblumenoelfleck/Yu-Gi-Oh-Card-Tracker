@@ -474,6 +474,9 @@ test("About names the licenses, where the pictures come from, and where a proble
   const yamlYugi = part(page).getByRole("listitem").filter({ hasText: "Cards in other languages" });
   await expect(yamlYugi).toContainText("YAML Yugi, an independent project that does not endorse or support OpenYuGi");
   await expect(yamlYugi.getByRole("link")).toHaveAttribute("href", "https://github.com/DawnbrandBots/yaml-yugi");
+  const ygojson = part(page).getByRole("listitem").filter({ hasText: "Release dates" });
+  await expect(ygojson).toContainText("from YGOJSON, an independent project");
+  await expect(ygojson.getByRole("link")).toHaveAttribute("href", "https://github.com/iconmaster5326/YGOJSON");
   await expect(part(page).getByRole("link", { name: "MIT" })).toHaveAttribute("href", /\/LICENSE$/);
   await expect(part(page).getByRole("listitem").filter({ hasText: "Report a problem" }).getByRole("link")).toHaveAttribute("href", /\/issues\/new$/);
   await expectNoSidewaysScroll(page);

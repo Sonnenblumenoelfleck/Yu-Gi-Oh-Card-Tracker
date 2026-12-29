@@ -2,8 +2,10 @@
 
 * YGOPRODeck ``cardsets.php``: every TCG set name with its set code and TCG release date
   (first English/North American TCG release). One request, cached.
-* YGOJSON (https://github.com/iconmaster5326/YGOJSON, MIT; data derived from Yugipedia,
-  YGOPRODeck and YAML Yugi): per-locale product release dates (European languages, North
+* YGOJSON (https://github.com/iconmaster5326/YGOJSON; code MIT; data derived from Yugipedia,
+  YGOPRODeck and YAML Yugi. Its maintainer claims no licence on the generated data and would
+  like attribution, iconmaster5326/YGOJSON#12; Konami's rights and those of the sources it is
+  built from are not covered by that. Credited in Settings -> About): per-locale product release dates (European languages, North
   America, Japan, ...) and per-locale set-code prefixes. The ~57 MB per-set archive is
   streamed from the zip once and reduced to a small facts file; the archive is deleted.
 

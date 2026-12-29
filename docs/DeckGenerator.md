@@ -66,7 +66,7 @@ In the React app the pool is *Card pool* in the Advisor tab and in the Generator
 | Source | Contents | Use |
 |---|---|---|
 | YGOPRODeck `cardsets.php` | every TCG product with set code and TCG date | North American date; fallback for Europe |
-| YGOJSON (MIT, derived from Yugipedia, YGOPRODeck and YAML Yugi) | per product and locale: set-code prefix, release date, printed cards | European language dates (de/fr/it/es/pt/eu), Japanese/Asian dates, printings |
+| YGOJSON (code MIT; derived from Yugipedia, YGOPRODeck and YAML Yugi; its maintainer claims no licence on the generated data and asks for attribution, [#12](https://github.com/iconmaster5326/YGOJSON/issues/12); credited in Settings → About) | per product and locale: set-code prefix, release date, printed cards | European language dates (de/fr/it/es/pt/eu), Japanese/Asian dates, printings |
 | YAML Yugi (already used since phase 1) | current printings in en/de/fr/it/pt | printings of products newer than the YGOJSON snapshot |
 | OpenYuGi card database | card identities, alternate passwords, English printings | joins |
 

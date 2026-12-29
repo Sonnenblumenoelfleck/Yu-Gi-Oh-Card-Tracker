@@ -568,6 +568,8 @@ Data sources: card metadata and images from [YGOPRODeck](https://ygoprodeck.com/
 localized names, texts and printings from [YAML Yugi](https://github.com/DawnbrandBots/yaml-yugi)
 (its aggregated data, which its maintainer allows downstream clients to use; YAML Yugi's own pipeline code is AGPL-3.0
 and is not part of OpenYuGi; card texts © Konami et al.; YAML Yugi does not endorse or support OpenYuGi);
+release dates and regional printings for historical formats from [YGOJSON](https://github.com/iconmaster5326/YGOJSON)
+(built from YGOPRODeck, YAML Yugi and Yugipedia; its maintainer claims no licence on the generated data);
 reference prices from
 Cardmarket's public product catalog and price guide downloads. All of this data
 is downloaded at runtime into the git-ignored `data/` directory of each
