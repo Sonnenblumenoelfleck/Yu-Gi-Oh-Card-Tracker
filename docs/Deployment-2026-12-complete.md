@@ -237,9 +237,10 @@ systemctl start $SVC
 ```
 
 Tested on a copy of an older installation (4 collections, 374 copies, 8 decks) on Debian 12 / Python 3.11 with
-2 CPUs and 4 GB, from `f22be9ee` with a newly installed venv as in section 3 (the short way above without `pip`
-was not run separately; it relies on the identical requirements): up after 4 s, the old password signs in, collections, decks and `config.json` unchanged, a second
-start changes nothing, after the rollback to `f22be9ee` the data is as before.
+2 CPUs and 4 GB, exactly this way: `f22be9ee` running on its own venv, then the switch and a restart with the same
+venv without `pip` (the venv is unchanged afterwards). Up after 4 s, the old password signs in, collections, decks
+and `config.json` unchanged, a second start changes nothing, after the rollback to `f22be9ee` the data is as
+before. The way with a new venv (section 3) passed as well.
 
 ## Known limitations
 
