@@ -205,6 +205,41 @@ tar -C $APP -xzpf "$BACKUP/openyugi-app.tar.gz"                                 
 rm /etc/systemd/system/$SVC.d/2026-12-complete.conf 2>/dev/null; systemctl daemon-reload; systemctl start $SVC
 ```
 
+## 8. Update from `f22be9ee` to `release/2026-12-29`
+
+For an installation that already runs `release/2026-12-complete` at `f22be9ee` with the venv of section 3. The
+update holds: upstream's repairs of Low Memory mode (#758: a job cancelled or failed while it waits for memory
+frees its slot, limits from the cgroup and the systemd `MemoryMax` above it, "Waiting for free memory" is shown),
+YAML Yugi credited in Settings → About, and the MCP tool `deck_simulate`. No package changed (the requirements are
+identical) and the data version stays 3, so there is no `pip install`, no migration and no automatic backup at
+the start.
+
+```bash
+as_app git -C $APP rev-parse --short HEAD   # f22be9ee
+as_app git -C $APP status --porcelain       # local changes are kept (no reset, no clean)
+systemctl stop $SVC
+mkdir -p "$BACKUP" && tar --exclude="./.venv*" --exclude="./data/duel" --exclude="./data/images" -C "$APP" -czpf "$BACKUP/openyugi-app.tar.gz" .
+as_app git -C $APP rev-parse HEAD > "$BACKUP/git-head.txt"
+as_app git -C $APP fetch fork release/2026-12-29
+as_app git -C $APP switch -c release/2026-12-29 --track fork/release/2026-12-29
+as_app git -C $APP log --oneline -1
+systemctl start $SVC; sleep 20
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/                       # 200
+journalctl -u $SVC -n 60 --no-pager
+```
+
+Rollback (the data is read by `f22be9ee` as it is; tested):
+
+```bash
+systemctl stop $SVC
+as_app git -C $APP switch release/2026-12-complete    # f22be9ee
+systemctl start $SVC
+```
+
+Tested on a copy of an older installation (4 collections, 374 copies, 8 decks) on Debian 12 / Python 3.11 with
+2 CPUs and 4 GB: up after 4 s, the old password signs in, collections, decks and `config.json` unchanged, a second
+start changes nothing, after the rollback to `f22be9ee` the data is as before.
+
 ## Known limitations
 
 - The strategic computer is measured against the Basic AI only (70 % of decided duels at level normal); against
