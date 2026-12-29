@@ -5,7 +5,7 @@
 | Recipient | iconmaster5326, author of YGOJSON |
 | Verified contact | <https://github.com/iconmaster5326/YGOJSON/issues> (issues are enabled; repository licence MIT, checked 27 Dec 2026) |
 | Recommended channel | GitHub issue |
-| Status | **Submitted 29 Dec 2026** as https://github.com/iconmaster5326/YGOJSON/issues/12. No answer yet; no permission given. See [Request-log.md](../Request-log.md). |
+| Status | **Resolved** (29 Dec 2026): the maintainer claims no licence on the generated data and would like attribution (https://github.com/iconmaster5326/YGOJSON/issues/12#issuecomment-8197119121). Konami's rights and those of the sources it is built from are not covered. Credited in Settings → About. See [Request-log.md](../Request-log.md). |
 
 ## What the software does (checked against release/2026-12-complete, f22be9ee)
 

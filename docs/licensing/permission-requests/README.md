@@ -1,6 +1,7 @@
 # Permission requests
 
-**Status (29 Dec 2026):** 1, 2 and 6 were submitted as GitHub issues; 3 and 4 wait for the owner to send them
+**Status (29 Dec 2026):** 1, 2 and 6 were submitted as GitHub issues; 1 (YAML Yugi) and 2 (YGOJSON) are answered and
+resolved within the maintainers' answers, 6 is open; 3 and 4 wait for the owner to send them
 by hand (Discord, contact form); 5 waits for TCGTracking's answer. What was sent and every answer:
 [../Request-log.md](../Request-log.md).
 

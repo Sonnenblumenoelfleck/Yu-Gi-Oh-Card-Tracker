@@ -31,7 +31,7 @@ running it in a separate process; publishing only the application's source.
 | --- | --- | --- | --- |
 | YGOPRODeck API and pictures, Yugipedia, Cardmarket bulk files, TCGCSV, ECB rates, yugioh-card.com | (already used upstream) | as upstream uses them | unchanged; no new use |
 | YAML Yugi (`dawnbrandbots.github.io/yaml-yugi/cards.json`) | AGPL-3.0 (the pipeline code; not used by OpenYuGi) | Generated data is not part of the AGPL code; usable by all downstream clients (README; maintainer in #436 and #450). Card text © Studio Dice/SHUEISHA, TV TOKYO, KONAMI (not the maintainer's to grant) | **RESOLVED** for YAML Yugi's part (29 Dec 2026). Attribution appreciated, not implying endorsement or support |
-| YGOJSON (`iconmaster5326/YGOJSON`, `individual.zip`) | MIT (the tools) | Built from YGOPRODeck, YAML Yugi and Yugipedia. README invites automated downloads; the terms of the generated data are not stated | PERMISSION REQUIRED (data terms only; issue #12) |
+| YGOJSON (`iconmaster5326/YGOJSON`, `individual.zip`) | MIT (the tools) | Built from YGOPRODeck, YAML Yugi and Yugipedia. README invites automated downloads; the maintainer claims no licence on the generated data and would like attribution (#12, 29 Dec 2026); Konami's rights and Yugipedia's CC BY-SA remain | **RESOLVED** within the maintainer's answer; credit required |
 | TCGTracking (`openapi.tcgtracking.com`) | – | Terms not cleared | left out of every contribution; opt-in in the fork |
 | Project Ignis LFLists | no licence | current TCG/OCG lists, GOAT | PERMISSION REQUIRED |
 | Project Ignis ygopro-core (duel engine), BabelCDB (card scripts and database) | AGPL-3.0 (core); BabelCDB has no licence file | – | PERMISSION REQUIRED; needs upstream's approval of an AGPL component before any integration; the database is never redistributed |
@@ -41,7 +41,7 @@ running it in a separate process; publishing only the application's source.
 
 | # | Feature | Where in the fork | Outside sources | Class | Upstream status |
 | --- | --- | --- | --- | --- | --- |
-| A | Card texts in many languages (YAML Yugi) | `contrib/multilingual-yaml-yugi` (NiceGUI era), `src/services/multisource` | YAML Yugi | **READY WITH EXCLUSIONS** (29 Dec 2026): YAML Yugi resolved; anything from YGOJSON stays out until #12 is answered. Card text rights as for the texts upstream already shows | being prepared for upstream |
+| A | Card texts in many languages (YAML Yugi) | `contrib/multilingual-yaml-yugi` (NiceGUI era), `src/services/multisource` | YAML Yugi | **READY WITH EXCLUSIONS** (29 Dec 2026): YAML Yugi resolved; YGOJSON resolved (#12) too, but A needs none of it. Card text rights as for the texts upstream already shows | being prepared for upstream |
 | B | Prices per printing | `src/services/multisource`, price pages | Cardmarket and TCGCSV (as upstream), TCGTracking (excluded) | READY WITH EXCLUSIONS (without TCGTracking). Upstream has since built its own price per printing (`price_book`, links, review). What is left is a small diff, to be checked feature by feature | awaiting comparison with upstream's implementation |
 | C | Price review | `src/services/price_review.py`, `routes_price_review.py` | none new | READY in principle. Overlaps with upstream's review of links: to be offered as a change to that, not alongside it | awaiting comparison |
 | D | Low Memory mode | `src/services/memory_budget.py`, Settings → Performance | none | READY | **merged upstream** (#755 with #758, 29 Dec 2026) |
@@ -49,7 +49,7 @@ running it in a separate process; publishing only the application's source.
 | F | Friends and notifications | `social` | none | DEPENDENCY BLOCKED (on E) | after E |
 | G | Sharing collections and decks | `social` | none | DEPENDENCY BLOCKED (on E, F) | after F |
 | H | Trading | `social` | none | DEPENDENCY BLOCKED (on E, F, G) | after G |
-| I | Historical card pools and ban lists | `src/services/editions`, `TCG-historical_*` | Ban lists: Project Ignis LFLists (no licence). Pools from upstream's own catalog and set dates | READY WITH EXCLUSIONS: only pools from upstream's own data, without imported lists. Own historical lists only from sources that are cleared (none found yet) | after D/E |
+| I | Historical card pools and ban lists | `src/services/editions`, `TCG-historical_*` | Ban lists: Project Ignis LFLists (no licence). Pools from upstream's own catalog and set dates | READY WITH EXCLUSIONS: pools from upstream's own data and from YGOJSON release dates (resolved, #12; credit required), without imported ban lists. Own historical lists only from sources that are cleared (none found yet) | after D/E |
 | J | Deck Advisor | `src/services/advisor` | none outside upstream's catalog | READY WITH EXCLUSIONS: without engine tests (opening hands through the engine) | after E (per-account state) |
 | K | Deck Generator | `src/services/generator` | none (the engine is optional) | READY WITH EXCLUSIONS: without engine playouts | after J |
 | L | Static strategic optimisation | `src/services/strategy` | none | READY WITH EXCLUSIONS: only the parts that need no engine | after K |

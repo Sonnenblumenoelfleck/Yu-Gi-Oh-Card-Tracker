@@ -1,6 +1,6 @@
 # How we research a licensing question
 
-The YAML Yugi maintainer pointed out that our question had been answered in his README for years (issue #450). To
+The YAML Yugi maintainer pointed out that our question had been answered in the project's README for years (issue #450). To
 avoid asking other developers what they have already answered, every licensing question goes through these steps
 **before** anyone is contacted. The evidence found, and its scope, goes into [Request-log.md](Request-log.md) or the
 data-source documentation, with links and the date it was checked.

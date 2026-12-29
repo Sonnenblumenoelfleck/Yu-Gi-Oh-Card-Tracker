@@ -8,19 +8,19 @@ a written answer allows its use; the answer and the conditions it sets are then 
 How to check for answers (every development session):
 
 ```bash
-for x in "DawnbrandBots/yaml-yugi 450" "iconmaster5326/YGOJSON 12" "DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker 760"; do
+for x in "DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker 760" "DJ-Cat-N-Cheese/Yu-Gi-Oh-Card-Tracker 761"; do
   set -- $x; gh issue view $2 --repo $1 --json state,comments -q '"\(.state) \(.comments|length) comments"'
 done
 ```
 
 ## Overview
 
-*Status as of 29 Dec 2026, 17:10 UTC.*
+*Status as of 29 Dec 2026, 19:40 UTC.*
 
 | # | Recipient | Submitted | Reference | Status |
 | --- | --- | --- | --- | --- |
 | 1 | DawnbrandBots (YAML Yugi) | 29 Dec 2026, 16:41 UTC | <https://github.com/DawnbrandBots/yaml-yugi/issues/450> | **answered and closed** (29 Dec 2026): resolved within the scope of the maintainer's clarification |
-| 2 | iconmaster5326 (YGOJSON) | 29 Dec 2026, 16:41 UTC | <https://github.com/iconmaster5326/YGOJSON/issues/12> | open; narrowed on 29 Dec 2026 to the terms of the generated data (the README already covers automated downloads) |
+| 2 | iconmaster5326 (YGOJSON) | 29 Dec 2026, 16:41 UTC | <https://github.com/iconmaster5326/YGOJSON/issues/12> | **answered and closed** by the maintainer (29 Dec 2026, 19:22 UTC): resolved within the scope of the maintainer's answer |
 | 3 | Project Ignis (BabelCDB, LFLists) | **not submitted** | Discord, manual (see below) | waiting for the owner to send it |
 | 4 | TCGTracking LLC | **not submitted** | contact form, manual (see below) | waiting for the owner to send it |
 | 5 | CardTrader | **not to be sent yet** | only after TCGTracking's answer, or if it does not answer | waiting for request 4 |
@@ -63,7 +63,7 @@ done
 - Maintainer's answer to another project in #436 (4 Dec 2026,
   <https://github.com/DawnbrandBots/yaml-yugi/issues/436#issuecomment-7398014647>): the data under `/data` and on GitHub
   Pages is aggregated data, not part of the pipeline's source code; it may be used as one wishes, which is preferable
-  to hammering the wiki; accuracy is not guaranteed; he cannot speak for the copyright holders of card text; request
+  to hammering the wiki; accuracy is not guaranteed; they cannot speak for the copyright holders of card text; request
   quotas are GitHub's.
 
 **What this resolves, and what it does not**
@@ -80,11 +80,12 @@ done
 | Request volume | GitHub's limits apply; OpenYuGi downloads at most once a day with conditional requests. |
 
 **Implementation of the conditions:** attribution in Settings → About (data sources), in `docs/` and in the upstream
-contribution, worded as a credit only: "Card names, texts and printings in other languages: YAML Yugi
-(github.com/DawnbrandBots/yaml-yugi). OpenYuGi is not affiliated with or supported by YAML Yugi." See the commits
-that reference this section.
+contribution, worded as a credit only. Settings → About, row "Cards in other languages": "Names, texts and printings
+from YAML Yugi, an independent project that does not endorse or support OpenYuGi", linked to
+<https://github.com/DawnbrandBots/yaml-yugi> (fork commit 93d96828, release/2026-12-29, fork PR #11; the browser test
+checks text and link). The upstream contribution carries the same row once A is submitted.
 
-## 2. YGOJSON
+## 2. YGOJSON: resolved
 
 | | |
 | --- | --- |
@@ -93,9 +94,10 @@ that reference this section.
 | Reference | <https://github.com/iconmaster5326/YGOJSON/issues/12> |
 | Title | Permission question: individual.zip in an open-source, self-hosted collection tracker (OpenYuGi) |
 | Exact message | [submitted/ygojson.issue.md](submitted/ygojson.issue.md) (identical to the posted text) |
-| Response | none yet. The other request there (#11, commercial, 2 Dec 2026) had no answer either on 29 Dec 2026. |
+| Status | **Resolved** within the scope of the maintainer's answer; issue closed by the maintainer on 29 Dec 2026, 19:22:24 UTC |
 | Affected features | I (historical card pools); historical formats in K without the engine |
-| Remaining requirements | Yugipedia (CC BY-SA), YGOPRODeck, YAML Yugi (request 1) for the parts drawn from them; Konami for card data. A minimum interval or conditional download if asked. |
+| Required attribution | "Attribution would be nice." Implemented, see below. |
+| Remaining requirements | Not covered by the answer: Konami's rights (named by the maintainer); Yugipedia (CC BY-SA), YGOPRODeck and YAML Yugi (request 1, resolved) for the parts drawn from them. OpenYuGi keeps only release facts (product, region, set-code prefix, date, printed card). |
 
 **Follow-up we posted** (29 Dec 2026, <https://github.com/iconmaster5326/YGOJSON/issues/12#issuecomment-8193296740>),
 verbatim:
@@ -107,9 +109,37 @@ verbatim:
 **Existing documentation** (checked 29 Dec 2026): the README lists the data sources (YGOPRODECK, Yaml Yugi, Yugipedia)
 and invites automated use: "To get the ZIP files in an automated fashion, fetch the following URLs: … individual.zip".
 `LICENSE` is MIT and speaks of "this software and associated documentation files"; it does not mention the generated
-data. No issue, open or closed, answers the data question (#11, a commercial question from another project, has no
-answer either). **Resolved:** automated downloading of the release asset is intended by the author. **Unresolved:**
-the terms of the generated data. Feature I stays withheld until that is answered.
+data. No issue, open or closed, answered the data question before ours (#11, a commercial question from another project,
+had no answer either).
+
+**Maintainer's response** (iconmaster5326, 29 Dec 2026, 19:22:24 UTC,
+<https://github.com/iconmaster5326/YGOJSON/issues/12#issuecomment-8197119121>), verbatim; the maintainer closed the issue as
+as completed:
+
+> Attribution would be nice. I don't believe the data produced is applicable to any license (other than Konami's
+> intellectual property rights), so go nuts with it. You'll likely never get in trouble whatever you do, so don't worry
+> about it. Thanks!
+
+**Our reply** (29 Dec 2026, <https://github.com/iconmaster5326/YGOJSON/issues/12#issuecomment-8197371292>), verbatim:
+
+> Thanks, that settles it. I'll add a credit with a link to the repo.
+
+**What this resolves, and what it does not**
+
+| Layer | Position |
+| --- | --- |
+| YGOJSON's code | MIT. Not used: OpenYuGi has its own reader (`src/services/history/sources.py`). |
+| Generated data (`individual.zip`) | The maintainer claims no licence on it and allows its use; automated downloads are intended (README). |
+| Konami's rights | Named by the maintainer as not affected. OpenYuGi keeps only release facts, no card texts or artwork from YGOJSON. |
+| Data drawn from Yugipedia, YGOPRODeck, YAML Yugi | Their own terms (Yugipedia CC BY-SA; YGOPRODeck as already used; YAML Yugi resolved in request 1). The maintainer's answer does not speak for them. |
+| Accuracy and volume | No guarantees given; OpenYuGi downloads on the advisor index sync and on an admin rebuild only. |
+
+This is the maintainer's statement, not a legal conclusion about every layer.
+
+**Implementation of the conditions:** Settings → About, row "Release dates": "Release dates and printings per region
+from YGOJSON, an independent project built from YGOPRODeck, YAML Yugi and Yugipedia", linked to
+<https://github.com/iconmaster5326/YGOJSON>; README and docs say the same (fork commit 8229f424, release/2026-12-29,
+fork PR #11; the browser test checks text and link). Feature I becomes eligible for upstream with this credit.
 
 ## 3. Project Ignis (BabelCDB, LFLists): manual steps
 
@@ -202,5 +232,10 @@ Context: in #636 (closed 22 December 2026) the original project removed Ultralyt
 
 ## Answers and conditions
 
-None yet. When an answer arrives, add it here: who answered, when, a link, a verbatim quote of what was allowed or
-refused, the conditions (attribution text and place, intervals, limits), and the change that implements them.
+| Request | Answer | Conditions | Implemented |
+| --- | --- | --- | --- |
+| 1 YAML Yugi | data usable by all downstream clients (#450, 29 Dec 2026) | attribution appreciated, no implied endorsement or support | About, README, docs (93d96828) |
+| 2 YGOJSON | no licence claimed on the generated data (#12, 29 Dec 2026) | attribution "would be nice"; Konami's rights remain | About, README, docs (8229f424) |
+
+For a new answer, add who answered, when, a link, a verbatim quote of what was allowed or refused, the conditions
+(attribution text and place, intervals, limits), and the change that implements them.
